@@ -19,7 +19,6 @@ exclude = ["editors/zed"]
 [workspace.package]
 version = "0.2.0"
 edition = "2021"
-rust-version = "1.75"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/mctavishdynamics/piton"
 
@@ -36,13 +35,10 @@ rowan = "0.15.19"
 tower-lsp = "0.20"
 tokio = { version = "1", features = ["rt-multi-thread", "io-std", "macros"] }
 clap = { version = "4", features = ["derive"] }
-anyhow = "1"
 indexmap = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 globset = "0.4"
-walkdir = "2"
-camino = "1"
 similar = "2"
 inquire = "0.9"
 anstream = "1"
