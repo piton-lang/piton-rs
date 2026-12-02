@@ -1,6 +1,7 @@
 {
   "generated": [
     ".claude/reference/index.md",
+    ".claude/reference/instructions/Comments.md",
     ".claude/reference/scope/belay/AgentCommand.md",
     ".claude/reference/scope/belay/Belay.md",
     ".claude/reference/scope/belay/Compilation.md",
@@ -12,6 +13,7 @@
     ".claude/reference/scope/belay/anchors/Agent.md",
     ".claude/reference/scope/belay/anchors/Command.md",
     ".claude/reference/scope/belay/anchors/Instruction.md",
+    ".claude/reference/scope/belay/anchors/ProjectInstruction.md",
     ".claude/reference/scope/belay/anchors/Skill.md",
     ".claude/reference/scope/emul/index.md",
     ".claude/reference/scope/founding-thesis/AgentAsCompiler.md",
@@ -154,7 +156,6 @@
     ".claude/reference/scope/tooling/index.md",
     ".claude/reference/scope/tooling/project-config/index.md",
     ".claude/reference/scope/tooling/vite/index.md",
-    ".claude/reference/shape/Comments.md",
     ".claude/skills/build-tooling/SKILL.md",
     ".claude/skills/generate-fluency-prompt/SKILL.md",
     ".claude/skills/inspect-spec/SKILL.md",

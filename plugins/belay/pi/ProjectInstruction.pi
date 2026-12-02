@@ -1,0 +1,10 @@
+// Part of the bundled Belay plugin, as @piton/belay. Its behaviour is
+// described in spec/scope/belay/anchors/ProjectInstruction.pi.
+//
+// A project instruction goes to the instruction file at the project root,
+// where piton.config.pi lives. Its keyword gives its place, not its location.
+
+from ./Instruction import Instruction
+
+export abstract anchor ProjectInstruction extends Instruction as project-instruction:
+    pass

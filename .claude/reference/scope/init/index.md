@@ -11,7 +11,7 @@ Its source is in the compiler's repository at plugins/init: its declaration in p
 
 ## Declaration
 
-Its declaration names the init command and its arguments: name, positional; type, short t; renderer, short r; belay and no-belay, flags that can't be given together; adapter, short a, which can be given more than once; code-root; shape-root; testing and no-testing, and crux and no-crux, each a pair of flags that can't be given together; and no-tether, a flag. The command is standalone, so it runs outside a project, and inside one whose configuration has errors.
+Its declaration names the init command and its arguments: name, positional; type, short t; renderer, short r; belay and no-belay, flags that can't be given together; adapter, short a, which can be given more than once; code-root; instruction-root; testing and no-testing, and crux and no-crux, each a pair of flags that can't be given together; and no-tether, a flag. The command is standalone, so it runs outside a project, and inside one whose configuration has errors.
 
 ## Capabilities
 

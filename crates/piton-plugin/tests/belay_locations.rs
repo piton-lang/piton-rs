@@ -1,7 +1,7 @@
 //! Examines the location exports that Belay resolves when it writes files.
 //!
-//! `BELAY_COMPILED_SHAPE`, `BELAY_AGENT_ROOT`, `BELAY_PROJECT_ROOT`,
-//! `BELAY_SHAPE_ROOT` and `BELAY_CODE_ROOT` name directories. A generated
+//! `BELAY_COMPILED_INSTRUCTIONS`, `BELAY_AGENT_ROOT`, `BELAY_PROJECT_ROOT`,
+//! `BELAY_INSTRUCTION_ROOT` and `BELAY_CODE_ROOT` name directories. A generated
 //! artifact points to these directories. Evaluation cannot find their values.
 //! The agent root changes with the adapter that Belay compiles. Belay writes
 //! each path relative to the file that holds it. Thus evaluation leaves a
@@ -54,8 +54,8 @@ from @piton/belay import
     BELAY_AGENT_ROOT,
     BELAY_CODE_ROOT,
     BELAY_PROJECT_ROOT,
-    BELAY_SHAPE_ROOT,
-    BELAY_COMPILED_SHAPE
+    BELAY_INSTRUCTION_ROOT,
+    BELAY_COMPILED_INSTRUCTIONS
 
 export skill Locations:
     description: Reports where each Belay root resolved.
@@ -65,16 +65,16 @@ export skill Locations:
 
         project ${BELAY_PROJECT_ROOT}
 
-        shape ${BELAY_SHAPE_ROOT}
+        instruction ${BELAY_INSTRUCTION_ROOT}
 
         code ${BELAY_CODE_ROOT}
 
-        compiled ${BELAY_COMPILED_SHAPE}
+        compiled ${BELAY_COMPILED_INSTRUCTIONS}
 ";
 
-fn configuration(adapter: &str, shape_root: Option<&str>) -> String {
-    let shape = shape_root
-        .map(|root| format!("    shapeRoot: {root}\n"))
+fn configuration(adapter: &str, instruction_root: Option<&str>) -> String {
+    let instruction = instruction_root
+        .map(|root| format!("    instructionRoot: {root}\n"))
         .unwrap_or_default();
     format!(
         "use @piton/config
@@ -91,7 +91,7 @@ export piton-config Sandbox:
 
 belay-config SandboxBelay:
     codeRoot: ./src
-{shape}
+{instruction}
     adapters:
         - {{{adapter}}}
 "
@@ -131,7 +131,7 @@ fn locations(sandbox: &Sandbox) -> Vec<(String, String)> {
         .lines()
         .filter_map(|line| line.split_once(' '))
         .filter(|(name, _)| {
-            ["agent", "project", "shape", "code", "compiled"].contains(name)
+            ["agent", "project", "instruction", "code", "compiled"].contains(name)
         })
         .map(|(name, path)| (name.to_string(), path.to_string()))
         .collect()
@@ -155,7 +155,7 @@ fn no_markers_remain(sandbox: &Sandbox) {
 #[test]
 fn every_root_resolves_relative_to_the_file_that_names_it() {
     let sandbox = Sandbox::new("claude");
-    sandbox.write("piton.config.pi", &configuration("ClaudeCodeAdapter", Some("./spec/shape")));
+    sandbox.write("piton.config.pi", &configuration("ClaudeCodeAdapter", Some("./spec/instructions")));
     sandbox.write("spec/index.pi", SKILL);
     std::fs::create_dir_all(sandbox.dir.join("src")).expect("code root");
 
@@ -167,9 +167,9 @@ fn every_root_resolves_relative_to_the_file_that_names_it() {
         vec![
             ("agent".to_string(), "../..".to_string()),
             ("project".to_string(), "../../..".to_string()),
-            ("shape".to_string(), "../../../spec/shape".to_string()),
+            ("instruction".to_string(), "../../../spec/instructions".to_string()),
             ("code".to_string(), "../../../src".to_string()),
-            ("compiled".to_string(), "../../reference/shape".to_string()),
+            ("compiled".to_string(), "../../reference/instructions".to_string()),
         ]
     );
     no_markers_remain(&sandbox);
@@ -178,7 +178,7 @@ fn every_root_resolves_relative_to_the_file_that_names_it() {
 #[test]
 fn the_agent_root_follows_the_adapter() {
     let sandbox = Sandbox::new("opencode");
-    sandbox.write("piton.config.pi", &configuration("OpenCodeAdapter", Some("./spec/shape")));
+    sandbox.write("piton.config.pi", &configuration("OpenCodeAdapter", Some("./spec/instructions")));
     sandbox.write("spec/index.pi", SKILL);
     std::fs::create_dir_all(sandbox.dir.join("src")).expect("code root");
 
@@ -195,28 +195,28 @@ fn the_agent_root_follows_the_adapter() {
     let compiled = found
         .iter()
         .find(|(name, _)| name == "compiled")
-        .expect("compiled shape");
-    assert_eq!(compiled.1, "../../reference/shape");
+        .expect("compiled instructions");
+    assert_eq!(compiled.1, "../../reference/instructions");
 
     no_markers_remain(&sandbox);
 }
 
 #[test]
-fn an_unconfigured_shape_root_falls_back_to_the_project_root() {
-    let sandbox = Sandbox::new("noshape");
+fn an_unconfigured_instruction_root_falls_back_to_the_project_root() {
+    let sandbox = Sandbox::new("noinstructionroot");
     sandbox.write("piton.config.pi", &configuration("ClaudeCodeAdapter", None));
     sandbox.write("spec/index.pi", SKILL);
     std::fs::create_dir_all(sandbox.dir.join("src")).expect("code root");
 
     let found = locations(&sandbox);
-    let shape = found
+    let instruction = found
         .iter()
-        .find(|(name, _)| name == "shape")
-        .expect("shape root");
+        .find(|(name, _)| name == "instruction")
+        .expect("instruction root");
     let project = found
         .iter()
         .find(|(name, _)| name == "project")
         .expect("project root");
-    assert_eq!(shape.1, project.1);
+    assert_eq!(instruction.1, project.1);
     no_markers_remain(&sandbox);
 }

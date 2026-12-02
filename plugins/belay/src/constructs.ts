@@ -4,7 +4,8 @@
 // inheritance chain reaches the `Skill` anchor of Belay. Thus Belay asks the
 // compilation which anchors extend each construct, and does not look at
 // keywords. A `VendoredSkill` is a skill, and a `VendoredAgent` is an agent,
-// that a vendored file supplies whole.
+// that a vendored file supplies whole. A `ProjectInstruction` is an
+// instruction for the project root, whatever its location.
 
 import type { Value } from "@piton/plugin";
 import type { Source } from "./source";
@@ -54,6 +55,8 @@ export interface Construct {
   properties: [string, Value][];
   /** True for a `VendoredSkill` or a `VendoredAgent`. */
   vendored: boolean;
+  /** True for a `ProjectInstruction`. */
+  project: boolean;
 }
 
 /** The value of one property of a construct, or undefined. */
@@ -81,6 +84,7 @@ export function remainder(item: Construct, consumed: string[]): string[] {
 export class Constructs {
   private readonly kinds = new Map<number, ConstructKind>();
   private readonly vendored = new Set<number>();
+  private readonly project = new Set<number>();
 
   constructor(source: Source) {
     // An anchor that extends one construct extends no other, except the
@@ -98,6 +102,9 @@ export class Constructs {
         this.vendored.add(id);
       }
     }
+    for (const id of source.extending("ProjectInstruction")) {
+      if (this.kinds.get(id) === "instruction") this.project.add(id);
+    }
   }
 
   /** Which construct an anchor is, or null. */
@@ -112,7 +119,14 @@ export class Constructs {
       const info = source.anchor(anchor);
       const kind = this.classify(anchor);
       if (info.abstract || kind === null) continue;
-      found.push({ anchor, kind, name: info.name, properties: source.values(anchor), vendored: this.vendored.has(anchor) });
+      found.push({
+        anchor,
+        kind,
+        name: info.name,
+        properties: source.values(anchor),
+        vendored: this.vendored.has(anchor),
+        project: this.project.has(anchor),
+      });
     }
     return found.sort(
       (a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || compareText(a.name, b.name),

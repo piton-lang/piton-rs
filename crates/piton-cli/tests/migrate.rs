@@ -163,3 +163,45 @@ fn vendored_skills_and_agents_get_the_vendored_keywords() {
     let (_, stderr, code) = fixture.run(&["check"]);
     assert_eq!(code, 0, "{stderr}");
 }
+
+#[test]
+fn shape_names_become_instruction_names() {
+    let config = OLD
+        .replace("    frameworks:\n", "    entry: ./spec/index.pi\n\n    plugins:\n")
+        .replace("    codeRoot: ./src\n", "    codeRoot: ./src\n    shapeRoot: ./spec/shape\n");
+    let fixture = Fixture::new("shape", &config);
+    let write = |path: &str, text: &str| {
+        let path = fixture.dir.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).expect("dir");
+        std::fs::write(path, text).expect("write");
+    };
+    write("src/.keep", "");
+    write(
+        "spec/shape/Source.pi",
+        "use @piton/belay\n\nexport instruction Source:\n    prompt: Keep it tidy.\n",
+    );
+    write("spec/shape/index.pi", "from ./Source export *\n");
+    // The skill binds one old name, and gives the other an alias. Prose that
+    // names an old name outside braces stays.
+    let skill = "use @piton/belay\n\nfrom @piton/belay import\n    BELAY_COMPILED_SHAPE Compiled,\n    BELAY_SHAPE_ROOT\n\nexport skill Tidy:\n    useWhen: asked\n    prompt: See ${Compiled} and ${BELAY_SHAPE_ROOT}, not BELAY_SHAPE_ROOT.\n";
+    write("spec/Tidy.pi", skill);
+    write("spec/index.pi", "from ./Tidy export *\nfrom ./shape export *\n");
+
+    let (_, stderr, code) = fixture.run(&["check"]);
+    assert!(stderr.contains("`shapeRoot` is now `instructionRoot`"), "{stderr}");
+    assert_ne!(code, 0, "{stderr}");
+
+    let (stdout, stderr, code) = fixture.run(&["migrate"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "piton.config.pi\nspec/Tidy.pi\n", "{stderr}");
+    assert_eq!(fixture.config(), config.replace("shapeRoot:", "instructionRoot:"));
+    let migrated = std::fs::read_to_string(fixture.dir.join("spec/Tidy.pi")).expect("skill");
+    assert_eq!(
+        migrated,
+        "use @piton/belay\n\nfrom @piton/belay import\n    BELAY_COMPILED_INSTRUCTIONS Compiled,\n    BELAY_INSTRUCTION_ROOT\n\nexport skill Tidy:\n    useWhen: asked\n    prompt: See ${Compiled} and ${BELAY_INSTRUCTION_ROOT}, not BELAY_SHAPE_ROOT.\n"
+    );
+    let (_, stderr, code) = fixture.run(&["migrate", "--check"]);
+    assert_eq!(code, 0, "{stderr}");
+    let (_, stderr, code) = fixture.run(&["check"]);
+    assert_eq!(code, 0, "{stderr}");
+}

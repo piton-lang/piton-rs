@@ -50,7 +50,7 @@ What app is, in a sentence or two. How its code is written is in [Conventions](.
 
 - Say what the application must do.
 - Say what it must never do.
-==> .codex/reference/shape/Source.md (codex, shape reference)
+==> .codex/reference/instructions/Source.md (codex, instruction reference)
 # Source
 
 ## Description
@@ -59,11 +59,11 @@ Guidance for all of the application's source.
 
 ## Prompt
 
-Follow [Conventions](../Conventions.md#conventions) for every change here. Add a shape document beside this one, under the matching directory, for guidance that only applies to part of the source.
+Follow [Conventions](../Conventions.md#conventions) for every change here. Add an instruction beside this one, under the matching directory, for guidance that only applies to part of the source.
 ==> src/AGENTS.md (codex, instruction)
 # Source
 
 Guidance for all of the application's source.
 
-Follow [Conventions](../.codex/reference/Conventions.md#conventions) for every change here. Add a shape document beside this one, under the matching directory, for guidance that only applies to part of the source.
+Follow [Conventions](../.codex/reference/Conventions.md#conventions) for every change here. Add an instruction beside this one, under the matching directory, for guidance that only applies to part of the source.
 ==> diagnostics

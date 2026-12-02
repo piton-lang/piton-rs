@@ -6,7 +6,7 @@ Belay is a plugin, described in [Plugins](../plugins/index.md#plugins), bundled 
 
 ## Files
 
-Its source is in the compiler's repository at plugins/belay. Its Piton files, in pi, are @piton/belay: the four constructs, the vendored forms of a skill and an agent, the adapters, the belay-config settings anchor, and the special imports. Its declaration is plugin.pi, and its code is in src. The specification here describes what they do and shows their shapes; the anchors themselves are the ones in plugins/belay.
+Its source is in the compiler's repository at plugins/belay. Its Piton files, in pi, are @piton/belay: the four constructs, the project form of an instruction, the vendored forms of a skill and an agent, the adapters, the belay-config settings anchor, and the special imports. Its declaration is plugin.pi, and its code is in src. The specification here describes what they do and shows their shapes; the anchors themselves are the ones in plugins/belay.
 
 ## Settings
 
@@ -42,7 +42,7 @@ Reference documents and the Markdown in every construct are rendered by the host
 
 ## Capabilities
 
-Belay may read files in the project, which vendored skills and agents need, and write its outputs: the agent directories .claude, .codex, .agents, .opencode and .muse, and the instruction files CLAUDE.md and AGENTS.md wherever its shape puts them. It runs the agentic tools for `piton agent`, and writes temporary files that hold the prompt for the tools that read it from a file.
+Belay may read files in the project, which vendored skills and agents need, and write its outputs: the agent directories .claude, .codex, .agents, .opencode and .muse, and the instruction files CLAUDE.md and AGENTS.md wherever its instructions put them. It runs the agentic tools for `piton agent`, and writes temporary files that hold the prompt for the tools that read it from a file.
 
 ## Commands
 

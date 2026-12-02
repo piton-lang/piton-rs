@@ -4,7 +4,7 @@
 // It asks for the project's name, which is also its directory, then its type:
 // basic, application or tether. A basic project picks its renderer. An
 // application picks whether it uses Belay, and with Belay its adapters, code
-// root and shape root, then whether it has tests and the crux skills. A
+// root and instruction root, then whether it has tests and the crux skills. A
 // tether picks whether it has tests. Every question has an argument that
 // answers it instead, and without a terminal they take their defaults.
 //
@@ -41,7 +41,7 @@ const RENDERERS = ["json", "yaml", "markdown"];
 
 const DEFAULT_ADAPTER = "claude-code";
 const DEFAULT_CODE_ROOT = "src";
-const DEFAULT_SHAPE_ROOT = `${SPEC_ROOT}/shape`;
+const DEFAULT_INSTRUCTION_ROOT = `${SPEC_ROOT}/instructions`;
 
 function init(ctx: Context, args: Record<string, Json>): number {
   try {
@@ -88,7 +88,7 @@ function start(ctx: Context, args: Record<string, Json>): number {
     const wrong = given(keys);
     if (wrong.length > 0) stop(`--${wrong[0]} is only for ${what}`);
   };
-  const belayKeys = ["belay", "no-belay", "adapter", "code-root", "shape-root", "crux", "no-crux"];
+  const belayKeys = ["belay", "no-belay", "adapter", "code-root", "instruction-root", "crux", "no-crux"];
   if (kind !== "basic") refuse(["renderer"], "a basic project");
   if (kind !== "application") refuse(belayKeys, "an application");
   if (kind === "basic") refuse(["testing", "no-testing"], "an application or a tether");
@@ -111,7 +111,7 @@ function start(ctx: Context, args: Record<string, Json>): number {
     if (uses) {
       belay = askBelay(ctx, args, asking, stop);
     } else {
-      refuse(["adapter", "code-root", "shape-root", "crux", "no-crux"], "an application that uses Belay");
+      refuse(["adapter", "code-root", "instruction-root", "crux", "no-crux"], "an application that uses Belay");
     }
   }
 
@@ -136,7 +136,7 @@ function start(ctx: Context, args: Record<string, Json>): number {
       name,
       adapters: belay?.adapters.map((adapter) => adapter.targetId) ?? [],
       codeRoot: belay?.codeRoot ?? DEFAULT_CODE_ROOT,
-      shapeRoot: belay?.shapeRoot ?? DEFAULT_SHAPE_ROOT,
+      instructionRoot: belay?.instructionRoot ?? DEFAULT_INSTRUCTION_ROOT,
       specRoot: SPEC_ROOT,
     }),
   ];
@@ -205,13 +205,14 @@ function askBelay(ctx: Context, args: Record<string, Json>, asking: boolean, sto
     problem: () => null,
     stop,
   });
-  const shapeRoot = root(ctx, args["shape-root"], asking, {
-    message: "Shape root:",
-    fallback: DEFAULT_SHAPE_ROOT,
-    problem: (path) => (path.startsWith(`${SPEC_ROOT}/`) ? null : `the shape root has to be beneath ./${SPEC_ROOT}`),
+  const instructionRoot = root(ctx, args["instruction-root"], asking, {
+    message: "Instruction root:",
+    fallback: DEFAULT_INSTRUCTION_ROOT,
+    problem: (path) =>
+      path.startsWith(`${SPEC_ROOT}/`) ? null : `the instruction root has to be beneath ./${SPEC_ROOT}`,
     stop,
   });
-  return { adapters, codeRoot, shapeRoot };
+  return { adapters, codeRoot, instructionRoot };
 }
 
 /** A root from its argument, or asked for until it is one, or its default. */

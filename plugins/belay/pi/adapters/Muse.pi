@@ -12,7 +12,9 @@ export anchor MuseAdapter extends Adapter:
     documentationChecked: 2026-10-13
 
     instruction:
-        output: AGENTS.md at the scope selected by ShapeMapping
+        output:
+            AGENTS.md at the scope selected by InstructionMapping, or at the
+            project root for a project instruction
         format: Markdown
         loading:
             Muse reads rules files from the working directory up to the

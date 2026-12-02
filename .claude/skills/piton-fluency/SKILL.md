@@ -780,7 +780,7 @@ export piton-config Config:
 
 belay-config BelayConfiguration:
     codeRoot: ./src
-    shapeRoot: ./spec/shape
+    instructionRoot: ./spec/instructions
     adapters:
         - {ClaudeCodeAdapter}
 
@@ -1201,7 +1201,7 @@ A handler returns the exit code. If it returns nothing, the code is 0.
 | --- | --- |
 | `plugin` | The plugin name. |
 | `terminal` | Are stdin, stdout and stderr terminals, the width, and colour (`NO_COLOR`). |
-| `project` | Absolute paths: root, source root, entry, output, config path. With Belay settings: code root, shape root and adapters. |
+| `project` | Absolute paths: root, source root, entry, output, config path. With Belay settings: code root, instruction root and adapters. |
 | `settings` | The settings anchor, or null. It includes the properties of each anchor that it names (for example the adapters) and their locations. |
 | `compile({workspace})` | Compile the project. `workspace` compiles all sources below the root. |
 | `spawn` | Run a permitted program with args, an optional cwd in the project, and env. It runs in the project root with an empty stdin. |
@@ -1389,12 +1389,16 @@ has no Piton files.
   changes.
 - When a change in Piton breaks existing projects, the change comes with a
   migration.
+- When two migrations change one file, the later migration starts from the
+  contents of the earlier one.
 
 Migrations:
 
 | Migration | Finds | Edit |
 | --- | --- | --- |
 | `FrameworksToPlugins` | A `frameworks` key in the `piton-config` anchor of `piton.config.pi`. | Without a `plugins` key, rename `frameworks` to `plugins`, and keep the items. With both keys, move the `frameworks` items to the end of `plugins`, and remove `frameworks`. An inline `plugins` list becomes a block. |
+| `VendoredKeywords` | A `skill` with a `files` folder that holds a `SKILL.md`, or an `agent` with a `file`, in a `.pi` file below the source root. | The keyword becomes `vendored-skill` or `vendored-agent`. |
+| `ShapeToInstruction` | A `shapeRoot` key in a Belay settings anchor, or `BELAY_SHAPE_ROOT` or `BELAY_COMPILED_SHAPE` in an import or export from `@piton/belay`. | `shapeRoot` becomes `instructionRoot`. The imports get the new names (`BELAY_INSTRUCTION_ROOT`, `BELAY_COMPILED_INSTRUCTIONS`). Without an alias, uses in braces get the new name too. Prose and directories do not change. |
 
 `piton migrate [--check]`:
 
@@ -1514,7 +1518,7 @@ It compiles into the files that agentic tools read.
 
 - Piton does the parse, evaluation, modules, inheritance, reachability and
   rendering.
-- Belay adds the four constructs, the `belay-config` settings anchor, the
+- Belay adds the four constructs, `project-instruction`, the `belay-config` settings anchor, the
   special imports, an adapter for each platform, its build, and two commands.
 - The platform runs the result. A correct compile does not make a correct
   behaviour.
@@ -1570,7 +1574,7 @@ adapter (`.claude/skills/piton-fluency/SKILL.md`).
 ```piton
 export abstract anchor BelayConfig as belay-config:
     codeRoot:: string
-    shapeRoot:: string:: null: null
+    instructionRoot:: string:: null: null
     adapters:: list
     crossDiscovery:: string:: null: null
     instructionByteLimit:: number:: null: null
@@ -1579,7 +1583,7 @@ export abstract anchor BelayConfig as belay-config:
 | Field | Meaning |
 | --- | --- |
 | `codeRoot` | Required. The location of the application code. |
-| `shapeRoot` | Optional. The location of shape instructions. If you do not set it, `BELAY_SHAPE_ROOT` is the project root and Piton places nothing by shape. |
+| `instructionRoot` | Optional. The location of scoped instructions. If you do not set it, `BELAY_INSTRUCTION_ROOT` is the project root and Piton places no scoped instruction. A project instruction does not need it. The old name `shapeRoot` gives `renamed-setting`. Run `piton migrate`. |
 | `adapters` | Required. `ClaudeCodeAdapter`, `CodexAdapter`, `OpenCodeAdapter`, `MuseAdapter`. |
 | `crossDiscovery` | Optional. `separate`: each tool is deployed alone, and each adapter writes a full tree. `allow`: accept that a tool shows the command skills of another tool as usual skills. If not set: one shared project (12.6). |
 | `instructionByteLimit` | Optional number. Piton checks it for targets that have a limit (Codex `project_doc_max_bytes`). |
@@ -1594,7 +1598,8 @@ writes them as Markdown sections after the prompt.
 
 | Keyword | Extra property | Meaning and output |
 | --- | --- | --- |
-| `instruction` | none | Scoped guidance. **Its location is its meaning.** Piton maps it from `shapeRoot` to `codeRoot` (12.3). Instructions with the same scope go into one file for each target. Piton also keeps them in the shape reference tree. |
+| `instruction` | none | Scoped guidance. **Its location is its meaning.** Piton maps it from `instructionRoot` to `codeRoot` (12.3). Instructions with the same scope go into one file for each target. Piton also keeps them in the compiled instruction tree. |
+| `project-instruction` | none | Guidance for the full project. It extends `instruction`. It goes to the instruction file at the project root (`CLAUDE.md`, `AGENTS.md`), wherever its source is (12.3). |
 | `skill` | `useWhen`, `files` | The agent loads it when it needs it. The discovery description is `<description> Use when <useWhen>`. The body is the prompt, then the extra properties. |
 | `command` | none | An explicit entry point. Its name is `x-<normalized name>`. It is native or translated for each adapter. |
 | `agent` | `role`, `file` | Its name is kebab-case. The body starts with `You are a <role>`, then the prompt, then the extra properties. |
@@ -1688,24 +1693,43 @@ export skill Impeccable:
         opencode: ./vendor/opencode/impeccable
 ```
 
-### 12.3 Shape mapping
+### 12.3 Instruction mapping
 
-- Piton takes the directory of an instruction relative to `shapeRoot`. It
+- Piton takes the directory of an instruction relative to `instructionRoot`. It
   resolves that directory below `codeRoot`.
 - If the directory is not there, Piton goes up to the nearest directory that
   exists. **It stops at `codeRoot`.**
 - Examples:
-  - `spec/shape/components/button/Button.pi` →
+  - `spec/instructions/components/button/Button.pi` →
     `src/components/button/AGENTS.md`.
   - Two files in `input/` combine into one file.
   - `components/nonexistent/` → `src/components/AGENTS.md`.
 - `AGENTS.md` here is only the generic name. Each adapter uses its own
   instruction file name.
 - The file has a heading for each instruction (`# Button Shape`).
-- The fallback changes only the location. The shape reference tree keeps the
-  original path.
-- Instructions outside `shapeRoot` are an open decision (12.8). The Belay
-  code gives an error (`instruction-placement-unspecified`).
+- The fallback changes only the location. The compiled instruction tree keeps
+  the original path.
+- Scoped instructions outside `instructionRoot` are an open decision (12.8).
+  The Belay code gives an error (`instruction-placement-unspecified`).
+- **Project instructions** (`project-instruction`) do not map. Each adapter
+  writes them to its instruction file at the project root: `CLAUDE.md` for
+  Claude Code, `AGENTS.md` for the others.
+  - The location of the source is not important. It can be below
+    `instructionRoot` or not. `instructionRoot` is not necessary.
+  - All project instructions go into one file, with a heading for each.
+  - If `codeRoot` is the project root, scoped instructions can map to the same
+    file. Then the project instructions come first.
+  - The reference tree keeps them at the path of their module.
+  - Belay does not overwrite a root file that no build wrote
+    (`unowned-output`).
+
+```piton
+use @piton/belay
+
+export project-instruction Repository:
+    description: Guidance for all work in this repository.
+    prompt: Run the tests before each commit.
+```
 - A location never makes sure that the tool loads the file at the start
   (12.6).
 
@@ -1718,7 +1742,7 @@ export skill Impeccable:
   path below `root`. Each anchor is a heading.
   Example: `spec/components/Button.pi` →
   `.claude/reference/components/Button.md`.
-- This tree, with its `shape/` subdirectory, is not a discovery directory of
+- This tree, with its `instructions/` subdirectory, is not a discovery directory of
   a platform. An agent reaches it only through links.
 - `@{X}` becomes a relative link with a fragment:
   `[Button](../../reference/components/Button.md#button)`. The link is lazy.
@@ -1733,19 +1757,19 @@ resolves them at compile time, not when the agent runs.
 
 | Import | Value in a Belay file |
 | --- | --- |
-| `BELAY_COMPILED_SHAPE` | The compiled shape tree of the adapter (`.claude/reference/shape`). |
+| `BELAY_COMPILED_INSTRUCTIONS` | The compiled instruction tree of the adapter (`.claude/reference/instructions`). |
 | `BELAY_AGENT_ROOT` | `.claude`, `.codex`, `.opencode` or `.muse`. |
 | `BELAY_PROJECT_ROOT` | The directory of `piton.config.pi`. |
-| `BELAY_SHAPE_ROOT` | `shapeRoot`, or the project root. |
+| `BELAY_INSTRUCTION_ROOT` | `instructionRoot`, or the project root. |
 | `BELAY_CODE_ROOT` | `codeRoot`. |
 
 - Outside the Belay files (`piton compile`, renderer output of
   `piton build`):
   - `BELAY_PROJECT_ROOT` resolves the same way.
-  - `BELAY_CODE_ROOT` and `BELAY_SHAPE_ROOT` become the project root.
-  - `BELAY_AGENT_ROOT` and `BELAY_COMPILED_SHAPE` become their names.
-- `prompt: Read ${BELAY_COMPILED_SHAPE} first.` in
-  `.claude/skills/designer/SKILL.md` becomes `../../reference/shape`.
+  - `BELAY_CODE_ROOT` and `BELAY_INSTRUCTION_ROOT` become the project root.
+  - `BELAY_AGENT_ROOT` and `BELAY_COMPILED_INSTRUCTIONS` become their names.
+- `prompt: Read ${BELAY_COMPILED_INSTRUCTIONS} first.` in
+  `.claude/skills/designer/SKILL.md` becomes `../../reference/instructions`.
 - You can combine them:
   `export FLUENCY_PROMPT_FILE: ${BELAY_PROJECT_ROOT}/FLUENCY_PROMPT.md`.
 
@@ -1810,7 +1834,7 @@ Rules for all adapters:
 other:
 
 - The first adapter in the list owns the single reference tree, with the
-  compiled shape. All adapters link into it. The other adapters write no
+  compiled instructions. All adapters link into it. The other adapters write no
   reference tree.
 - With one adapter, or with `separate`, each adapter owns its own tree.
 - The first adapter in the list writes a shared instruction path
@@ -1866,7 +1890,7 @@ Rules for each adapter:
     discoverable.
   - The file name gives the identity of a command. Command frontmatter has
     no `name`.
-  - Shape scope that is required but that OpenCode cannot make sure of is an
+  - Instruction scope that is required but that OpenCode cannot make sure of is an
     error.
   - Frontmatter that OpenCode does not know enforces nothing.
   - `model` includes the provider.
@@ -1907,7 +1931,8 @@ Other diagnostics: `invalid-artifact-name`, `missing-command-prefix`,
 If your work needs one of these decisions, say "unspecified". Do not guess.
 Tell the user about it.
 
-- Instructions outside `shapeRoot`.
+- Scoped instructions outside `instructionRoot`. A project instruction always
+  goes to the project root.
 - The types of `tools`, `allowed-tools` and `model`, and their mapping for
   each adapter.
 - Names: normalization of skill file names and command names, the split of
@@ -2564,7 +2589,7 @@ General rules for each command:
 | `crux` (preferred) | `crux/project` | Guidance on the crux skills. Belay, with https://github.com/piton-lang/crux.git under `dependencies`. `init` tethers it. The entry exports all of the package again, so the first build writes each crux skill for each adapter. |
 | `piton` | `piton/minimal` | Plain Piton. JSON in `dist/`. |
 | `piton` | `piton/library` | A package that other projects install with `piton tether`. |
-| `belay` | `belay/application` | Agent guidance. A shape instruction in `src/`, a skill, an agent and a command. |
+| `belay` | `belay/application` | Agent guidance. A scoped instruction in `src/`, a skill, an agent and a command. |
 | `belay` | `belay/minimal` | The Belay config and one skill. |
 | `testing` | `testing/project` | A specbase for `piton test`. A `test-config` under `plugins:` with `against: spec`, and one example test. The test judges the spec until the project has code. |
 
@@ -2996,11 +3021,11 @@ import spec from '../spec/app.pi';
 
 The config of this repository (`piton-config PitonLanguageTest`) lists
 `BelayConfiguration` under `plugins:` (`codeRoot: ./crates`,
-`shapeRoot: ./spec/shape`, adapters Claude Code and OpenCode). It offers the
+`instructionRoot: ./spec/instructions`, adapters Claude Code and OpenCode). It offers the
 package `piton` (`root: ./spec`). It depends on
 https://github.com/emul-lang/emul-rs.git.
 
-**The shape instruction** (`spec/shape/Comments.pi`). The entry exports
+**The scoped instruction** (`spec/instructions/Comments.pi`). The entry exports
 `instruction CommentLanguage`:
 
 - Write all code comments and doc comments (Rust, TypeScript and all other
@@ -3033,11 +3058,11 @@ The files of the group `use ./lib`. Examples:
 
 1. **Learn the project.**
    - Read `piton.config.pi`: root, entry, output, plugins (Belay settings:
-     adapters, codeRoot, shapeRoot; test settings), packages, dependencies.
+     adapters, codeRoot, instructionRoot; test settings), packages, dependencies.
    - Read the entry, usually `spec/index.pi`. In this repository it exports
      `Specification` (FoundingThesis, Language, Tooling, Belay,
      PackageManagement, Plugins, Migration, Initialization, Testing, Emul),
-     the items of `spec/agent/` and the items of `spec/shape/`.
+     the items of `spec/agent/` and the items of `spec/instructions/`.
    - Read down through the `index.pi` files.
    - The Belay constructs and adapters are in `plugins/belay/pi/`. The test
      anchors are in `plugins/test/pi/`. The Emul anchors are in

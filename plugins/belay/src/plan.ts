@@ -14,7 +14,7 @@ import {
   agentPath,
   commandPath,
   discovers,
-  shapeRoot,
+  compiledInstructionRoot,
   skillPath,
   type Target,
 } from "./adapters";
@@ -27,7 +27,7 @@ import { kebabCase } from "./names";
 import { type Options, shared } from "./options";
 import { comparePaths, join, normalize, startsWith, underRoot } from "./paths";
 import { type Closure, close, display, documentPath } from "./references";
-import { isShapeSource, place } from "./shape";
+import { isInstructionSource, place } from "./instructions";
 import type { Source } from "./source";
 import { trimEnd } from "./text";
 import { instructionFiles, ownership, validate } from "./validate";
@@ -40,11 +40,14 @@ export interface Emission {
   /** Exported concrete anchors that are not constructs, which become
    * reference documents. */
   documents: number[];
-  /** Exported instructions under `shapeRoot`. The compiled shape tree keeps
-   * them, and they are also placed as scoped guidance. */
-  shapeInstructions: Set<number>;
+  /** Exported instructions that the reference tree documents: scoped
+   * instructions under `instructionRoot`, which the compiled instruction tree
+   * keeps, and project instructions. Both are also placed as guidance. */
+  documentedInstructions: Set<number>;
+  /** Exported project instructions, which go to the project root. */
+  projectInstructions: Set<number>;
   /** The scope directory of each placeable instruction, relative to the
-   * project root. */
+   * project root. The project root is the empty path. */
   placements: Map<number, string>;
 }
 
@@ -90,30 +93,39 @@ function collectEmission(world: World, draft: Draft): Emission {
   }
 
   const projectRoot = source.project.root;
-  const configuredShape = source.project.shapeRoot;
+  const instructionRoot = source.project.instructionRoot;
   const codeRoot = source.project.codeRoot;
-  const shapeInstructions = new Set<number>();
+  const documentedInstructions = new Set<number>();
+  const projectInstructions = new Set<number>();
   const placements = new Map<number, string>();
   for (const item of constructs.filter((c) => c.kind === "instruction")) {
     const file = source.file(item.anchor);
     const site = source.anchorSite(item.anchor);
-    if (configuredShape === null || !isShapeSource(file, configuredShape)) {
-      // Where an instruction outside shapeRoot goes is an open decision of
-      // the specification. Belay says so, and does not guess.
+    if (item.project) {
+      // A project instruction goes to the project root. Its keyword gives
+      // its place, so its location does not count.
+      documentedInstructions.add(item.anchor);
+      projectInstructions.add(item.anchor);
+      placements.set(item.anchor, "");
+      continue;
+    }
+    if (instructionRoot === null || !isInstructionSource(file, instructionRoot)) {
+      // Where a scoped instruction outside instructionRoot goes is an open
+      // decision of the specification. Belay says so, and does not guess.
       draft.diagnostics.push(
         error(
           "instruction-placement-unspecified",
-          `\`${item.name}\` is not under the configured shapeRoot, and where such an instruction goes is not specified`,
+          `\`${item.name}\` is not under the configured instructionRoot, and where such an instruction goes is not specified`,
           site,
           {
-            help: "move it under shapeRoot (and configure one), or make it a skill; see OpenDecisions.instructionScope",
+            help: "move it under instructionRoot (and configure one), make it a project-instruction for the project root, or make it a skill; see OpenDecisions.instructionScope",
           },
         ),
       );
       continue;
     }
-    shapeInstructions.add(item.anchor);
-    const scope = place(file, configuredShape, codeRoot, (path) => source.isDirectory(path));
+    documentedInstructions.add(item.anchor);
+    const scope = place(file, instructionRoot, codeRoot, (path) => source.isDirectory(path));
     if (scope === null) {
       draft.diagnostics.push(
         error(
@@ -126,7 +138,7 @@ function collectEmission(world: World, draft: Draft): Emission {
       placements.set(item.anchor, underRoot(scope, projectRoot));
     }
   }
-  return { constructs, documents, shapeInstructions, placements };
+  return { constructs, documents, documentedInstructions, projectInstructions, placements };
 }
 
 /** The anchors whose content Belay emits directly. */
@@ -241,7 +253,7 @@ interface Layout {
   context: TargetContext;
   /** Each reference document and the anchors in it, in order, sorted by path. */
   files: [string, number[]][];
-  compiledShape: string;
+  compiledInstructions: string;
   /** Where the target puts each anchor, as the host reads it. */
   spec: LinkLayout;
 }
@@ -281,9 +293,9 @@ function layout(world: World, target: Target, sharing: Sharing, emission: Emissi
     natives.set(item.anchor, path);
   }
 
-  const documented = new Set<number>([...emission.documents, ...emission.shapeInstructions]);
+  const documented = new Set<number>([...emission.documents, ...emission.documentedInstructions]);
   for (const anchor of closure.referenced) documented.add(anchor);
-  const compiledShape = shapeRoot(target);
+  const compiledInstructions = compiledInstructionRoot(target);
   const byPath = new Map<string, number[]>();
   for (const anchor of [...documented].sort((a, b) => a - b)) {
     if (natives.has(anchor)) continue;
@@ -293,9 +305,9 @@ function layout(world: World, target: Target, sharing: Sharing, emission: Emissi
       file,
       project.sourceRoot,
       project.root,
-      project.shapeRoot,
+      project.instructionRoot,
       target.referenceRoot,
-      compiledShape,
+      compiledInstructions,
     );
     const group = byPath.get(path);
     if (group === undefined) byPath.set(path, [anchor]);
@@ -316,7 +328,7 @@ function layout(world: World, target: Target, sharing: Sharing, emission: Emissi
     files: [...natives.entries()].map(([id, path]) => ({ id, path })),
   };
   const space = source.compilation.linkSpace(spec);
-  return { context: { world, target, space }, files, compiledShape, spec };
+  return { context: { world, target, space }, files, compiledInstructions, spec };
 }
 
 /** Where one target puts each anchor, as a build lays it out, for a command
@@ -350,7 +362,7 @@ function buildTarget(
 ): void {
   const { source } = world;
   const first = draft.files.length;
-  const { context, files, compiledShape } = layout(world, target, sharing, emission, closure);
+  const { context, files, compiledInstructions } = layout(world, target, sharing, emission, closure);
   const { space } = context;
 
   if (sharing.ownsReferences(target)) {
@@ -359,7 +371,7 @@ function buildTarget(
       draft.push({
         path,
         contents: `${parts.map(trimEnd).join("\n\n")}\n`,
-        kind: startsWith(path, compiledShape) ? "shape reference" : "reference",
+        kind: startsWith(path, compiledInstructions) ? "instruction reference" : "reference",
         target: target.id,
         origin: anchors.map((id) => source.name(id)).join(", "),
         copied: null,
@@ -427,10 +439,11 @@ function buildTarget(
   }
 
   // Belay combines the guidance for one scope into one file for each target,
-  // in a stable order: source path, then declaration order. Thus the same
-  // input gives the same bytes.
+  // in a stable order: project instructions first, then source path, then
+  // declaration order. Thus the same input gives the same bytes.
+  const rank = (section: InstructionSection) => (emission.projectInstructions.has(section.anchor) ? 0 : 1);
   for (const [path, sections] of [...instructions.entries()].sort(([a], [b]) => comparePaths(a, b))) {
-    sections.sort((a, b) => comparePaths(a.source, b.source) || a.item - b.item);
+    sections.sort((a, b) => rank(a) - rank(b) || comparePaths(a.source, b.source) || a.item - b.item);
     draft.push({
       path,
       contents: `${sections.map((section) => trimEnd(section.text)).join("\n\n")}\n`,
@@ -476,16 +489,19 @@ function buildTarget(
 }
 
 /** Each location marker, with the directory that it names, relative to the
- * project root. `shapeRoot` and `codeRoot` fall back to the project root, as
+ * project root. `instructionRoot` and `codeRoot` fall back to the project root, as
  * the specification says an unconfigured root does. */
 function locationMarkers(world: World, target: Target): [string, string][] {
   const project = world.source.project;
   const marker = (name: string) => world.markers[name];
   return [
-    [marker("BELAY_COMPILED_SHAPE"), shapeRoot(target)],
+    [marker("BELAY_COMPILED_INSTRUCTIONS"), compiledInstructionRoot(target)],
     [marker("BELAY_AGENT_ROOT"), target.root],
     [marker("BELAY_PROJECT_ROOT"), ""],
-    [marker("BELAY_SHAPE_ROOT"), project.shapeRoot === null ? "" : underRoot(project.shapeRoot, project.root)],
+    [
+      marker("BELAY_INSTRUCTION_ROOT"),
+      project.instructionRoot === null ? "" : underRoot(project.instructionRoot, project.root),
+    ],
     [marker("BELAY_CODE_ROOT"), underRoot(project.codeRoot, project.root)],
   ];
 }

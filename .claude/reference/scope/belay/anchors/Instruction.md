@@ -7,8 +7,8 @@ An instruction supplies persistent guidance associated with an application scope
 ## Requirements
 
 - Treat description and prompt as optional, and leave them out of the output when missing.
-- Map instructions under shapeRoot to the corresponding codeRoot scope.
+- Map instructions under instructionRoot to the corresponding codeRoot scope.
 - Combine instructions assigned to the same scope into one guidance file per target.
 - Use the target's supported scoped guidance filename and representation.
-- Also preserve shape instructions in the target's compiled shape-reference tree.
+- Also preserve scoped instructions in the target's compiled instruction tree.
 - Serialize additional properties according to the common serialization rules.

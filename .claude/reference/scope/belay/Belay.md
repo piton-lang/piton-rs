@@ -11,12 +11,12 @@ A Piton framework for structured agent instructions, skills, commands, and agent
 ## Special Imports
 
 ```
-description: The following special imports can be brought in from `@piton/belay` and used. They're the Belay plugin's placeholders: filled in by Belay's build, for each adapter, as a path relative to the file they end up in. Anywhere else, like the output of `piton compile` or the renderer's output of `piton build`, the project root resolves the same way, the code and shape roots are written as the project root, and the agent root and compiled shape, which only exist for an adapter, are written as their names.
+description: The following special imports can be brought in from `@piton/belay` and used. They're the Belay plugin's placeholders: filled in by Belay's build, for each adapter, as a path relative to the file they end up in. Anywhere else, like the output of `piton compile` or the renderer's output of `piton build`, the project root resolves the same way, the code and instruction roots are written as the project root, and the agent root and compiled instructions, which only exist for an adapter, are written as their names.
 BELAY_AGENT_ROOT: The agent's directory, so that might be .claude, .codex, .opencode or .muse.
 BELAY_PROJECT_ROOT: The project, where piton.config.pi lives.
-BELAY_SHAPE_ROOT: The shape as configured in the project config. If not specified, it's the project root.
+BELAY_INSTRUCTION_ROOT: The instruction root as configured in the project config. If not specified, it's the project root.
 BELAY_CODE_ROOT: The code as configured in the project config.
-BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its reference directory.
+BELAY_COMPILED_INSTRUCTIONS: The compiled copy of the scoped instructions for the agent, under its reference directory.
 ```
 
 ## Framework
@@ -30,6 +30,7 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
 ## Anchors
 
 - [InstructionBehavior](./anchors/Instruction.md#instruction-behavior)
+- [ProjectInstructionBehavior](./anchors/ProjectInstruction.md#project-instruction-behavior)
 - [SkillBehavior](./anchors/Skill.md#skill-behavior)
 - [CommandBehavior](./anchors/Command.md#command-behavior)
 - [AgentBehavior](./anchors/Agent.md#agent-behavior)
@@ -40,8 +41,8 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
 
 ## Scope
 
-- [ShapeMapping](./Scope.md#shape-mapping)
-- [ShapeRootReference](./Scope.md#shape-root-reference)
+- [InstructionMapping](./Scope.md#instruction-mapping)
+- [CompiledInstructionsReference](./Scope.md#compiled-instructions-reference)
 - [AnchorReferences](./Scope.md#anchor-references)
 
 ## Adapters
@@ -60,11 +61,11 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     - Apply only explicitly configured model and permission settings.
     - Keep target settings separate from extra prose properties in each construct.
     - Resolve generated Markdown links from the file containing the link.
-    - Resolve BELAY_COMPILED_SHAPE to the selected adapter's compiled shape directory.
+    - Resolve BELAY_COMPILED_INSTRUCTIONS to the selected adapter's compiled instruction directory.
     - Record the target version used to validate the generated artifacts.
   paths:
-    description: Adapter paths are relative to the project root (where piton.config.pi lives). Scoped instructions go through codeRoot and shapeRoot instead.
-    convention: Ordinary references live beneath referenceRoot. Shapes live in its shape subdirectory. These paths are Belay-owned conventions and are not platform discovery directories. Never assume automatic loading.
+    description: Adapter paths are relative to the project root (where piton.config.pi lives). Scoped instructions go through codeRoot and instructionRoot instead. Project instructions go to the project root.
+    convention: Ordinary references live beneath referenceRoot. Scoped instructions live in its instructions subdirectory. These paths are Belay-owned conventions and are not platform discovery directories. Never assume automatic loading.
     collisionPolicy: Normalize names before output planning. Reject collisions unless the artifacts are deliberately shared and identical in content, reference resolution, and activation behavior.
   metadata:
     description: Platform-specific options belong to the selected adapter. How you write them is still an open decision.
@@ -77,7 +78,7 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     description: A prompt that requests restraint is not an enforced restriction. Do not silently turn agents into skills or commands into automatic skills when that changes their intended activation.
   multipleAdapters:
     description: The tools read each other's files. Codex, OpenCode and Muse all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, and Muse those in .agents/skills, .claude/skills and .codex/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree.
-    sharedReferences: The first adapter listed owns the reference tree, compiled shape included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
+    sharedReferences: The first adapter listed owns the reference tree, compiled instructions included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
     unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
     sharedInstructions: An instruction file that several adapters place at one path is written once, by the first of them listed, and the other tools read that file.
     discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
@@ -96,11 +97,11 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     - Verify generated filenames and serialized native metadata against the target schema.
     - Verify unsupported requested capabilities produce diagnostics before output is committed.
   instruction:
-    output: CLAUDE.md at the scope selected by ShapeMapping
+    output: CLAUDE.md at the scope selected by InstructionMapping, or at the project root for a project instruction
     format: Markdown
     rules:
       - Combine guidance for the same scope in one file.
-      - Preserve a separate compiled shape reference beneath .claude/reference/shape.
+      - Preserve a separate compiled instruction reference beneath .claude/reference/instructions.
     loading: Ancestor guidance loads at startup; nested guidance loads when Claude reads within that subtree. Placement does not make every nested instruction part of the initial context.
   skill:
     output: .claude/skills/<name>/SKILL.md
@@ -154,11 +155,11 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     - Apply only explicitly configured model and permission settings.
     - Keep target settings separate from extra prose properties in each construct.
     - Resolve generated Markdown links from the file containing the link.
-    - Resolve BELAY_COMPILED_SHAPE to the selected adapter's compiled shape directory.
+    - Resolve BELAY_COMPILED_INSTRUCTIONS to the selected adapter's compiled instruction directory.
     - Record the target version used to validate the generated artifacts.
   paths:
-    description: Adapter paths are relative to the project root (where piton.config.pi lives). Scoped instructions go through codeRoot and shapeRoot instead.
-    convention: Ordinary references live beneath referenceRoot. Shapes live in its shape subdirectory. These paths are Belay-owned conventions and are not platform discovery directories. Never assume automatic loading.
+    description: Adapter paths are relative to the project root (where piton.config.pi lives). Scoped instructions go through codeRoot and instructionRoot instead. Project instructions go to the project root.
+    convention: Ordinary references live beneath referenceRoot. Scoped instructions live in its instructions subdirectory. These paths are Belay-owned conventions and are not platform discovery directories. Never assume automatic loading.
     collisionPolicy: Normalize names before output planning. Reject collisions unless the artifacts are deliberately shared and identical in content, reference resolution, and activation behavior.
   metadata:
     description: Platform-specific options belong to the selected adapter. How you write them is still an open decision.
@@ -171,7 +172,7 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     description: A prompt that requests restraint is not an enforced restriction. Do not silently turn agents into skills or commands into automatic skills when that changes their intended activation.
   multipleAdapters:
     description: The tools read each other's files. Codex, OpenCode and Muse all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, and Muse those in .agents/skills, .claude/skills and .codex/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree.
-    sharedReferences: The first adapter listed owns the reference tree, compiled shape included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
+    sharedReferences: The first adapter listed owns the reference tree, compiled instructions included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
     unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
     sharedInstructions: An instruction file that several adapters place at one path is written once, by the first of them listed, and the other tools read that file.
     discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
@@ -190,7 +191,7 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     - Verify generated filenames and serialized native metadata against the target schema.
     - Verify unsupported requested capabilities produce diagnostics before output is committed.
   instruction:
-    output: AGENTS.md at the scope selected by ShapeMapping
+    output: AGENTS.md at the scope selected by InstructionMapping, or at the project root for a project instruction
     format: Markdown
     rules:
       - Diagnose a same-directory AGENTS.override.md that shadows generated guidance.
@@ -255,11 +256,11 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     - Apply only explicitly configured model and permission settings.
     - Keep target settings separate from extra prose properties in each construct.
     - Resolve generated Markdown links from the file containing the link.
-    - Resolve BELAY_COMPILED_SHAPE to the selected adapter's compiled shape directory.
+    - Resolve BELAY_COMPILED_INSTRUCTIONS to the selected adapter's compiled instruction directory.
     - Record the target version used to validate the generated artifacts.
   paths:
-    description: Adapter paths are relative to the project root (where piton.config.pi lives). Scoped instructions go through codeRoot and shapeRoot instead.
-    convention: Ordinary references live beneath referenceRoot. Shapes live in its shape subdirectory. These paths are Belay-owned conventions and are not platform discovery directories. Never assume automatic loading.
+    description: Adapter paths are relative to the project root (where piton.config.pi lives). Scoped instructions go through codeRoot and instructionRoot instead. Project instructions go to the project root.
+    convention: Ordinary references live beneath referenceRoot. Scoped instructions live in its instructions subdirectory. These paths are Belay-owned conventions and are not platform discovery directories. Never assume automatic loading.
     collisionPolicy: Normalize names before output planning. Reject collisions unless the artifacts are deliberately shared and identical in content, reference resolution, and activation behavior.
   metadata:
     description: Platform-specific options belong to the selected adapter. How you write them is still an open decision.
@@ -272,7 +273,7 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     description: A prompt that requests restraint is not an enforced restriction. Do not silently turn agents into skills or commands into automatic skills when that changes their intended activation.
   multipleAdapters:
     description: The tools read each other's files. Codex, OpenCode and Muse all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, and Muse those in .agents/skills, .claude/skills and .codex/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree.
-    sharedReferences: The first adapter listed owns the reference tree, compiled shape included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
+    sharedReferences: The first adapter listed owns the reference tree, compiled instructions included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
     unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
     sharedInstructions: An instruction file that several adapters place at one path is written once, by the first of them listed, and the other tools read that file.
     discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
@@ -291,14 +292,14 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     - Verify generated filenames and serialized native metadata against the target schema.
     - Verify unsupported requested capabilities produce diagnostics before output is committed.
   instruction:
-    output: AGENTS.md at the scope selected by ShapeMapping
+    output: AGENTS.md at the scope selected by InstructionMapping, or at the project root for a project instruction
     format: Markdown
     loading: OpenCode searches local rule files upward from the working directory and prefers AGENTS.md over its CLAUDE.md fallback. Do not assume Claude's nested-loading behavior or Codex's chain.
     rules:
       - Preserve scoped output placement without claiming identical activation across tools.
       - Use explicit instructions configuration when the selected deployment needs additional files.
       - Do not load all nested instructions globally merely to make them discoverable.
-    nestedActivation: Only count on what OpenCode documents for startup. Don't assume nested files get picked up, and report an error if shape scoping is needed but can't be guaranteed.
+    nestedActivation: Only count on what OpenCode documents for startup. Don't assume nested files get picked up, and report an error if instruction scoping is needed but can't be guaranteed.
   skill:
     output: .opencode/skills/<name>/SKILL.md
     format: Markdown with YAML frontmatter
@@ -364,11 +365,11 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     - Apply only explicitly configured model and permission settings.
     - Keep target settings separate from extra prose properties in each construct.
     - Resolve generated Markdown links from the file containing the link.
-    - Resolve BELAY_COMPILED_SHAPE to the selected adapter's compiled shape directory.
+    - Resolve BELAY_COMPILED_INSTRUCTIONS to the selected adapter's compiled instruction directory.
     - Record the target version used to validate the generated artifacts.
   paths:
-    description: Adapter paths are relative to the project root (where piton.config.pi lives). Scoped instructions go through codeRoot and shapeRoot instead.
-    convention: Ordinary references live beneath referenceRoot. Shapes live in its shape subdirectory. These paths are Belay-owned conventions and are not platform discovery directories. Never assume automatic loading.
+    description: Adapter paths are relative to the project root (where piton.config.pi lives). Scoped instructions go through codeRoot and instructionRoot instead. Project instructions go to the project root.
+    convention: Ordinary references live beneath referenceRoot. Scoped instructions live in its instructions subdirectory. These paths are Belay-owned conventions and are not platform discovery directories. Never assume automatic loading.
     collisionPolicy: Normalize names before output planning. Reject collisions unless the artifacts are deliberately shared and identical in content, reference resolution, and activation behavior.
   metadata:
     description: Platform-specific options belong to the selected adapter. How you write them is still an open decision.
@@ -381,7 +382,7 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     description: A prompt that requests restraint is not an enforced restriction. Do not silently turn agents into skills or commands into automatic skills when that changes their intended activation.
   multipleAdapters:
     description: The tools read each other's files. Codex, OpenCode and Muse all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, and Muse those in .agents/skills, .claude/skills and .codex/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree.
-    sharedReferences: The first adapter listed owns the reference tree, compiled shape included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
+    sharedReferences: The first adapter listed owns the reference tree, compiled instructions included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
     unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
     sharedInstructions: An instruction file that several adapters place at one path is written once, by the first of them listed, and the other tools read that file.
     discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
@@ -400,7 +401,7 @@ BELAY_COMPILED_SHAPE: The compiled copy of the shape for the agent, under its re
     - Verify generated filenames and serialized native metadata against the target schema.
     - Verify unsupported requested capabilities produce diagnostics before output is committed.
   instruction:
-    output: AGENTS.md at the scope selected by ShapeMapping
+    output: AGENTS.md at the scope selected by InstructionMapping, or at the project root for a project instruction
     format: Markdown
     loading: Muse reads rules files from the working directory up to the workspace root, and only in a trusted workspace. It reads AGENTS.md and CLAUDE.md; when both sit in one directory, AGENTS.md takes precedence and CLAUDE.md is ignored with a warning. Descendant placement does not guarantee initial loading from a session started above it.
     rules:

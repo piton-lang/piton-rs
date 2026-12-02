@@ -1,12 +1,13 @@
 // The Belay plugin's Piton files, imported as @piton/belay.
 //
-// The four constructs, the vendored forms of a skill and an agent, and the
+// The four constructs, the project form of an instruction, the vendored forms of a skill and an agent, and the
 // adapters are the files beside this one.
 
 from ./Agent export Agent
 from ./Command export Command
 from ./Construct export Construct
 from ./Instruction export Instruction
+from ./ProjectInstruction export ProjectInstruction
 from ./Skill export Skill
 from ./VendoredAgent export VendoredAgent
 from ./VendoredSkill export VendoredSkill
@@ -21,13 +22,13 @@ from ./adapters/ClaudeCode import ClaudeCodeAdapter
 
 // Resolved during compilation, separately for each adapter and each output
 // location. Never resolved at agent runtime.
-export BELAY_COMPILED_SHAPE: __BELAY_SHAPE_MARKER__
+export BELAY_COMPILED_INSTRUCTIONS: __BELAY_COMPILED_INSTRUCTIONS_MARKER__
 
 // The directories a generated artifact may need to point at. Each is written
 // relative to the file that carries it, for the adapter being compiled.
 export BELAY_AGENT_ROOT: __BELAY_AGENT_ROOT_MARKER__
 export BELAY_PROJECT_ROOT: __BELAY_PROJECT_ROOT_MARKER__
-export BELAY_SHAPE_ROOT: __BELAY_SHAPE_ROOT_MARKER__
+export BELAY_INSTRUCTION_ROOT: __BELAY_INSTRUCTION_ROOT_MARKER__
 export BELAY_CODE_ROOT: __BELAY_CODE_ROOT_MARKER__
 
 // crossDiscovery is the deployment choice for skills one adapter writes and
@@ -39,7 +40,7 @@ export BELAY_CODE_ROOT: __BELAY_CODE_ROOT_MARKER__
 // targets that truncate past one (Codex's project_doc_max_bytes).
 export abstract anchor BelayConfig as belay-config:
     codeRoot:: string
-    shapeRoot:: string:: null: null
+    instructionRoot:: string:: null: null
     adapters:: list
     crossDiscovery:: string:: null: null
     instructionByteLimit:: number:: null: null

@@ -1,6 +1,7 @@
-// This module maps the shape tree onto the source tree of the application.
+// This module maps the instruction tree onto the source tree of the
+// application.
 //
-// The shape tree mirrors the source tree approximately. An instruction
+// The instruction tree mirrors the source tree approximately. An instruction
 // attaches to the closest implementation scope that exists. If the matching
 // directory under `codeRoot` does not exist, placement goes up until it finds
 // one. It stops at `codeRoot`.
@@ -11,11 +12,11 @@ import { join, normalize, parent, stripPrefix } from "./paths";
  * or null when not even `codeRoot` exists. */
 export function place(
   sourcePath: string,
-  shapeRoot: string,
+  instructionRoot: string,
   codeRoot: string,
   exists: (path: string) => boolean,
 ): string | null {
-  const relative = stripPrefix(sourcePath, shapeRoot);
+  const relative = stripPrefix(sourcePath, instructionRoot);
   if (relative === null) return null;
   let directory = parent(relative) ?? "";
   for (;;) {
@@ -26,7 +27,7 @@ export function place(
   }
 }
 
-/** Gives true if `sourcePath` is under `shapeRoot`. */
-export function isShapeSource(sourcePath: string, shapeRoot: string): boolean {
-  return stripPrefix(sourcePath, shapeRoot) !== null;
+/** Gives true if `sourcePath` is under `instructionRoot`. */
+export function isInstructionSource(sourcePath: string, instructionRoot: string): boolean {
+  return stripPrefix(sourcePath, instructionRoot) !== null;
 }

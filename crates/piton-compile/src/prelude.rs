@@ -38,54 +38,54 @@ pub const INIT_PACKAGE: &str = "@piton/init";
 /// The module path of the declaration of the bundled Belay plugin.
 pub const BELAY_PLUGIN_DECLARATION: &str = "@piton/belay/plugin";
 
-/// The special export that resolves to the compiled shape root of the current
-/// output target.
-pub const BELAY_SHAPE: &str = "BELAY_COMPILED_SHAPE";
+/// The special export that resolves to the compiled instruction tree of the
+/// current output target.
+pub const BELAY_COMPILED_INSTRUCTIONS: &str = "BELAY_COMPILED_INSTRUCTIONS";
 
-/// The marker that `BELAY_COMPILED_SHAPE` evaluates to.
+/// The marker that `BELAY_COMPILED_INSTRUCTIONS` evaluates to.
 ///
 /// The evaluator cannot know its value. The path depends on the adapter *and*
 /// on the generated file that contains the use. Thus the evaluation makes this
 /// marker. Each adapter replaces it with a path relative to the output file.
 ///
 /// The private-use bracket characters prevent a conflict with prose. A
-/// document can name `BELAY_COMPILED_SHAPE`, and no adapter rewrites it.
-pub const BELAY_SHAPE_TOKEN: &str = "\u{e000}BELAY_COMPILED_SHAPE\u{e001}";
+/// document can name `BELAY_COMPILED_INSTRUCTIONS`, and no adapter rewrites it.
+pub const BELAY_COMPILED_INSTRUCTIONS_TOKEN: &str = "\u{e000}BELAY_COMPILED_INSTRUCTIONS\u{e001}";
 
 /// The four location exports that Belay resolves when it writes the output.
 ///
 /// Each names a directory that the generated artifact must refer to. The
 /// evaluator cannot know them. The agent root depends on the adapter of the
 /// compilation. All four are relative to the file that contains the use. Thus
-/// the evaluation gives a marker, as for `BELAY_COMPILED_SHAPE`. Belay then
+/// the evaluation gives a marker, as for `BELAY_COMPILED_INSTRUCTIONS`. Belay then
 /// puts a path for each file in place of the marker.
 pub const BELAY_AGENT_ROOT: &str = "BELAY_AGENT_ROOT";
 pub const BELAY_PROJECT_ROOT: &str = "BELAY_PROJECT_ROOT";
-pub const BELAY_SHAPE_ROOT: &str = "BELAY_SHAPE_ROOT";
+pub const BELAY_INSTRUCTION_ROOT: &str = "BELAY_INSTRUCTION_ROOT";
 pub const BELAY_CODE_ROOT: &str = "BELAY_CODE_ROOT";
 
 /// The marker that each of the four location exports evaluates to.
 pub const BELAY_AGENT_ROOT_TOKEN: &str = "\u{e000}BELAY_AGENT_ROOT\u{e001}";
 pub const BELAY_PROJECT_ROOT_TOKEN: &str = "\u{e000}BELAY_PROJECT_ROOT\u{e001}";
-pub const BELAY_SHAPE_ROOT_TOKEN: &str = "\u{e000}BELAY_SHAPE_ROOT\u{e001}";
+pub const BELAY_INSTRUCTION_ROOT_TOKEN: &str = "\u{e000}BELAY_INSTRUCTION_ROOT\u{e001}";
 pub const BELAY_CODE_ROOT_TOKEN: &str = "\u{e000}BELAY_CODE_ROOT\u{e001}";
 
 /// Each location export, with the marker that it evaluates to. Thus a consumer
 /// can iterate over the set. It does not repeat the five names.
 pub const BELAY_LOCATION_MARKERS: [(&str, &str); 5] = [
-    (BELAY_SHAPE, BELAY_SHAPE_TOKEN),
+    (BELAY_COMPILED_INSTRUCTIONS, BELAY_COMPILED_INSTRUCTIONS_TOKEN),
     (BELAY_AGENT_ROOT, BELAY_AGENT_ROOT_TOKEN),
     (BELAY_PROJECT_ROOT, BELAY_PROJECT_ROOT_TOKEN),
-    (BELAY_SHAPE_ROOT, BELAY_SHAPE_ROOT_TOKEN),
+    (BELAY_INSTRUCTION_ROOT, BELAY_INSTRUCTION_ROOT_TOKEN),
     (BELAY_CODE_ROOT, BELAY_CODE_ROOT_TOKEN),
 ];
 
 /// Placeholders in the package template. The load replaces them with the real markers.
 const MARKER_PLACEHOLDERS: [(&str, &str); 5] = [
-    ("__BELAY_SHAPE_MARKER__", BELAY_SHAPE_TOKEN),
+    ("__BELAY_COMPILED_INSTRUCTIONS_MARKER__", BELAY_COMPILED_INSTRUCTIONS_TOKEN),
     ("__BELAY_AGENT_ROOT_MARKER__", BELAY_AGENT_ROOT_TOKEN),
     ("__BELAY_PROJECT_ROOT_MARKER__", BELAY_PROJECT_ROOT_TOKEN),
-    ("__BELAY_SHAPE_ROOT_MARKER__", BELAY_SHAPE_ROOT_TOKEN),
+    ("__BELAY_INSTRUCTION_ROOT_MARKER__", BELAY_INSTRUCTION_ROOT_TOKEN),
     ("__BELAY_CODE_ROOT_MARKER__", BELAY_CODE_ROOT_TOKEN),
 ];
 
@@ -129,6 +129,7 @@ export abstract anchor PitonPackage as piton-package:
 // That is the purpose. The compiler and the specification cannot have different skills.
 const BELAY_CONSTRUCT: &str = include_str!("../../../plugins/belay/pi/Construct.pi");
 const BELAY_INSTRUCTION: &str = include_str!("../../../plugins/belay/pi/Instruction.pi");
+const BELAY_PROJECT_INSTRUCTION: &str = include_str!("../../../plugins/belay/pi/ProjectInstruction.pi");
 const BELAY_SKILL: &str = include_str!("../../../plugins/belay/pi/Skill.pi");
 const BELAY_COMMAND: &str = include_str!("../../../plugins/belay/pi/Command.pi");
 const BELAY_AGENT: &str = include_str!("../../../plugins/belay/pi/Agent.pi");
@@ -182,6 +183,7 @@ fn modules() -> &'static [(&'static str, &'static str)] {
                 (BELAY_PACKAGE, index),
                 ("@piton/belay/Construct", BELAY_CONSTRUCT),
                 ("@piton/belay/Instruction", BELAY_INSTRUCTION),
+                ("@piton/belay/ProjectInstruction", BELAY_PROJECT_INSTRUCTION),
                 ("@piton/belay/Skill", BELAY_SKILL),
                 ("@piton/belay/Command", BELAY_COMMAND),
                 ("@piton/belay/Agent", BELAY_AGENT),

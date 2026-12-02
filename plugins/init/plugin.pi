@@ -62,10 +62,10 @@ export piton-plugin InitPlugin:
                 code-root:
                     help: Belay's code root; ./src when not given
 
-                shape-root:
+                instruction-root:
                     help:
-                        Belay's shape root, beneath ./spec; ./spec/shape when
-                        not given
+                        Belay's instruction root, beneath ./spec;
+                        ./spec/instructions when not given
 
                 testing:
                     help: Set the project up for piton test

@@ -12,11 +12,12 @@ from ./Framework import
 from ./Plugin import BelayPlugin
 from ./Scope import
     AnchorReferences,
-    ShapeMapping,
-    ShapeRootReference
+    CompiledInstructionsReference,
+    InstructionMapping
 from ./anchors/Agent import AgentBehavior
 from ./anchors/Command import CommandBehavior
 from ./anchors/Instruction import InstructionBehavior
+from ./anchors/ProjectInstruction import ProjectInstructionBehavior
 from ./anchors/Skill import SkillBehavior
 from @piton/belay import
     ClaudeCodeAdapter,
@@ -38,21 +39,21 @@ export anchor Belay:
             Belay's build, for each adapter, as a path relative to the file they
             end up in. Anywhere else, like the output of `piton compile` or the
             renderer's output of `piton build`, the project root resolves the
-            same way, the code and shape roots are written as the project root,
-            and the agent root and compiled shape, which only exist for an
-            adapter, are written as their names.
+            same way, the code and instruction roots are written as the project
+            root, and the agent root and compiled instructions, which only exist
+            for an adapter, are written as their names.
 
         BELAY_AGENT_ROOT:
             The agent's directory, so that might be .claude, .codex, .opencode
             or .muse.
         BELAY_PROJECT_ROOT: The project, where piton.config.pi lives.
-        BELAY_SHAPE_ROOT:
-            The shape as configured in the project config. If not specified,
-            it's the project root.
+        BELAY_INSTRUCTION_ROOT:
+            The instruction root as configured in the project config. If not
+            specified, it's the project root.
         BELAY_CODE_ROOT: The code as configured in the project config.
-        BELAY_COMPILED_SHAPE:
-            The compiled copy of the shape for the agent, under its reference
-            directory.
+        BELAY_COMPILED_INSTRUCTIONS:
+            The compiled copy of the scoped instructions for the agent, under
+            its reference directory.
 
     framework:
         - @{FrameworkPurpose}
@@ -63,14 +64,15 @@ export anchor Belay:
 
     anchors:
         - @{InstructionBehavior}
+        - @{ProjectInstructionBehavior}
         - @{SkillBehavior}
         - @{CommandBehavior}
         - @{AgentBehavior}
     compilation: @{Compilation}
 
     scope:
-        - @{ShapeMapping}
-        - @{ShapeRootReference}
+        - @{InstructionMapping}
+        - @{CompiledInstructionsReference}
         - @{AnchorReferences}
 
     adapters:

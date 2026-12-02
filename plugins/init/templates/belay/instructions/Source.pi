@@ -5,6 +5,6 @@ from {{specRoot}}/Conventions import Conventions
 export instruction Source:
     description: Guidance for all of the application's source.
     prompt:
-        Follow @{Conventions} for every change here. Add a shape document
+        Follow @{Conventions} for every change here. Add an instruction
         beside this one, under the matching directory, for guidance that only
         applies to part of the source.

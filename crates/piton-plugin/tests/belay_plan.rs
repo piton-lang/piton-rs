@@ -73,7 +73,7 @@ impl Sandbox {
         self.write(
             "piton.config.pi",
             &format!(
-                "use @piton/config\nuse @piton/belay\n\nfrom @piton/belay import {imports}\n\nexport piton-config Sandbox:\n    root: ./spec\n    entry: ./spec/index.pi\n\n    plugins:\n        - {{SandboxBelay}}\n\nbelay-config SandboxBelay:\n    codeRoot: ./src\n    shapeRoot: ./spec/shape\n{extra}\n    adapters:\n{list}"
+                "use @piton/config\nuse @piton/belay\n\nfrom @piton/belay import {imports}\n\nexport piton-config Sandbox:\n    root: ./spec\n    entry: ./spec/index.pi\n\n    plugins:\n        - {{SandboxBelay}}\n\nbelay-config SandboxBelay:\n    codeRoot: ./src\n    instructionRoot: ./spec/instructions\n{extra}\n    adapters:\n{list}"
             ),
         )
     }
@@ -288,20 +288,20 @@ fn discovery_descriptions_join_with_a_single_space() {
 fn instructions_keep_their_description_and_nest_their_extras() {
     let sandbox = Sandbox::new("instruction");
     sandbox.configure(CLAUDE, "").mkdir("src/button").write(
-        "spec/shape/button/Button.pi",
+        "spec/instructions/button/Button.pi",
         "use @piton/belay\n\nexport instruction ButtonShape:\n    description: How the button is built.\n    prompt: Keep it small.\n    notes: Nothing else.\n",
-    ).write("spec/index.pi", "from ./shape/button/Button export *\n");
+    ).write("spec/index.pi", "from ./instructions/button/Button export *\n");
     let built = sandbox.plan();
     built.assert_clean();
     assert_eq!(
         built.file("src/button/CLAUDE.md"),
         "# Button Shape\n\nHow the button is built.\n\nKeep it small.\n\n## Notes\n\nNothing else.\n"
     );
-    assert!(built.has(".claude/reference/shape/button/Button.md"));
+    assert!(built.has(".claude/reference/instructions/button/Button.md"));
 }
 
 #[test]
-fn instructions_outside_the_shape_root_are_not_specified() {
+fn instructions_outside_the_instruction_root_are_not_specified() {
     let sandbox = Sandbox::new("unscoped");
     sandbox.configure(CLAUDE, "").write(
         "spec/index.pi",
@@ -311,6 +311,84 @@ fn instructions_outside_the_shape_root_are_not_specified() {
     let diagnostic = built.diagnostic("instruction-placement-unspecified");
     assert!(diagnostic.is_error());
     assert!(!built.has("src/CLAUDE.md"));
+}
+
+#[test]
+fn project_instructions_go_to_the_project_root() {
+    let sandbox = Sandbox::new("project-instruction");
+    sandbox.configure(CLAUDE_AND_CODEX, "").write(
+        "spec/index.pi",
+        "use @piton/belay\n\nexport project-instruction Repository:\n    description: Guidance for all work here.\n    prompt: Run the tests first.\n",
+    );
+    let built = sandbox.plan();
+    built.assert_clean();
+    let expected = "# Repository\n\nGuidance for all work here.\n\nRun the tests first.\n";
+    assert_eq!(built.file("CLAUDE.md"), expected);
+    assert_eq!(built.file("AGENTS.md"), expected);
+    assert!(!built.has("src/CLAUDE.md"));
+    assert!(built.has(".claude/reference/index.md"));
+}
+
+#[test]
+fn project_instructions_beneath_the_instruction_root_still_go_to_the_project_root() {
+    let sandbox = Sandbox::new("project-in-root");
+    sandbox.configure(CLAUDE, "").mkdir("src/button").write(
+        "spec/instructions/button/Repository.pi",
+        "use @piton/belay\n\nexport project-instruction Repository:\n    prompt: Everywhere.\n",
+    ).write("spec/index.pi", "from ./instructions/button/Repository export *\n");
+    let built = sandbox.plan();
+    built.assert_clean();
+    assert_eq!(built.file("CLAUDE.md"), "# Repository\n\nEverywhere.\n");
+    assert!(!built.has("src/button/CLAUDE.md"));
+}
+
+#[test]
+fn project_instructions_need_no_instruction_root() {
+    let sandbox = Sandbox::new("project-no-root");
+    sandbox.write(
+        "piton.config.pi",
+        "use @piton/config\nuse @piton/belay\n\nfrom @piton/belay import ClaudeCodeAdapter\n\nexport piton-config Sandbox:\n    root: ./spec\n    entry: ./spec/index.pi\n\n    plugins:\n        - {SandboxBelay}\n\nbelay-config SandboxBelay:\n    codeRoot: ./src\n    adapters:\n        - {ClaudeCodeAdapter}\n",
+    ).write(
+        "spec/index.pi",
+        "use @piton/belay\n\nexport project-instruction Repository:\n    prompt: Everywhere.\n",
+    );
+    let built = sandbox.plan();
+    built.assert_clean();
+    assert_eq!(built.file("CLAUDE.md"), "# Repository\n\nEverywhere.\n");
+}
+
+#[test]
+fn project_instructions_come_before_scoped_instructions_in_one_file() {
+    let sandbox = Sandbox::new("project-merge");
+    sandbox.write(
+        "piton.config.pi",
+        "use @piton/config\nuse @piton/belay\n\nfrom @piton/belay import ClaudeCodeAdapter\n\nexport piton-config Sandbox:\n    root: ./spec\n    entry: ./spec/index.pi\n\n    plugins:\n        - {SandboxBelay}\n\nbelay-config SandboxBelay:\n    codeRoot: .\n    instructionRoot: ./spec/instructions\n    adapters:\n        - {ClaudeCodeAdapter}\n",
+    ).write(
+        "spec/instructions/Aardvark.pi",
+        "use @piton/belay\n\nexport instruction Aardvark:\n    prompt: Scoped.\n",
+    ).write(
+        "spec/Zebra.pi",
+        "use @piton/belay\n\nexport project-instruction Zebra:\n    prompt: Project.\n",
+    ).write(
+        "spec/index.pi",
+        "from ./Zebra export *\nfrom ./instructions/Aardvark export *\n",
+    );
+    let built = sandbox.plan();
+    built.assert_clean();
+    assert_eq!(built.file("CLAUDE.md"), "# Zebra\n\nProject.\n\n# Aardvark\n\nScoped.\n");
+}
+
+#[test]
+fn the_old_shape_root_setting_is_an_error() {
+    let sandbox = Sandbox::new("shape-root");
+    sandbox.configure(CLAUDE, "    shapeRoot: ./spec/instructions\n").write(
+        "spec/index.pi",
+        "use @piton/belay\n\nexport skill Tidy:\n    useWhen: asked\n    prompt: Tidy.\n",
+    );
+    let built = sandbox.plan();
+    let diagnostic = built.diagnostic("renamed-setting");
+    assert!(diagnostic.is_error());
+    assert!(diagnostic.message.contains("instructionRoot"), "{}", diagnostic.message);
 }
 
 #[test]
@@ -365,9 +443,9 @@ fn constructs_normalizing_to_one_identity_collide() {
 fn opencode_nested_guidance_needs_explicit_configuration() {
     let sandbox = Sandbox::new("opencode-scope");
     sandbox.configure(&["OpenCodeAdapter"], "").mkdir("src/button").write(
-        "spec/shape/button/Button.pi",
+        "spec/instructions/button/Button.pi",
         "use @piton/belay\n\nexport instruction ButtonShape:\n    prompt: Keep it small.\n",
-    ).write("spec/index.pi", "from ./shape/button/Button export *\n");
+    ).write("spec/index.pi", "from ./instructions/button/Button export *\n");
     let built = sandbox.plan();
     assert!(built.diagnostic("unguaranteed-instruction-scope").is_error());
 
@@ -379,9 +457,9 @@ fn opencode_nested_guidance_needs_explicit_configuration() {
 fn codex_reports_over_budget_and_shadowed_guidance() {
     let sandbox = Sandbox::new("codex-scope");
     sandbox.configure(&["CodexAdapter"], "    instructionByteLimit: 10\n").mkdir("src/button").write(
-        "spec/shape/button/Button.pi",
+        "spec/instructions/button/Button.pi",
         "use @piton/belay\n\nexport instruction ButtonShape:\n    prompt: Keep it small, and keep it simple.\n",
-    ).write("spec/index.pi", "from ./shape/button/Button export *\n");
+    ).write("spec/index.pi", "from ./instructions/button/Button export *\n");
     let built = sandbox.plan();
     assert!(built.diagnostic("instruction-over-budget").is_error());
 
@@ -438,12 +516,12 @@ fn shared_projects_write_one_reference_tree_and_one_agents_md() {
         .write("opencode.json", "{\n  \"instructions\": [\"src/AGENTS.md\"]\n}\n")
         .write("spec/Style.pi", "export anchor Style:\n    rule: Flat props.\n")
         .write(
-            "spec/shape/Source.pi",
+            "spec/instructions/Source.pi",
             "use @piton/belay\n\nfrom ../Style import Style\n\nexport instruction Source:\n    prompt: Follow @{Style}.\n",
         )
         .write(
             "spec/index.pi",
-            "use @piton/belay\n\nfrom ./Style import Style\nfrom ./shape/Source export *\n\nexport skill Tidy:\n    description: Tidies.\n    useWhen: asked\n    prompt: Follow @{Style}.\n",
+            "use @piton/belay\n\nfrom ./Style import Style\nfrom ./instructions/Source export *\n\nexport skill Tidy:\n    description: Tidies.\n    useWhen: asked\n    prompt: Follow @{Style}.\n",
         );
     let built = sandbox.plan();
     built.assert_clean();

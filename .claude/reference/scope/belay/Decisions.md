@@ -37,7 +37,7 @@ Things that aren't decided yet. Tooling shouldn't guess here; it should say it's
 
 ## Instruction Scope
 
-Define placement for instructions outside shapeRoot.
+Define placement for scoped instructions outside instructionRoot. A project instruction is not scoped: it always goes to the project root.
 
 ## Metadata Types
 

@@ -42,7 +42,8 @@ export anchor OpenDecisions:
         say it's not specified.
 
     instructionScope:
-        Define placement for instructions outside shapeRoot.
+        Define placement for scoped instructions outside instructionRoot. A
+        project instruction is not scoped: it always goes to the project root.
 
     metadataTypes:
         Specify tools, allowed-tools, and model types and their mapping for each

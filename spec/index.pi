@@ -1,4 +1,5 @@
 from ./agent export *
+from ./instructions export *
 from ./scope/belay import Belay
 from ./scope/emul import EmulPlugin
 from ./scope/founding-thesis import FoundingThesis
@@ -9,7 +10,6 @@ from ./scope/package-management import PackageManagement
 from ./scope/plugins import Plugins
 from ./scope/testing import Testing
 from ./scope/tooling import Tooling
-from ./shape export *
 
 export anchor Specification:
     FoundingThesis: @{FoundingThesis}

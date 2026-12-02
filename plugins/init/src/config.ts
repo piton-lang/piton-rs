@@ -19,7 +19,7 @@ export interface Belay {
   /** Relative to the project without `./`, like `src`; `.` for the project
    * root. */
   codeRoot: string;
-  shapeRoot: string;
+  instructionRoot: string;
 }
 
 /** What the project is to be. */
@@ -60,7 +60,7 @@ export function config(ctx: Context, answers: Answers): string {
   if (belay !== null) {
     out.push("", "belay-config Belay:");
     out.push(`    codeRoot: ${relative(belay.codeRoot)}`);
-    out.push(`    shapeRoot: ${relative(belay.shapeRoot)}`);
+    out.push(`    instructionRoot: ${relative(belay.instructionRoot)}`);
     list(out, "adapters", belay.adapters.map((adapter) => `{${adapter.exportName}}`));
   }
 

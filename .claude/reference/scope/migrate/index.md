@@ -9,6 +9,7 @@ Its source is in the compiler's repository at plugins/migrate: its declaration i
 
 - [FrameworksToPlugins](./index.md#frameworks-to-plugins)
 - [VendoredKeywords](./index.md#vendored-keywords)
+- [ShapeToInstruction](./index.md#shape-to-instruction)
 
 ## Command
 
@@ -20,7 +21,7 @@ It may read files in the project, and propose edits to piton.config.pi and the p
 
 ## Adding
 
-A migration recognises one old way of writing a project, from the project's files as they are, without compiling them, and gives the whole new contents of each file it changes. When Piton changes in a way that breaks existing projects, the change comes with a migration.
+A migration recognises one old way of writing a project, from the project's files as they are, without compiling them, and gives the whole new contents of each file it changes. When Piton changes in a way that breaks existing projects, the change comes with a migration. When two migrations change one file, the later one starts from the contents the earlier one gave, so its edit holds both changes.
 
 # Frameworks To Plugins
 
@@ -49,6 +50,20 @@ In each .pi file below the source root, a declaration that starts with skill or 
 ## Edit
 
 The keyword of each such declaration becomes vendored-skill or vendored-agent, and the rest of the line stays as it is. A skill whose folder has no SKILL.md stays a skill.
+
+# Shape To Instruction
+
+## Description
+
+Belay named its instruction settings and special imports with shape. It now names them with instruction, after the instruction keyword: shapeRoot is instructionRoot, BELAY_SHAPE_ROOT is BELAY_INSTRUCTION_ROOT, and BELAY_COMPILED_SHAPE is BELAY_COMPILED_INSTRUCTIONS. The old names no longer compile.
+
+## Detects
+
+In piton.config.pi and each .pi file below the source root, a shapeRoot key directly in a Belay settings anchor, declared with belay-config or extending BelayConfig, and an old name in an import or export from @piton/belay. Files below a tethers directory are left out.
+
+## Edit
+
+The shapeRoot key becomes instructionRoot, and its value stays. Each old name in an import or export from @piton/belay gets its new name. When the import gives no alias, the file binds the old name, so each use of it in an expression in braces gets the new name too. An alias stays, as do its uses, because the file names it. Prose outside braces stays as it is. The migration moves no directory: a project that calls its instruction directory shape keeps that name.
 
 # Migrate Command
 

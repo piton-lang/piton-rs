@@ -17,16 +17,16 @@ export type Site = Location;
 export interface BelayProject extends Project {
   /** The code root: `codeRoot` of the settings, or `src` in the project. */
   codeRoot: string;
-  /** The shape root: `shapeRoot` of the settings, or null. */
-  shapeRoot: string | null;
+  /** The instruction root: `instructionRoot` of the settings, or null. */
+  instructionRoot: string | null;
 }
 
-/** What other plugins use: the code root and the shape root of the Belay
- * settings, or null when the project does not configure Belay. */
-export function rootsExport(ctx: Context): { codeRoot: string | null; shapeRoot: string | null } {
-  if (ctx.settings() === null) return { codeRoot: null, shapeRoot: null };
-  const { codeRoot, shapeRoot } = roots(ctx, ctx.project());
-  return { codeRoot, shapeRoot };
+/** What other plugins use: the code root and the instruction root of the
+ * Belay settings, or null when the project does not configure Belay. */
+export function rootsExport(ctx: Context): { codeRoot: string | null; instructionRoot: string | null } {
+  if (ctx.settings() === null) return { codeRoot: null, instructionRoot: null };
+  const { codeRoot, instructionRoot } = roots(ctx, ctx.project());
+  return { codeRoot, instructionRoot };
 }
 
 /** Reads the roots from the Belay settings. Each root is relative to the
@@ -38,7 +38,7 @@ function roots(ctx: Context, project: Project): BelayProject {
     const value = settings?.properties[key];
     return typeof value === "string" && value.trim().length > 0 ? normalize(join(base, value.trim())) : null;
   };
-  return { ...project, codeRoot: path("codeRoot") ?? join(base, "src"), shapeRoot: path("shapeRoot") };
+  return { ...project, codeRoot: path("codeRoot") ?? join(base, "src"), instructionRoot: path("instructionRoot") };
 }
 
 export class Source {

@@ -8,10 +8,10 @@ export piton-plugin BelayPlugin:
     build: true
 
     placeholders:
-        - BELAY_COMPILED_SHAPE
+        - BELAY_COMPILED_INSTRUCTIONS
         - BELAY_AGENT_ROOT
         - BELAY_PROJECT_ROOT
-        - BELAY_SHAPE_ROOT
+        - BELAY_INSTRUCTION_ROOT
         - BELAY_CODE_ROOT
 
     description:

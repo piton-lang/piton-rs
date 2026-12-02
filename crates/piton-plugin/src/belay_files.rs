@@ -17,7 +17,7 @@
     ("src/references.ts", include_str!("../../../plugins/belay/src/references.ts")),
     ("src/render.ts", include_str!("../../../plugins/belay/src/render.ts")),
     ("src/scan.ts", include_str!("../../../plugins/belay/src/scan.ts")),
-    ("src/shape.ts", include_str!("../../../plugins/belay/src/shape.ts")),
+    ("src/instructions.ts", include_str!("../../../plugins/belay/src/instructions.ts")),
     ("src/slice.ts", include_str!("../../../plugins/belay/src/slice.ts")),
     ("src/source.ts", include_str!("../../../plugins/belay/src/source.ts")),
     ("src/text.ts", include_str!("../../../plugins/belay/src/text.ts")),

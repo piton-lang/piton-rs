@@ -13,7 +13,7 @@ export type OutputKind =
   | "command policy"
   | "agent"
   | "reference"
-  | "shape reference";
+  | "instruction reference";
 
 /** A file that Belay copies as it is from the vendored files of a construct. */
 export interface Copied {

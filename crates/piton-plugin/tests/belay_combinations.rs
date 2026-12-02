@@ -50,7 +50,7 @@ fn copy(from: &Path, to: &Path) {
                 .expect("part file")
                 .replace("{{name}}", "app")
                 .replace("{{codeRoot}}", "src/")
-                .replace("{{shapeRoot}}", "shape")
+                .replace("{{instructionRoot}}", "instructions")
                 .replace("{{specRoot}}", "..");
             std::fs::write(to.join(&name), contents).expect("copy");
         }
@@ -59,7 +59,7 @@ fn copy(from: &Path, to: &Path) {
 
 /// Makes the project `piton init` starts for an application with Belay and
 /// `adapters`, in a new directory: the application and belay parts, with the
-/// belay part's shape and code files beneath the default roots and its
+/// belay part's instruction and code files beneath the default roots and its
 /// exports joined into the entry.
 fn project(name: &str, adapters: &[(&str, &str)]) -> PathBuf {
     let parts = repo_root().join("plugins/init/templates");
@@ -68,7 +68,7 @@ fn project(name: &str, adapters: &[(&str, &str)]) -> PathBuf {
     copy(&parts.join("application"), &dir);
     let entry = std::fs::read_to_string(dir.join("spec/index.pi")).expect("entry");
     copy(&parts.join("belay/spec"), &dir.join("spec"));
-    copy(&parts.join("belay/shape"), &dir.join("spec/shape"));
+    copy(&parts.join("belay/instructions"), &dir.join("spec/instructions"));
     copy(&parts.join("belay/code"), &dir.join("src"));
     let exports = std::fs::read_to_string(dir.join("spec/index.pi")).expect("exports");
     let (imports, rest) = entry.split_once("\n\n").expect("entry has imports");
@@ -88,7 +88,7 @@ fn project(name: &str, adapters: &[(&str, &str)]) -> PathBuf {
     let config = format!(
         "use @piton/belay\nuse @piton/config\n\nfrom @piton/belay import {}\n\n\
          export piton-config Project:\n    root: ./spec\n    entry: ./spec/index.pi\n\n    plugins:\n        - {{Belay}}\n\n\
-         belay-config Belay:\n    codeRoot: ./src\n    shapeRoot: ./spec/shape\n\n    adapters:\n{list}",
+         belay-config Belay:\n    codeRoot: ./src\n    instructionRoot: ./spec/instructions\n\n    adapters:\n{list}",
         exports.join(", ")
     );
     std::fs::write(dir.join("piton.config.pi"), config).expect("config");

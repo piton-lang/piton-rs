@@ -3,8 +3,8 @@
 //
 // Every directory in templates/ is a part, like `basic` or `belay`, holding
 // files laid out as the project lays them out. A project gets the part of its
-// type, then the parts its answers add. Within a part, files under `shape/`
-// and `code/` go beneath Belay's shape and code roots, files under
+// type, then the parts its answers add. Within a part, files under
+// `instructions/` and `code/` go beneath Belay's instruction and code roots, files under
 // `.adapters/<target id>/` only when that adapter is chosen, and the
 // placeholders below are filled in. When several parts have a file at the
 // same path, they are joined into one. Each Piton file is then formatted,
@@ -20,7 +20,7 @@ const ROOT = "templates";
 const ADAPTER_FILES = ".adapters/";
 
 /** The directories in a part whose files go beneath Belay's roots. */
-const SHAPE_FILES = "shape/";
+const INSTRUCTION_FILES = "instructions/";
 const CODE_FILES = "code/";
 
 export interface File {
@@ -36,9 +36,9 @@ export interface Filling {
   /** Target ids of the adapters chosen. */
   adapters: string[];
   /** Belay's roots, relative to the project without `./`, like `src` and
-   * `spec/shape`; `.` for the project root. */
+   * `spec/instructions`; `.` for the project root. */
   codeRoot: string;
-  shapeRoot: string;
+  instructionRoot: string;
   /** The specification root, relative to the project, like `spec`. */
   specRoot: string;
 }
@@ -82,7 +82,9 @@ function place(path: string, filling: Filling): string | null {
     if (slash < 0 || !filling.adapters.includes(rest.slice(0, slash))) return null;
     return rest.slice(slash + 1);
   }
-  if (path.startsWith(SHAPE_FILES)) return beneath(filling.shapeRoot, path.slice(SHAPE_FILES.length));
+  if (path.startsWith(INSTRUCTION_FILES)) {
+    return beneath(filling.instructionRoot, path.slice(INSTRUCTION_FILES.length));
+  }
   if (path.startsWith(CODE_FILES)) {
     // The code root's own files aren't written into the project root.
     if (filling.codeRoot === ".") return null;
@@ -97,12 +99,12 @@ function beneath(root: string, path: string): string {
 
 /** `contents` with the placeholders replaced. */
 function fill(contents: string, filling: Filling): string {
-  const shapeFromSpec = filling.shapeRoot.slice(filling.specRoot.length + 1);
+  const instructionsFromSpec = filling.instructionRoot.slice(filling.specRoot.length + 1);
   const values: Record<string, string> = {
     name: filling.name,
     codeRoot: filling.codeRoot === "." ? "" : `${filling.codeRoot}/`,
-    shapeRoot: shapeFromSpec,
-    specRoot: shapeFromSpec.split("/").map(() => "..").join("/"),
+    instructionRoot: instructionsFromSpec,
+    specRoot: instructionsFromSpec.split("/").map(() => "..").join("/"),
   };
   return contents.replace(/\{\{(\w+)\}\}/g, (whole, key: string) => values[key] ?? whole);
 }

@@ -21,18 +21,19 @@ export abstract anchor Adapter as belay-agent-adapter:
         - Keep target settings separate from extra prose properties in each
             construct.
         - Resolve generated Markdown links from the file containing the link.
-        - Resolve BELAY_COMPILED_SHAPE to the selected adapter's compiled shape
-            directory.
+        - Resolve BELAY_COMPILED_INSTRUCTIONS to the selected adapter's compiled
+            instruction directory.
         - Record the target version used to validate the generated artifacts.
 
     paths:
         description:
             Adapter paths are relative to the project root (where
             piton.config.pi lives). Scoped instructions go through codeRoot and
-            shapeRoot instead.
+            instructionRoot instead. Project instructions go to the project
+            root.
         convention:
-            Ordinary references live beneath referenceRoot. Shapes live in its
-            shape subdirectory. These paths are Belay-owned conventions and are
+            Ordinary references live beneath referenceRoot. Scoped instructions
+            live in its instructions subdirectory. These paths are Belay-owned conventions and are
             not platform discovery directories. Never assume automatic loading.
         collisionPolicy:
             Normalize names before output planning. Reject collisions unless the
@@ -68,8 +69,8 @@ export abstract anchor Adapter as belay-agent-adapter:
             adapter writes its own complete tree.
 
         sharedReferences:
-            The first adapter listed owns the reference tree, compiled shape
-            included. Every adapter's links point into it, and the others write
+            The first adapter listed owns the reference tree, compiled
+            instructions included. Every adapter's links point into it, and the others write
             no reference tree of their own. Where the tree links to a skill,
             command, or agent, it links to the owner's. With one adapter, or
             with crossDiscovery set to separate, each adapter owns its own.

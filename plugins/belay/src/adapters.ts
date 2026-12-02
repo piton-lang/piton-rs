@@ -341,9 +341,9 @@ function hasKey(value: Json, key: string): boolean {
   return value !== null && typeof value === "object" && member(value, key) !== undefined;
 }
 
-/** The compiled shape root of a target. */
-export function shapeRoot(target: Target): string {
-  return `${target.referenceRoot}/shape`;
+/** The compiled instruction tree of a target. */
+export function compiledInstructionRoot(target: Target): string {
+  return `${target.referenceRoot}/instructions`;
 }
 
 export function skillPath(target: Target, name: string): string {

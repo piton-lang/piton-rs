@@ -21,7 +21,7 @@ export piton-config PitonLanguageTest:
 
 belay-config BelayConfiguration:
     codeRoot: ./crates
-    shapeRoot: ./spec/shape
+    instructionRoot: ./spec/instructions
 
     adapters:
         - {ClaudeCodeAdapter}

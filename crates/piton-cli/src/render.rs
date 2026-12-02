@@ -49,8 +49,8 @@ pub fn render_module(
 /// Gives values to the special imports of Belay for plain renderer output.
 ///
 /// They are paths relative to the file that contains them. The project, code,
-/// and shape roots do not require an adapter. The agent directory and its
-/// compiled shape exist only for an adapter. Thus, without an adapter, the
+/// and instruction roots do not require an adapter. The agent directory and
+/// its compiled instruction tree exist only for an adapter. Thus, without an adapter, the
 /// output shows their names, not the internal markers of the compiler.
 fn resolve_locations(compilation: &Compilation, text: &str, output_directory: &Path) -> String {
     if !text.contains('\u{e000}') {
@@ -63,16 +63,16 @@ fn resolve_locations(compilation: &Compilation, text: &str, output_directory: &P
             .to_string()
     };
     let project_root = relative(&project.root);
-    // The code and shape roots are settings of Belay. Only the output of Belay
+    // The code and instruction roots are settings of Belay. Only the output of Belay
     // resolves them. The renderer writes them as the project root.
     let code_root = project_root.clone();
-    let shape_root = project_root.clone();
+    let instruction_root = project_root.clone();
     let mut out = text.to_string();
     for (name, marker) in prelude::BELAY_LOCATION_MARKERS {
         let value = match marker {
             m if m == prelude::BELAY_PROJECT_ROOT_TOKEN => project_root.clone(),
             m if m == prelude::BELAY_CODE_ROOT_TOKEN => code_root.clone(),
-            m if m == prelude::BELAY_SHAPE_ROOT_TOKEN => shape_root.clone(),
+            m if m == prelude::BELAY_INSTRUCTION_ROOT_TOKEN => instruction_root.clone(),
             _ => name.to_string(),
         };
         out = out.replace(marker, &value);

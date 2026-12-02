@@ -108,6 +108,15 @@ function readSettings(settings: Settings, options: Options): Configured[] {
       );
     }
   }
+  // `shapeRoot` is the old name of `instructionRoot`. Belay does not read it,
+  // so a project that still has it places no scoped instruction.
+  if (properties.shapeRoot !== undefined) {
+    options.diagnostics.push(
+      error("renamed-setting", "`shapeRoot` is now `instructionRoot`", site("shapeRoot"), {
+        help: "run `piton migrate` to rename it",
+      }),
+    );
+  }
   const limit = properties.instructionByteLimit;
   if (limit !== undefined && limit !== null) {
     if (typeof limit === "number" && limit >= 1 && Number.isInteger(limit)) {

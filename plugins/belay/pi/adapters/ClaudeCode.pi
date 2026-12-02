@@ -12,12 +12,14 @@ export anchor ClaudeCodeAdapter extends Adapter:
     referenceRoot: .claude/reference
 
     instruction:
-        output: CLAUDE.md at the scope selected by ShapeMapping
+        output:
+            CLAUDE.md at the scope selected by InstructionMapping, or at the
+            project root for a project instruction
         format: Markdown
         rules:
             - Combine guidance for the same scope in one file.
-            - Preserve a separate compiled shape reference beneath
-                .claude/reference/shape.
+            - Preserve a separate compiled instruction reference beneath
+                .claude/reference/instructions.
         loading:
             Ancestor guidance loads at startup; nested guidance loads when
             Claude reads within that subtree. Placement does not make every

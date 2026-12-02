@@ -73,7 +73,7 @@ what would happen. `cargo xtask` on its own lists the tasks.
 | `piton check [paths]` | Validates syntax, imports, references, types, inheritance, composition, exports, and circular dependencies; exits 1 on any error |
 | `piton compile <path>` | Prints one file's output, or writes a glob's with `--write`; `--renderer json\|yaml\|markdown`, `--dependencies` |
 | `piton format [path]` | Applies canonical formatting; `--check` reports without writing, and `piton format -` formats stdin to stdout |
-| `piton init [name]` | Starts a project, asking for its name (also its directory; `.` uses the current one) and its type: `basic` (pick a renderer), `application` (Belay with its adapters and roots, piton test, the crux skills) or `tether` (a package, with spec-only piton test). Each question has a flag (`--type`, `--renderer`, `--belay`/`--no-belay`, `--adapter`, `--code-root`, `--shape-root`, `--testing`/`--no-testing`, `--crux`/`--no-crux`). `init` is the bundled init plugin (`plugins/init`); the parts it combines live in `plugins/init/templates/` and are embedded in the binary. Never overwrites a file |
+| `piton init [name]` | Starts a project, asking for its name (also its directory; `.` uses the current one) and its type: `basic` (pick a renderer), `application` (Belay with its adapters and roots, piton test, the crux skills) or `tether` (a package, with spec-only piton test). Each question has a flag (`--type`, `--renderer`, `--belay`/`--no-belay`, `--adapter`, `--code-root`, `--instruction-root`, `--testing`/`--no-testing`, `--crux`/`--no-crux`). `init` is the bundled init plugin (`plugins/init`); the parts it combines live in `plugins/init/templates/` and are embedded in the binary. Never overwrites a file |
 | `piton loc [paths]` | Counts total, code, comment, and blank lines per file |
 | `piton lsp` | Runs the language server over stdio |
 | `piton reach [targets]` | Reports reachable anchors with depth and path, and what is unreachable; `--no-paths` and `--no-unreachable` trim the report |
@@ -285,9 +285,19 @@ fence, say — gets a warning naming what will not be emitted.
 **Continuation lines are indented.** A multi-line value inside a list item or map
 entry is indented so it stays within its item.
 
-**Instructions outside `shapeRoot` are an error.** The specification lists
-their placement as undecided, so the build says so
-(`instruction-placement-unspecified`) rather than guessing.
+**Scoped instructions outside `instructionRoot` are an error.** The
+specification lists their placement as undecided, so the build says so
+(`instruction-placement-unspecified`) rather than guessing. For guidance that
+belongs to the whole project, use `project-instruction`: it always compiles to
+the root `CLAUDE.md` or `AGENTS.md`, wherever its source lives.
+
+```piton
+use @piton/belay
+
+export project-instruction Repository:
+    description: Guidance for all work in this repository.
+    prompt: Run the tests before each commit.
+```
 
 **A reference to a construct links to its own output.** `@{...}` on a skill,
 command or agent links to its native file, like its `SKILL.md`, rather than to
@@ -325,7 +335,7 @@ export piton-config MyProject:
 
 belay-config Belay:
     codeRoot: ./src
-    shapeRoot: ./spec/shape
+    instructionRoot: ./spec/instructions
 
     adapters:
         - {ClaudeCodeAdapter}
@@ -333,7 +343,8 @@ belay-config Belay:
 ```
 
 `crossDiscovery` (`allow` or `separate`) and `instructionByteLimit` are the
-other two fields.
+other two fields. `instructionRoot` used to be called `shapeRoot`; `piton
+migrate` renames it, and the two special imports below, in an older project.
 
 ### Location exports
 
@@ -344,9 +355,9 @@ at:
 | --- | --- |
 | `BELAY_AGENT_ROOT` | The directory of the target being compiled — `.claude`, `.codex`, `.opencode` |
 | `BELAY_PROJECT_ROOT` | The project root |
-| `BELAY_SHAPE_ROOT` | The configured `shapeRoot`, or the project root |
+| `BELAY_INSTRUCTION_ROOT` | The configured `instructionRoot`, or the project root |
 | `BELAY_CODE_ROOT` | The configured `codeRoot` |
-| `BELAY_COMPILED_SHAPE` | The target's *compiled* shape directory, under its reference root |
+| `BELAY_COMPILED_INSTRUCTIONS` | The target's *compiled* instruction directory, under its reference root |
 
 None of them can be decided while evaluating: the agent root depends on which
 adapter is being compiled, and all five are written relative to the file that

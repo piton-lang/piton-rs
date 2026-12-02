@@ -48,9 +48,9 @@ A project turns on Belay by listing a belay-config anchor under the plugins prop
 ## Requirements
 
 - List the Belay configuration under plugins in the project configuration.
-- Resolve codeRoot and shapeRoot relative to the configuration file. codeRoot is required, and a configuration without it is an error.
+- Resolve codeRoot and instructionRoot relative to the configuration file. codeRoot is required, and a configuration without it is an error.
 - Use codeRoot to identify the application's source-code root.
-- Use shapeRoot, when configured, to identify the architectural instruction root.
+- Use instructionRoot, when configured, to identify the root of the scoped instructions.
 - Use adapters to select the output targets for the project.
 - Require individual files to use or import the framework definitions they need.
 - Do not interpret listing the configuration as an implicit import in every file.
@@ -65,13 +65,13 @@ A project turns on Belay by listing a belay-config anchor under the plugins prop
 keyword: belay-config
 fields:
   codeRoot: Required. Where the app's code lives, relative to the project config.
-  shapeRoot: Optional. Where the shape instructions live. Without it, BELAY_SHAPE_ROOT is the project root and nothing is placed by shape.
+  instructionRoot: Optional. Where the scoped instructions live. Without it, BELAY_INSTRUCTION_ROOT is the project root and no scoped instruction is placed. Project instructions need no instructionRoot.
   adapters: Required. The list of adapters to build for.
   crossDiscovery: Optional. separate when each tool's output is deployed apart, so every adapter writes its own complete tree; allow to accept that one tool offers another tool's command skills as ordinary skills. Without it, the enabled tools share one project.
   instructionByteLimit: Optional. The instruction byte limit to check against, for targets that have one.
 example:
   codeRoot: ./src/
-  shapeRoot: ./spec/shape/
+  instructionRoot: ./spec/instructions/
 ```
 
 # Construct Composition
@@ -84,6 +84,7 @@ Belay constructs are ordinary Piton anchors with framework-specific meaning. The
 
 - Expose Agent, Instruction, Skill, and Command as the four agentic constructs.
 - Associate those anchors with agent, instruction, skill, and command.
+- Expose ProjectInstruction, with project-instruction, for an instruction that goes to the project root. Belay builds it as an instruction.
 - Expose VendoredSkill and VendoredAgent, with vendored-skill and vendored-agent, for a skill or an agent that a vendored file supplies whole. Belay builds them as skills and agents.
 - Allow abstract anchors to provide shared structure and behavior.
 - Resolve inherited properties according to the Piton language specification.

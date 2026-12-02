@@ -12,7 +12,9 @@ export anchor OpenCodeAdapter extends Adapter:
     referenceRoot: .opencode/reference
 
     instruction:
-        output: AGENTS.md at the scope selected by ShapeMapping
+        output:
+            AGENTS.md at the scope selected by InstructionMapping, or at the
+            project root for a project instruction
         format: Markdown
         loading:
             OpenCode searches local rule files upward from the working directory
@@ -27,7 +29,7 @@ export anchor OpenCodeAdapter extends Adapter:
                 discoverable.
         nestedActivation:
             Only count on what OpenCode documents for startup. Don't assume
-            nested files get picked up, and report an error if shape scoping is
+            nested files get picked up, and report an error if instruction scoping is
             needed but can't be guaranteed.
 
     skill:

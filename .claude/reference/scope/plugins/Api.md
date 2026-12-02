@@ -57,7 +57,7 @@ Whether stdin, stdout and stderr are terminals, the terminal's width in columns,
 
 ### Project
 
-The project the command runs in, from the piton.config.pi in the working directory: its root, source root, entry, output directory and configuration path, and Belay's code root, shape root and adapters when it configures Belay. Paths are absolute.
+The project the command runs in, from the piton.config.pi in the working directory: its root, source root, entry, output directory and configuration path, and Belay's code root, instruction root and adapters when it configures Belay. Paths are absolute.
 
 ### Settings
 

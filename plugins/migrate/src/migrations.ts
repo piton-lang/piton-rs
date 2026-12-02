@@ -168,6 +168,85 @@ export function vendoredKeywords(text: string, hasSkillFile: (written: string) =
   return changed ? lines.join("\n") : null;
 }
 
+/** The names that Belay gave its instruction settings and special imports
+ * before, each with its new name. */
+const SHAPE_NAMES: [string, string][] = [
+  ["BELAY_COMPILED_SHAPE", "BELAY_COMPILED_INSTRUCTIONS"],
+  ["BELAY_SHAPE_ROOT", "BELAY_INSTRUCTION_ROOT"],
+];
+
+/** Gives true if the line starts a Belay settings anchor: a `belay-config`
+ * declaration, or an anchor that extends `BelayConfig`. */
+function isBelaySettings(line: string): boolean {
+  return (
+    /^(export )?belay-config\s/.test(line) ||
+    /^(export )?(abstract )?anchor\s.*\bextends\b.*\bBelayConfig\b/.test(line)
+  );
+}
+
+/** Replaces each name of `names` as a whole word in `text`. */
+function renameWords(text: string, names: [string, string][]): string {
+  let out = text;
+  for (const [old, now] of names) out = out.replace(new RegExp(`\\b${old}\\b`, "g"), now);
+  return out;
+}
+
+/** Changes the shape names of Belay to the instruction names in the text of
+ * a Piton file. Gives null when the text needs no change.
+ *
+ * The `shapeRoot` key of a Belay settings anchor becomes `instructionRoot`.
+ * An import or export of `BELAY_SHAPE_ROOT` or `BELAY_COMPILED_SHAPE` from
+ * `@piton/belay` gets the new name. When the file binds the old name, each
+ * use in an expression gets the new name too. An alias stays, because the
+ * file gives that name itself. Prose outside braces does not change. */
+export function shapeToInstruction(text: string): string | null {
+  const lines = text.split("\n");
+  let changed = false;
+
+  // The settings key.
+  for (let at = 0; at < lines.length; at += 1) {
+    if (!isBelaySettings(lines[at])) continue;
+    const end = blockEnd(lines, at);
+    for (let inner = at + 1; inner < end; inner += 1) {
+      if (indentOf(lines[inner]) === 4 && /^\s+shapeRoot:/.test(lines[inner])) {
+        lines[inner] = lines[inner].replace("shapeRoot:", "instructionRoot:");
+        changed = true;
+      }
+    }
+  }
+
+  // The import and export statements from @piton/belay, with their
+  // continuation lines.
+  const bound: [string, string][] = [];
+  for (let at = 0; at < lines.length; at += 1) {
+    if (!/^(from @piton\/belay (import|export))\b/.test(lines[at])) continue;
+    const end = blockEnd(lines, at);
+    for (let inner = at; inner < end; inner += 1) {
+      for (const [old, now] of SHAPE_NAMES) {
+        // A word after the name is its alias.
+        const found = new RegExp(`\\b${old}\\b(\\s+[A-Za-z_][A-Za-z0-9_]*)?`).exec(lines[inner]);
+        if (found === null) continue;
+        if (found[1] === undefined) bound.push([old, now]);
+        lines[inner] = lines[inner].replace(new RegExp(`\\b${old}\\b`), now);
+        changed = true;
+      }
+    }
+  }
+
+  // The uses in expressions: `{...}`, `${...}`, `#{...}` and `@{...}`.
+  if (bound.length > 0) {
+    for (let at = 0; at < lines.length; at += 1) {
+      if (/^(from|use)\s/.test(lines[at])) continue;
+      const updated = lines[at].replace(/\{[^{}]*\}/g, (expression) => renameWords(expression, bound));
+      if (updated !== lines[at]) {
+        lines[at] = updated;
+        changed = true;
+      }
+    }
+  }
+  return changed ? lines.join("\n") : null;
+}
+
 /** Every Piton file below the source root, relative to the project root.
  * Installed packages belong to their own projects, so the list leaves out
  * `tethers/`. */
@@ -179,37 +258,67 @@ function sourceFiles(ctx: Context, sourceRoot: string): string[] {
     .filter((path) => path.endsWith(".pi") && !path.startsWith("tethers/") && !path.includes("/tethers/"));
 }
 
-/** Every migration that the project needs. */
+/** Every migration that the project needs.
+ *
+ * Two migrations can change one file. Each migration reads the contents
+ * that the migrations before it gave, so the last edit of a file holds all
+ * the changes. */
 export function findings(ctx: Context): Finding[] {
   const out: Finding[] = [];
   if (ctx.stat(CONFIG)?.kind !== "file") return out;
-  const config = ctx.readFile(CONFIG);
+  const updated = new Map<string, string>();
+  const read = (path: string): string => updated.get(path) ?? ctx.readFile(path);
 
   // The source root, relative to the project root, or "" for the root itself.
   const project = ctx.project();
   const root = project.root.endsWith("/") ? project.root : `${project.root}/`;
   const sourceRoot = project.sourceRoot.startsWith(root) ? project.sourceRoot.slice(root.length) : "";
-  const edits = [];
-  for (const path of sourceFiles(ctx, sourceRoot)) {
-    const text = ctx.readFile(path);
+  const sources = sourceFiles(ctx, sourceRoot);
+
+  const vendored = [];
+  for (const path of sources) {
+    const text = read(path);
     // Most files declare no vendored construct. This test is fast.
     if (!text.includes("file:") && !text.includes("files:")) continue;
     const directory = directoryOf(path);
-    const updated = vendoredKeywords(text, (written) => {
+    const contents = vendoredKeywords(text, (written) => {
       const folder = written.startsWith("/") ? joinPath(sourceRoot, written.slice(1)) : joinPath(directory, written);
       return ctx.stat(`${folder}/SKILL.md`)?.kind === "file";
     });
-    if (updated !== null) edits.push({ path, contents: updated });
+    if (contents === null) continue;
+    updated.set(path, contents);
+    vendored.push({ path, contents });
   }
-  if (edits.length > 0) {
+  if (vendored.length > 0) {
     out.push({
-      message: `${edits.length === 1 ? "a file declares" : `${edits.length} files declare`} a vendored skill or agent with \`skill\` or \`agent\`, which is now \`vendored-skill\` or \`vendored-agent\``,
-      edits,
+      message: `${vendored.length === 1 ? "a file declares" : `${vendored.length} files declare`} a vendored skill or agent with \`skill\` or \`agent\`, which is now \`vendored-skill\` or \`vendored-agent\``,
+      edits: vendored,
     });
   }
 
-  const moved = frameworksToPlugins(config);
+  const renamed = [];
+  for (const path of [CONFIG, ...sources.filter((path) => path !== CONFIG)]) {
+    const text = read(path);
+    // Most files name no shape setting or import. This test is fast.
+    if (!text.includes("shapeRoot") && !text.includes("BELAY_COMPILED_SHAPE") && !text.includes("BELAY_SHAPE_ROOT")) {
+      continue;
+    }
+    const contents = shapeToInstruction(text);
+    if (contents === null) continue;
+    updated.set(path, contents);
+    renamed.push({ path, contents });
+  }
+  if (renamed.length > 0) {
+    out.push({
+      message:
+        "Belay names its instruction settings with instruction, not shape: `shapeRoot` is now `instructionRoot`, `BELAY_SHAPE_ROOT` is now `BELAY_INSTRUCTION_ROOT`, and `BELAY_COMPILED_SHAPE` is now `BELAY_COMPILED_INSTRUCTIONS`",
+      edits: renamed,
+    });
+  }
+
+  const moved = frameworksToPlugins(read(CONFIG));
   if (moved !== null) {
+    updated.set(CONFIG, moved);
     out.push({
       message: "piton.config.pi lists frameworks, which is now plugins: a framework is a plugin",
       edits: [{ path: CONFIG, contents: moved }],

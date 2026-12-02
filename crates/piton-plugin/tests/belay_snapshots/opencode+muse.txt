@@ -56,7 +56,7 @@ What app is, in a sentence or two. How its code is written is in [Conventions](.
 
 - Say what the application must do.
 - Say what it must never do.
-==> .opencode/reference/shape/Source.md (opencode, shape reference)
+==> .opencode/reference/instructions/Source.md (opencode, instruction reference)
 # Source
 
 ## Description
@@ -65,12 +65,12 @@ Guidance for all of the application's source.
 
 ## Prompt
 
-Follow [Conventions](../Conventions.md#conventions) for every change here. Add a shape document beside this one, under the matching directory, for guidance that only applies to part of the source.
+Follow [Conventions](../Conventions.md#conventions) for every change here. Add an instruction beside this one, under the matching directory, for guidance that only applies to part of the source.
 ==> src/AGENTS.md (opencode, instruction)
 # Source
 
 Guidance for all of the application's source.
 
-Follow [Conventions](../.opencode/reference/Conventions.md#conventions) for every change here. Add a shape document beside this one, under the matching directory, for guidance that only applies to part of the source.
+Follow [Conventions](../.opencode/reference/Conventions.md#conventions) for every change here. Add an instruction beside this one, under the matching directory, for guidance that only applies to part of the source.
 ==> diagnostics
 warning [unsupported-construct] MuseAdapter has no project-local agent definition, so the agent `Reviewer` is left out of its output

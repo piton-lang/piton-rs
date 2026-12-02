@@ -1,7 +1,7 @@
 //! End-to-end tests over a fixture project.
 //!
 //! The specification tests skills and references. This fixture adds
-//! instructions, commands, agents, shape maps, and all three adapters.
+//! instructions, commands, agents, instruction maps, and all three adapters.
 //! Thus the tests examine all output paths.
 
 use std::path::{Path, PathBuf};
@@ -67,7 +67,7 @@ impl Fixture {
     }
 }
 
-/// A project with one of each construct. It also has a shape tree over real
+/// A project with one of each construct. It also has an instruction tree over real
 /// source directories.
 fn full_project(name: &str, adapters: &str) -> Fixture {
     let fixture = Fixture::new(name);
@@ -80,13 +80,13 @@ fn full_project(name: &str, adapters: &str) -> Fixture {
     fixture.write(
         "piton.config.pi",
         &format!(
-            "use @piton/config\nuse @piton/belay\n\nfrom @piton/belay import\n    ClaudeCodeAdapter,\n    CodexAdapter,\n    OpenCodeAdapter\n\nexport piton-config Config:\n    root: ./spec\n    entry: ./spec/index.pi\n\n    plugins:\n        - {{Belay}}\n\nbelay-config Belay:\n    codeRoot: ./src\n    shapeRoot: ./spec/shape\n\n    adapters:\n{adapters}\n"
+            "use @piton/config\nuse @piton/belay\n\nfrom @piton/belay import\n    ClaudeCodeAdapter,\n    CodexAdapter,\n    OpenCodeAdapter\n\nexport piton-config Config:\n    root: ./spec\n    entry: ./spec/index.pi\n\n    plugins:\n        - {{Belay}}\n\nbelay-config Belay:\n    codeRoot: ./src\n    instructionRoot: ./spec/instructions\n\n    adapters:\n{adapters}\n"
         ),
     );
 
     fixture.write(
         "spec/index.pi",
-        "from ./Constructs export *\nfrom ./shape/components/button/Button export *\n",
+        "from ./Constructs export *\nfrom ./instructions/components/button/Button export *\n",
     );
 
     fixture.write(
@@ -124,7 +124,7 @@ export agent Reviewer:
     );
 
     fixture.write(
-        "spec/shape/components/button/Button.pi",
+        "spec/instructions/components/button/Button.pi",
         r#"use @piton/belay
 
 export instruction ButtonShape:
@@ -239,27 +239,27 @@ fn a_full_project_builds_every_artifact() {
     );
 
     // Instruction. The build puts it at the code scope that matches, not at the
-    // shape path.
+    // path of its source.
     let instruction = fixture.read("src/components/button/CLAUDE.md");
     assert!(instruction.contains("# Button Shape"), "{instruction}");
     assert!(
         instruction.contains("label and an onPress handler"),
         "{instruction}"
     );
-    // The compiled shape tree also keeps it.
-    assert!(fixture.exists(".claude/reference/shape/components/button/Button.md"));
+    // The compiled instruction tree also keeps it.
+    assert!(fixture.exists(".claude/reference/instructions/components/button/Button.md"));
 }
 
 #[test]
 fn an_instruction_falls_back_to_the_nearest_existing_scope() {
     let fixture = full_project("fallback", "        - {ClaudeCodeAdapter}");
     fixture.write(
-        "spec/shape/components/missing/Ghost.pi",
+        "spec/instructions/components/missing/Ghost.pi",
         "use @piton/belay\n\nexport instruction GhostShape:\n    description: For a component that does not exist yet\n    prompt: Keep it simple.\n",
     );
     fixture.write(
         "spec/index.pi",
-        "from ./Constructs export *\nfrom ./shape/components/button/Button export *\nfrom ./shape/components/missing/Ghost export *\n",
+        "from ./Constructs export *\nfrom ./instructions/components/button/Button export *\nfrom ./instructions/components/missing/Ghost export *\n",
     );
     let (_, stderr, code) = fixture.run(&["build"]);
     assert_eq!(code, 0, "{stderr}");
@@ -268,8 +268,8 @@ fn an_instruction_falls_back_to_the_nearest_existing_scope() {
     assert!(!fixture.exists("src/components/missing/CLAUDE.md"));
     let combined = fixture.read("src/components/CLAUDE.md");
     assert!(combined.contains("# Ghost Shape"), "{combined}");
-    // The shape tree keeps the original location.
-    assert!(fixture.exists(".claude/reference/shape/components/missing/Ghost.md"));
+    // The compiled instruction tree keeps the original location.
+    assert!(fixture.exists(".claude/reference/instructions/components/missing/Ghost.md"));
 }
 
 #[test]
@@ -517,7 +517,7 @@ fn reach_does_not_call_an_index_dead_for_declaring_nothing() {
     let fixture = full_project("reach-index", "        - {ClaudeCodeAdapter}");
     fixture.write(
         "spec/index.pi",
-        "from ./barrel export *\nfrom ./shape/components/button/Button export *\n",
+        "from ./barrel export *\nfrom ./instructions/components/button/Button export *\n",
     );
     fixture.write("spec/barrel/index.pi", "from ./Constructs export *\n");
     fixture.write(
@@ -577,7 +577,7 @@ fn reach_counts_every_line_it_prints() {
     fixture.write("spec/Keywords.pi", "from ./Dead import NothingUsesThis\n");
     fixture.write(
         "spec/index.pi",
-        "use ./Keywords\n\nfrom ./Constructs export *\nfrom ./shape/components/button/Button export *\n",
+        "use ./Keywords\n\nfrom ./Constructs export *\nfrom ./instructions/components/button/Button export *\n",
     );
 
     let (stdout, stderr, code) = fixture.run(&["reach"]);
@@ -707,7 +707,7 @@ fn reach_follows_imports_and_reports_paths_by_default() {
     );
     fixture.write(
         "spec/index.pi",
-        "from ./Constructs export *\nfrom ./shape/components/button/Button export *\nfrom ./Imported import OnlyImported\n",
+        "from ./Constructs export *\nfrom ./instructions/components/button/Button export *\nfrom ./Imported import OnlyImported\n",
     );
 
     let (stdout, stderr, code) = fixture.run(&["reach"]);
@@ -1310,7 +1310,7 @@ const INIT_PROJECTS: &[(&str, &[&str])] = &[
     ("tested-application", &["--type", "application", "--no-belay"]),
     ("belay-application", &["--type", "application", "--no-crux"]),
     ("crux-application", &["--type", "application"]),
-    ("rooted-application", &["--type", "application", "--no-crux", "--code-root", ".", "--shape-root", "spec/guide"]),
+    ("rooted-application", &["--type", "application", "--no-crux", "--code-root", ".", "--instruction-root", "spec/guide"]),
     ("library", &["--type", "tether", "--no-testing"]),
     ("tested-library", &["--type", "tether", "--testing"]),
 ];
@@ -1452,7 +1452,7 @@ fn init_leaves_tethering_to_later_when_asked() {
     let config = fixture.read("app/piton.config.pi");
     assert!(config.contains("- https://github.com/piton-lang/crux.git"), "{config}");
     let index = fixture.read("app/spec/index.pi");
-    assert!(index.contains("from ./agent export *\nfrom ./shape export *\n"), "{index}");
+    assert!(index.contains("from ./agent export *\nfrom ./instructions export *\n"), "{index}");
     assert!(index.contains("\nfrom crux export *\n"), "{index}");
 
     // A project without dependencies has no package to tether.
@@ -1566,8 +1566,8 @@ fn init_refuses_answers_the_project_does_not_take() {
         (&["--type", "tether", "--crux"], "--crux is only for an application"),
         (&["--type", "application", "--no-belay", "--crux"], "--crux is only for an application that uses Belay"),
         (&["--type", "application", "--no-belay", "-a", "codex"], "--adapter is only for an application that uses Belay"),
-        (&["--type", "application", "--shape-root", "./shape"], "the shape root has to be beneath ./spec"),
-        (&["--type", "application", "--shape-root", "./spec"], "the shape root has to be beneath ./spec"),
+        (&["--type", "application", "--instruction-root", "./instructions"], "the instruction root has to be beneath ./spec"),
+        (&["--type", "application", "--instruction-root", "./spec"], "the instruction root has to be beneath ./spec"),
         (&["--type", "application", "--code-root", "../elsewhere"], "has to be a path inside the project"),
     ] {
         let mut all = vec!["init", "refused"];

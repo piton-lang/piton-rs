@@ -1,25 +1,25 @@
-# Shape Mapping
+# Instruction Mapping
 
 ## Description
 
-The shape tree approximately mirrors the application source tree. Instructions attach to the closest existing implementation scope.
+The instruction tree approximately mirrors the application source tree. Scoped instructions attach to the closest existing implementation scope. A project instruction does not map: it goes to the project root, as [ProjectInstructionBehavior](./anchors/ProjectInstruction.md#project-instruction-behavior) says.
 
 ## Requirements
 
-- Determine an instruction's relative directory beneath shapeRoot.
+- Determine an instruction's relative directory beneath instructionRoot.
 - Resolve that relative directory beneath codeRoot.
 - Place scoped guidance there when the corresponding directory exists.
 - Otherwise walk upward to the nearest existing corresponding directory.
 - Stop fallback at codeRoot.
 - Combine all instructions resolving to the same destination scope.
-- Preserve the original relative structure in the compiled shape-reference tree.
+- Preserve the original relative structure in the compiled instruction tree.
 
 ## Examples
 
 ### Matching Directory
 
 ```
-source: spec/shape/components/button/Button.pi
+source: spec/instructions/components/button/Button.pi
 existingScope: src/components/button
 genericOutput: src/components/button/AGENTS.md
 ```
@@ -28,8 +28,8 @@ genericOutput: src/components/button/AGENTS.md
 
 #### Sources
 
-- spec/shape/components/input/Input.pi
-- spec/shape/components/input/InputDesign.pi
+- spec/instructions/components/input/Input.pi
+- spec/instructions/components/input/InputDesign.pi
 
 #### Existing Scope
 
@@ -42,31 +42,31 @@ src/components/input/AGENTS.md
 ### Missing Directory
 
 ```
-source: spec/shape/components/nonexistent/Component.pi
+source: spec/instructions/components/nonexistent/Component.pi
 existingScope: src/components
 genericOutput: src/components/AGENTS.md
 ```
 
 ## Qualification
 
-AGENTS.md illustrates generic placement. Each adapter selects its supported filename. Fallback changes scoped placement, not the original location preserved in the shape-reference tree.
+AGENTS.md illustrates generic placement. Each adapter selects its supported filename. Fallback changes scoped placement, not the original location preserved in the compiled instruction tree.
 
-# Shape Root Reference
+# Compiled Instructions Reference
 
 ## Description
 
-The special export BELAY_COMPILED_SHAPE points at the compiled shape for the current adapter. Not to be confused with BELAY_SHAPE_ROOT, which is the shape source.
+The special export BELAY_COMPILED_INSTRUCTIONS points at the compiled instruction tree for the current adapter. Not to be confused with BELAY_INSTRUCTION_ROOT, which is where the instruction sources live.
 
 ## Requirements
 
-- Make BELAY_COMPILED_SHAPE available as an explicit import from Belay.
+- Make BELAY_COMPILED_INSTRUCTIONS available as an explicit import from Belay.
 - Resolve it during compilation rather than at agent runtime.
 - Resolve its path relative to the generated file containing its use.
 - Resolve it separately for each adapter and output location.
 
 ## Documented Claude Location
 
-.claude/reference/shape
+.claude/reference/instructions
 
 # Anchor References
 

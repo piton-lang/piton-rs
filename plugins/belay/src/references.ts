@@ -88,22 +88,22 @@ function unrepresentable(source: Source, anchor: number): Unrepresentable | null
 }
 
 /** Where the reference document of a module goes for one target. A module
- * under `shapeRoot` keeps its place under the compiled shape root, so the
- * shape tree mirrors the architecture. Any other module keeps its place
+ * under `instructionRoot` keeps its place under the compiled instruction
+ * tree, so that tree mirrors the architecture. Any other module keeps its place
  * under the source root, or else under the project root, beneath the
  * reference root. */
 export function documentPath(
   sourcePath: string,
   sourceRoot: string,
   projectRoot: string,
-  shapeRoot: string | null,
+  instructionRoot: string | null,
   referenceRoot: string,
-  compiledShapeRoot: string,
+  compiledInstructions: string,
 ): string {
-  const inShape = shapeRoot === null ? null : stripPrefix(sourcePath, shapeRoot);
+  const inInstructions = instructionRoot === null ? null : stripPrefix(sourcePath, instructionRoot);
   const [base, relative] =
-    inShape !== null
-      ? [compiledShapeRoot, inShape]
+    inInstructions !== null
+      ? [compiledInstructions, inInstructions]
       : [
           referenceRoot,
           stripPrefix(sourcePath, sourceRoot) ?? stripPrefix(sourcePath, projectRoot) ?? sourcePath,

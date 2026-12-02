@@ -68,7 +68,7 @@ export anchor PluginApi:
         project:
             The project the command runs in, from the piton.config.pi in the
             working directory: its root, source root, entry, output directory
-            and configuration path, and Belay's code root, shape root and
+            and configuration path, and Belay's code root, instruction root and
             adapters when it configures Belay. Paths are absolute.
         settings:
             The project's settings for the plugin, or null when it lists none.

@@ -76,7 +76,7 @@ Checked and closed, or made moot by spec changes:
   are strings, one per URL; project and package dependencies are separate;
   lock file is `.piton/tether.lock`.
 - Belay: adapters come from the spec (`ClaudeCodeAdapter`, `CodexAdapter`,
-  `OpenCodeAdapter`); `BELAY_COMPILED_SHAPE`; Codex override shadowing and byte
+  `OpenCodeAdapter`); `BELAY_COMPILED_INSTRUCTIONS`; Codex override shadowing and byte
   limit; OpenCode unguaranteed scope; name collisions; option values
   validated; unsupported options are errors; description range 1–1024;
   per-adapter required descriptions; literal "You are a" and "Use when";

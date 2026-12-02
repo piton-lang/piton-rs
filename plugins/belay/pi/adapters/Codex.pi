@@ -12,7 +12,9 @@ export anchor CodexAdapter extends Adapter:
     referenceRoot: .codex/reference
 
     instruction:
-        output: AGENTS.md at the scope selected by ShapeMapping
+        output:
+            AGENTS.md at the scope selected by InstructionMapping, or at the
+            project root for a project instruction
         format: Markdown
         rules:
             - Diagnose a same-directory AGENTS.override.md that shadows
