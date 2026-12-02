@@ -2,6 +2,7 @@
   "generated": [
     ".claude/reference/index.md",
     ".claude/reference/instructions/Comments.md",
+    ".claude/reference/instructions/Commits.md",
     ".claude/reference/scope/belay/AgentCommand.md",
     ".claude/reference/scope/belay/Belay.md",
     ".claude/reference/scope/belay/Compilation.md",
@@ -162,6 +163,8 @@
     ".claude/skills/piton-fluency/SKILL.md",
     ".claude/skills/x-check-spec-for-problems/SKILL.md",
     ".opencode/commands/x-check-spec-for-problems.md",
+    "AGENTS.md",
+    "CLAUDE.md",
     "crates/AGENTS.md",
     "crates/CLAUDE.md"
   ],
