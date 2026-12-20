@@ -1,0 +1,32 @@
+use @piton/guidance
+
+
+export practice RiscOs2:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of RISC OS 2 and Arthur on the Acorn Archimedes: strong blue,
+        sand and red with a fixed-width font.
+    brief:
+        Use a deep blue screen, sand-coloured frames and a red frame for the
+        active window. Put an icon bar across the full bottom of the screen.
+    roles: [author, implementer, reviewer]
+    words: [arthur os, risc os 2, acorn archimedes]
+    structure:
+        - The icon bar is at the bottom, with disks at the left and applications
+            at the right.
+        - The title bar has a back button and a close button at the left, and a
+            size button at the right.
+    controls:
+        - Controls are flat boxes with a dark blue outline, and buttons have an
+            orange face. Scroll thumbs are sand-coloured bars between arrow
+            boxes.
+        - The text cursor is a thin red line.
+    palette:
+        - The colour #0000BB is the ground of the screen.
+        - The colour #EECC99 is for the icon bar and #FFBB66 for title bars.
+        - The colour #FF0000 is for the frame of the active window.
+        - The colour #EEEEEE is for content, and #000088 for text and lines.
+    type:
+        - A fixed-width bitmap font from an 8 by 8 grid, drawn twice as tall, is
+            for all text.

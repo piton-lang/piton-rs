@@ -1,0 +1,55 @@
+use @piton/guidance
+
+// Error chains, the typed nil trap and interfaces owned by the consumer.
+export practice GoErrorsAndInterfaces:
+    discipline: GoEngineering
+    summary:
+        Go error wrapping with %w, errors.Is and errors.As, a nil error that
+        is not nil, and small interfaces defined by the consumer.
+    roles: [implementer, reviewer]
+    languages: [go]
+    words: [errorf, unwrap, wrapping, sentinel, mocking]
+    wrapping:
+        Add the context that the caller lacks, such as the operation and the
+        input, and wrap with %w in fmt.Errorf so the chain survives. Then
+        compare with errors.Is for sentinel values, such as io.EOF,
+        sql.ErrNoRows or fs.ErrNotExist, and with errors.As for error types.
+        A comparison with == or a match on the message breaks as soon as
+        someone wraps the error. A wrapped error becomes part of your API,
+        because callers can test for it; use %v at a package boundary when
+        the cause is an implementation detail you may change. Return or log
+        an error, not both, or one failure appears twice in the logs. Since
+        Go 1.20, errors.Join and several %w verbs in one format combine
+        errors.
+    typedNil:
+        A function that returns a nil pointer of a concrete error type through
+        the error interface returns a non-nil error, because the interface
+        holds a type. Callers then treat a success as a failure. Return
+        the literal nil on success.
+    example:
+        ```go
+        \\\
+        // Mistake: err != nil is true even when nothing failed.
+        func validate(c Config) error {
+            var verr *ValidationError
+            if c.Name == "" {
+                verr = &ValidationError{Field: "name"}
+            }
+            return verr
+        }
+        // Correction: return nil explicitly on the success path.
+        \\\
+        ```
+    interfaces:
+        Define an interface in the package that consumes it, with only the
+        methods that package calls, and let constructors return concrete
+        types. A one-method interface next to the consumer is enough for a
+        test double; an interface created up front beside its only
+        implementation adds indirection without a second user. The limit is a
+        shared abstraction with many implementations, such as io.Reader,
+        which its defining package rightly exports.
+    checks:
+        - Search the change for err == and for strings.Contains on
+            err.Error(), and replace them with errors.Is or errors.As.
+        - Test that the wrapped error still matches its sentinel through
+            errors.Is after each layer that adds context.

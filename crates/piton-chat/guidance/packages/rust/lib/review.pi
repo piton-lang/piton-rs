@@ -1,0 +1,119 @@
+use @piton/guidance
+
+from ./idioms import
+    RustErrors,
+    RustCratesAndFeatures,
+    BorrowDiagnosis,
+    UnsafeChanges
+from ./performance import RustMeasurement
+
+// Rust checks for the implementer and the reviewer. Words select the entry, not the language.
+export verification-guidance RustChecks:
+    discipline: RustEngineering
+    summary:
+        Focused Rust checks: cargo check and test for one package, clippy on
+        changed code, rustfmt on touched files, docs, feature and platform
+        gates, toolchain, Cargo.lock and MSRV.
+    brief:
+        Iterate with cargo check -p and cargo test -p for one test, adding
+        --all-targets when tests or examples changed. Run clippy only when the
+        project uses it, and fix warnings only in lines you changed. Format
+        only touched files and check the scope of cargo fmt first. Check
+        feature, cfg and platform combinations the change touches, or say what
+        stayed unchecked. Never run cargo update, raise rust-version or switch
+        toolchain as a side effect.
+    words: [clippy, rustfmt, rustdoc, msrv]
+    see: [@{RustReview}, @{RustCratesAndFeatures}]
+    checks:
+        - Iterate with `cargo check -p <crate>` and `cargo test -p <crate>
+            <test name>`. Add --all-targets when tests or examples changed.
+        - Run clippy when the project uses it (CI config, clippy.toml or a
+            lints table in Cargo.toml), for the changed package. Fix warnings
+            in lines you changed; leave old warnings elsewhere alone.
+        - Format only the files you touched. cargo fmt formats whole packages,
+            so run `cargo fmt -p <crate> -- --check` to see the scope first. Plain
+            rustfmt on one file needs the crate's --edition, and it also
+            formats the modules that the file declares with mod.
+        - When public docs or doc examples changed, run `cargo test --doc -p
+            <crate>`.
+        - Code behind a feature or a cfg that the default build skips is not
+            checked. Check that combination when the change touches it. A
+            platform gate for another target needs that target installed; do
+            not install one without permission, and say what stayed unchecked.
+        - Use the toolchain that rust-toolchain.toml selects and the versions
+            in Cargo.lock. Do not run cargo update, raise rust-version or add
+            +nightly as a side effect.
+        - Ordinary feature work needs none of the build investigation in
+            RustBuild.
+
+export practice RustReview:
+    discipline: RustEngineering
+    summary:
+        Reviewing a Rust change: lint preference vs correctness bug, compiler
+        help that hides a defect, new clones, Arc, allow or unsafe, and the
+        evidence a Rust change needs.
+    brief:
+        Separate lint preferences from defects. A dropped Result, a lock held
+        across an await or a missed enum variant is a finding whether or not a
+        lint fired, and a style lint on an untouched line is not. Reject fixes
+        that follow compiler help literally, such as let _ on a must-use
+        Result. Ask what each new clone, Arc, RefCell, allow, wildcard arm on
+        the crate's own enum or unsafe block without a SAFETY comment was for,
+        and require evidence that matches each claim.
+    roles: [reviewer]
+    words: [clippy, lint, lints, diagnostic, diagnostics]
+    see:
+        - @{RustChecks}
+        - @{BorrowDiagnosis}
+        - @{RustErrors}
+        - @{UnsafeChanges}
+        - @{RustMeasurement}
+    severity:
+        Separate preference from defect. Clippy's correctness group is denied by
+        default because it flags code that is very likely wrong; its suspicious
+        group comes close. Style, complexity, pedantic and most perf lints are
+        preferences. A style lint in a line the change did not touch is not a
+        finding. A dropped Result, a lock held across an await, or a missed
+        enum variant is one, whether or not any lint fired.
+    compilerHelp:
+        The compiler's help line suggests a way to compile, not the intended
+        behaviour. Watch for changes that follow it literally.
+
+        ```text
+        \\\
+        warning: unused `Result` that must be used
+          --> src/save.rs:42:5
+           |
+        42 |     fs::write(&tmp_path, &bytes);
+           |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           |
+           = note: this `Result` may be an `Err` variant, which should be handled
+           = note: `#[warn(unused_must_use)]` on by default
+        help: use `let _ = ...` to ignore the resulting value
+        \\\
+        ```
+
+        A diff that adds `let _ =` there removes the warning and keeps the bug:
+        a failed write is then renamed over the real file. The right change
+        propagates the error with `?` and context.
+
+        For a lint preference the costly reflex runs the other way. A
+        too_many_arguments warning on a private helper does not need a new
+        config struct and a builder threaded through every caller. Leaving the
+        code, or a narrow `#[expect(clippy::too_many_arguments)]` with a
+        reason where the project accepts lint attributes, is proportionate. An
+        expect attribute also warns once the lint stops firing, unlike allow.
+    signals:
+        Ask what each of these in a diff was for: a new clone, Rc, RefCell,
+        Arc or Mutex next to a borrow error; a new `#[allow]` or
+        `#[expect]`; unwrap on data from outside; `_ =>` added to a match of
+        the crate's own enum; an unsafe block without a SAFETY comment; a
+        changed public signature or a new public field in a library crate.
+    observations:
+        Ask for evidence that matches the claim. A behaviour claim needs a test
+        or a run that would fail on the old code. A performance claim needs the
+        measurement described in RustMeasurement. A claim that feature or
+        platform variants still build needs those builds, or a statement that
+        they were not checked. When your brief lets you run commands, a focused
+        `cargo check -p` or a single test settles more than reading. When it
+        does not, report what the source supports and what stays unverified.

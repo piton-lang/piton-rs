@@ -1,0 +1,12 @@
+use @piton/config
+use @piton/packaging
+
+// The guidance package rust. Install it with piton tether guidance:rust.
+export piton-config Config:
+    root: ./lib
+    packages:
+        - {Package}
+
+piton-package Package:
+    name: guidance-rust
+    root: ./lib

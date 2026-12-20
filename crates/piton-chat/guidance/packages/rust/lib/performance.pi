@@ -1,0 +1,216 @@
+use @piton/guidance
+
+from ./idioms import OwnershipChoices, BorrowDiagnosis
+
+// Runtime speed and resources of Rust code. Build speed is in build.pi.
+export practice RustHotPaths:
+    discipline: RustEngineering
+    summary:
+        Slow Rust code on a hot path: allocations, format! and String building,
+        temporary Vecs, clones, nested scans in iterators, per-frame work and
+        retained memory.
+    brief:
+        Work only on paths that run often, such as each frame, request or
+        input line. Hoist per-iteration Vecs and Strings into reused buffers,
+        write into one String instead of appending format results, keep
+        single-use collections as iterators, and drop per-item clones added
+        for the borrow checker. Replace linear scans hidden inside loops with
+        a map built once. Cache a derived view together with a key of
+        everything it depends on, storing indices instead of cloned rows.
+    roles: [implementer, reviewer]
+    words: [allocation, allocations, alloc, hotpath, clones, iterator, iterators]
+    see: [@{RustMeasurement}, @{RustSharedData}, @{OwnershipChoices}]
+    start:
+        Start from the path that actually runs often: each frame, each request,
+        each line of a large input, each element of a collection that grows.
+        Code that runs once at startup rarely matters. On the hot path, look
+        at what each iteration allocates and frees, what it copies, and how
+        often it walks the same data.
+
+        - Allocation lifetime. A Vec or String created and dropped in each
+            iteration can be a buffer that lives outside the loop: clear it and
+            reuse it. Vec::with_capacity helps when the final size is known.
+        - String building. `s += &format!(...)` allocates a temporary per
+            piece. Writing into one String with the write! macro
+            (import std::fmt::Write) appends in place; writing to a String cannot fail.
+        - Temporary collections. A collect into a Vec that is only iterated
+            once, or only counted, can stay an iterator.
+        - Clones. A clone of a String or Vec per item, often added to satisfy
+            the borrow checker, is visible in a profile. See BorrowDiagnosis.
+        - Locality. A Vec of structs walked in order is fast. A Box to
+            follow, or a HashMap lookup, for each element scatters reads.
+        - Parsing. Matching on bytes (as_bytes) avoids char decoding when the
+            grammar is ASCII. With the regex crate, compile each pattern once,
+            for example in a std::sync::LazyLock, never inside the loop.
+        - Retained memory. A Vec keeps its capacity after clear; one large
+            spike leaves a large buffer for the life of the owner. Call
+            shrink_to_fit when the owner is long-lived and the spike was
+            exceptional.
+    iterators:
+        An iterator chain is not slow in itself. This one is a single pass with
+        no allocation and compiles to a plain loop.
+
+        ```rust
+        \\\
+        let paid: u64 = orders.iter().filter(|o| o.paid).map(|o| o.cents).sum();
+        \\\
+        ```
+
+        This one hides a linear scan inside each step, so the work is the
+        number of orders times the number of customers.
+
+        ```rust
+        \\\
+        for order in &orders {
+            let customer = customers.iter().find(|c| c.id == order.customer_id);
+            // ...
+        }
+        \\\
+        ```
+
+        Build a `HashMap<CustomerId, &Customer>` once before the loop, or sort
+        both sides by id and walk them together. The same hidden cost appears
+        in `text.chars().nth(i)` inside a loop over i, in `Vec::contains`
+        inside a loop, and in a sort comparator that calls to_lowercase on
+        both keys at every comparison (use sort_by_cached_key).
+    perFrame:
+        In a desktop list that redraws each frame, keep the persistent data
+        (the records) apart from the derived view (filtered and sorted row
+        indices, formatted labels). Rebuilding the view every frame wastes
+        work; caching it without a key shows stale rows. Cache the view
+        together with everything it was computed from (fragment).
+
+        ```rust
+        \\\
+        #[derive(Clone, PartialEq)]
+        struct ViewKey {
+            revision: u64,      // increases on each change to the records
+            filter: String,
+            sort: SortOrder,
+            locale: Locale,     // the locale formats dates and numbers
+        }
+
+        if self.view_key != current_key {
+            self.visible = compute_visible_indices(&self.records, &current_key);
+            self.view_key = current_key;
+        }
+        \\\
+        ```
+
+        Store indices or ids, not cloned rows. Put theme and scale in the key
+        only if the cached value depends on them, for example measured text
+        widths; colours are cheaper to look up at paint time than to
+        invalidate. The check is that an edit, a locale switch and a filter
+        change each show the new state on the next frame.
+    limits:
+        Do not rewrite clear code for speed on a path that is not hot. Prefer a
+        better algorithm or a reused buffer over unsafe or a new crate; see
+        RustMeasurement for what evidence those need.
+
+export practice RustSharedData:
+    discipline: RustEngineering
+    summary:
+        Sharing data between Rust threads: Mutex scope and granularity, Arc
+        snapshots, channels and owner threads, stack vs heap, and work too
+        small to parallelize.
+    brief:
+        Choose by who writes, how often and how long readers need a consistent
+        view. Hold a Mutex guard only for the update and lock per batch, not
+        per item. Share large read-mostly values as an Arc that readers clone
+        and writers swap. Give a resource with ordering rules one owner thread
+        fed by a bounded channel. Use RwLock only for long frequent reads.
+        Parallelize only units large enough to pay for scheduling, and measure
+        the sequential loop first.
+    roles: [implementer, reviewer]
+    words: [mutex, rwlock, contention, channel, rayon, threads]
+    see: [@{OwnershipChoices}, @{RustHotPaths}, @{BorrowDiagnosis}]
+    choose:
+        No representation is right everywhere. Choose by who writes, how often,
+        and how long a reader needs a consistent view.
+
+        - A Mutex around a small value written by many threads is simple and
+            correct. Hold the guard for the update only: compute outside the
+            lock, then lock, write and drop. Locking once per item in a hot
+            loop is contention; lock once per batch instead.
+        - A large value that is read often and replaced rarely (configuration,
+            a catalogue, a document snapshot) fits `Arc<T>` behind a lock or
+            channel. A reader clones the Arc and drops the lock at once, then
+            reads without blocking writers. A writer builds a new value and
+            swaps the Arc. Arc::make_mut gives copy-on-write: it clones the
+            value only while other references to it still exist.
+        - A resource with ordering rules or a lifecycle (a connection, a file,
+            a device) is simpler as one owner thread that receives messages on
+            a channel. Use a bounded std::sync::mpsc::sync_channel when the
+            producer can outrun the consumer, so memory cannot grow without
+            limit.
+        - A RwLock helps only when reads are long and frequent and writes are
+            rare. With short reads it is often no faster than a Mutex.
+    parallelism:
+        Parallel work pays when each unit is large enough to cover the cost of
+        scheduling and of combining results. Spawning a thread per item, or a
+        par_iter over a few hundred cheap items, is often slower than the
+        sequential loop. Use std::thread::scope to borrow local data into
+        threads without Arc. Use rayon only if the project already depends on
+        it, and measure the sequential version first.
+    stackAndHeap:
+        Small fixed-size values belong on the stack. A large array can
+        overflow the stack, especially in a spawned thread, whose default
+        stack is smaller than main's on common platforms. `Box::new([0u8; N])`
+        may build the array on the stack first; `vec![0u8; N]` allocates
+        directly on the heap and can become a boxed slice.
+    async:
+        For async code, the tokio package covers locks across await
+        (LocksAcrossAwait) and blocking work (BlockingWork).
+
+export practice RustMeasurement:
+    discipline: RustEngineering
+    summary:
+        Measuring Rust performance: release profile, realistic inputs,
+        black_box, criterion or divan benches, profilers, and why one debug run
+        proves nothing.
+    brief:
+        Measure only when the task is about speed or a hot-path change could
+        regress it. Never infer speed or ratios from a debug build, and
+        measure the shipped profile, usually release. Use realistic input
+        sizes, the project's existing criterion or divan benches or a timed
+        release test, and black_box around inputs and results. Report the
+        spread over several runs before and after. Unsafe code, new
+        dependencies or less readable designs need a measurement that shows
+        the bottleneck and its removal.
+    roles: [implementer, reviewer]
+    words: [benchmark, benchmarks, bench, criterion, divan, profile, profiler, flamegraph]
+    see: [@{RustHotPaths}]
+    when:
+        Measure when the task is about speed, or when a change on a hot path
+        could plausibly regress it. Ordinary feature work does not need a
+        benchmark, and a measurement is never a reason to start a build tuning
+        campaign.
+    how:
+        - Debug builds of Rust are often many times slower than release, and
+            not uniformly: iterator-heavy code suffers most. Never infer
+            production speed, or the ratio between two versions, from a debug
+            run. Measure with the profile the product ships, usually
+            `--release`. A first release build of a large project can take a
+            long time; say so before you start one.
+        - Use realistic inputs: the sizes, distributions and data shapes the
+            product meets. A list of ten items hides an n-squared scan.
+        - Use what the project has. Look for a benches directory and for
+            criterion or divan in dev-dependencies, and add a case there. If
+            nothing exists, a release-mode test or example that times the
+            operation with std::time::Instant over several runs is enough for a
+            before and after comparison. Wrap inputs and results
+            in std::hint::black_box so the optimizer cannot remove the work.
+        - Report the spread of several runs on the same machine, not one
+            number, and compare before and after under the same conditions.
+        - To find where time goes, use a sampling profiler that is installed
+            (perf, samply, Instruments, cargo flamegraph). It needs debug
+            symbols in the release build; setting that changes the release
+            profile and rebuilds it, so prefer a temporary environment
+            override such as CARGO_PROFILE_RELEASE_DEBUG over an edit to
+            Cargo.toml, and only when the task allows it.
+    measurements:
+        Unsafe code, a new dependency or a less readable design needs a
+        measurement that shows the safe, simple version is the bottleneck and
+        that the change removes it. "Should be faster" is not evidence. When no
+        measurement was possible, state the expected effect as a reasoned
+        claim and leave the judgment to the user.

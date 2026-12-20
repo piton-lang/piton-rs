@@ -1,0 +1,66 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline GameDevelopment:
+    within: GraphicsAndGeometry
+    summary:
+        Games and simulations: rules and feel, the game loop and input,
+        characters and cameras, NPCs, multiplayer, saves and replays, game
+        audio, voxel worlds, physics and vehicles.
+    dependencies: [bevy, macroquad, ggez, fyrox, rapier2d, rapier3d, avian3d, phaser, pygame, godot, matter-js, cannon-es]
+    words:
+        - game
+        - a game
+        - my game
+        - our game
+        - game where
+        - game with
+        - game loop
+        - game engine
+        - browser game
+        - platform game
+        - puzzle game
+        - arcade game
+        - card game
+        - board game
+        - snake game
+        - racing game
+        - small game
+        - simple game
+        - game for
+        - game in
+        - game like
+        - game that
+        - 2d game
+        - 3d game
+        - video game
+        - gameplay
+        - player
+        - level design
+        - enemies
+        - voxel
+        - minecraft
+        - infinite world
+        - procedural
+        - terrain
+        - physics
+        - vehicle
+        - driving
+        - racing
+        - multiplayer
+        - netcode
+        - rollback
+        - match server
+        - npc
+        - navmesh
+        - checkpoint
+        - jump
+        - hz
+        - score
+    ambiguous: [game, player, physics, driving, vehicle, car, racing, terrain, landscape, procedural, score, rollback, checkpoint, jump, hz]
+    synonyms:
+        - [game, video game, gameplay]
+        - [terrain, landscape, world generation]
+        - [car, vehicle, driving, racing]
+    entries: [RealTimeScenes]
+    package: guidance-games

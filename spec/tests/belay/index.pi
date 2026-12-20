@@ -8,8 +8,10 @@ export test CommandsArePrefixed:
     expects:
         Every Belay command is emitted under a name that starts with x-, and on
         Claude Code it is a skill with disable-model-invocation set to true.
+    against: both
 
 export test SkillDescriptionJoinsUseWhen:
     expects:
         A skill's discovery description is its description followed by "Use
         when" and its useWhen.
+    against: both

@@ -65,7 +65,7 @@ Every type keeps its sources in ./spec, entered at ./spec/index.pi.
 
 ## Testing
 
-Setting a project up for piton test adds a test-config to its plugins and one example test, in spec/tests. An application's tests are judged against both the specification and the code, the code being Belay's code root, or the project root without Belay. A tether's tests are judged against the specification only, since a package is a specification.
+Setting a project up for piton test adds a test-config to its plugins and one example test, in spec/tests. The example test says what it is judged against, since there is no default: in an application, both the specification and the code, the code being Belay's code root, or the project root without Belay; in a tether, the specification only, since a package is a specification.
 
 ## Crux
 

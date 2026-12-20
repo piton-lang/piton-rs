@@ -1,0 +1,240 @@
+use @piton/guidance
+
+from ./direction import CompositionPatterns
+from ./visual import
+    ColorRoles,
+    DepthAndEdges,
+    GeneratedUiFailures,
+    GroupingAndClutter,
+    ImageryAndAssets,
+    NumbersAndAlignment,
+    TypographySystem
+
+// Worked critiques. Each one starts from an imperfect interface and
+// improves it by specific edits. They teach judgment; they are not tasks.
+export practice CritiqueBilingualMenu:
+    discipline: VisualDesign
+    summary:
+        Worked critique: a restaurant menu with long bilingual dish names,
+        prices and dietary marks on a narrow phone screen.
+    brief:
+        For bilingual item lists on narrow screens, prefer rows to cards, never
+        truncate dish names, and keep the price at the right edge in one
+        consistent format with tabular figures. Mark the language of each name,
+        give Thai enough line height for stacked marks, and replace colour dots
+        with labels or icons with text alternatives. Verify at the narrowest
+        width, at 200 percent text zoom and in greyscale.
+    roles: [implementer, reviewer]
+    words: [bilingual, restaurant, thai]
+    see: [@{NumbersAndAlignment}, @{TypographySystem}, @{ImageryAndAssets}]
+    before:
+        A menu page shows dishes as cards in a grid that collapses to one column
+        on a phone. Each card has a photo, the English name truncated with an
+        ellipsis, the Thai name under it in small grey text, also truncated, and
+        the price in a coloured pill at the top right. Green and red dots mark
+        vegetarian and spicy dishes. Prices appear as "120", "฿95.00" and "THB
+        150". Some dishes have stock photos in other aspect ratios; others have
+        none, and their cards are shorter. At a narrow width the long names
+        collide with the price pill.
+    purpose:
+        A diner scans names, compares prices and checks dietary limits, often on
+        a phone, often in their second language. Names and prices are the
+        content; the cards and pills are not.
+    edits:
+        - Replace the cards with rows. The name block takes the width, the price
+            sits at the right edge, top-aligned with the first line of the name.
+            The price never wraps and the name wraps in the remaining width.
+        - Show both names in full. Never truncate the name of a dish: the
+            truncated part is often what distinguishes two dishes. The language
+            of the visitor comes first, the other second, in a quieter style
+            that stays readable.
+        - Mark the language of each name, so that screen readers pronounce it
+            and the platform picks a Thai font. Give the Thai line enough line
+            height for tone marks above and vowels below; a tight line height
+            clips them. Thai has no spaces between words, so check where the
+            platform breaks the line, and do not force breaks inside a character
+            cluster.
+        - Format every price the same way, using the convention that the
+            restaurant uses, with tabular figures so that the right edge of the
+            column lines up.
+        - Replace the dots with a short label or an icon with a text
+            alternative, explained once in a legend. Colour can stay as a second
+            cue.
+        - Keep only the photos that the restaurant supplied, crop them to one
+            aspect ratio with the dish as the focal point, and place them in a
+            fixed slot at the end of the row. A dish without a photo keeps the
+            same text edge.
+    success:
+        At the narrowest supported width, with the longest name in both
+        languages, every name is complete, no tone mark is clipped, the prices
+        form one aligned column, and the dietary marks are readable in
+        greyscale. At 200% text zoom the price still sits beside its name and
+        not under an unrelated dish. A screen reader reads each name in its own
+        language.
+
+export practice CritiqueEditorWorkspace:
+    discipline: VisualDesign
+    summary:
+        Worked critique: an editor with a central work surface and inspectors;
+        canvas space, stable inspector fields, mixed selections, selection
+        versus hover, the pane that receives keys.
+    brief:
+        Give the canvas the space and keep tools and inspector fields in fixed
+        positions, with shared properties in the same rows for every object
+        type. Show mixed values for a multiple selection instead of the first
+        object's values. Draw selection, hover and keyboard focus differently,
+        and route keys by focus so Delete in a text field never deletes a shape.
+        Keep shadows for what floats, such as menus and drag previews.
+    roles: [implementer, reviewer]
+    words: [inspector, inspectors, canvas, toolbar, sidebar]
+    see: [@{CompositionPatterns}, @{ColorRoles}, @{DepthAndEdges}]
+    before:
+        A diagram editor has a toolbar of thirty icon buttons of equal weight, a
+        layers sidebar where each layer is a card, and a properties inspector
+        with every section expanded, each in its own card under an overline. The
+        canvas gets half the window and floats as a white page with a heavy
+        shadow. Hover and selection draw the same blue outline. The inspector
+        rearranges its fields for each object type, so the width field moves
+        when the selection changes. With nothing selected, the inspector shows a
+        large illustration. Pressing Delete while typing in an inspector field
+        deletes the selected shape.
+    edits:
+        - Give the canvas the space. The inspectors get fixed widths that the
+            user can resize and collapse; where the product already keeps layout
+            state, they keep theirs.
+        - Group the toolbar by mode and show the current tool as active. Move
+            rare actions into menus and the command palette, with their
+            shortcuts shown there. Tools keep their positions.
+        - Put the shared properties first, in the same place for each kind of
+            object, so that position and size always occupy the same rows. Lay
+            out labels and values in two aligned columns with tabular figures,
+            and replace the section cards with headings and space.
+        - For a selection of several objects, show the shared properties and
+            mark differing values as mixed, instead of showing the values of the
+            first object.
+        - Separate the signals. Selection gets a solid outline and handles,
+            hover a lighter outline, keyboard focus in the panels a focus ring.
+            The active pane shows which one receives keys.
+        - Route keys by focus. Delete in a text field edits the text; only the
+            canvas with focus deletes shapes. KeyboardFocus covers input
+            ownership.
+        - With nothing selected, show the document properties, such as page size
+            and grid, instead of an illustration.
+        - Mark the page edge with a thin border. Keep shadows for menus,
+            popovers and drag previews, which actually float.
+    success:
+        In a laptop-sized window with the application chrome, the canvas is the
+        first read. Switching the selection between a rectangle and a text box
+        leaves the position and size fields where they were. Two objects of
+        different widths show a mixed width. Delete in a field never removes a
+        shape. In a greyscale screenshot, hover, selection and focus are still
+        three different things. A reviewer without a running app checks the key
+        routing and field order in the source and reports the visual claims as
+        unobserved.
+
+export practice CritiqueAnimatedTaskList:
+    discipline: VisualDesign
+    summary:
+        Worked critique: a small animated task list; motion that shows where
+        items go, time-based and interruptible animation, rapid clicks, external
+        changes, reduced motion and focus after removal.
+    brief:
+        Commit the model on click and let the animation only present it, so a
+        second click acts on the real state. Drive motion by elapsed time,
+        retarget from the current position on reversal, and key animations by
+        task identity, never by list index. Close gaps with motion instead of
+        jumps, do not move the next checkbox under the pointer during rapid
+        clicks, honour reduced motion, and move focus to the next task after a
+        deletion.
+    roles: [implementer, reviewer]
+    // Animation alone is not the situation of this critique: the list is.
+    words: [animated list, animated lists, animated task, animated tasks, task list, task lists, todo, checklist]
+    before:
+        A task list animates three things. A completed task fades out slowly,
+        and then the items below jump up in one frame. A new task drops in from
+        the top with a bounce. A deleted task slides off to the right. The
+        animation advances a fixed step per frame, so it runs twice as fast on a
+        display with twice the refresh rate. The checkbox state changes only
+        when the fade ends, so a second click during the fade toggles the task
+        twice. Animations target list indices, so when a sync removes an item
+        mid-animation, another task fades. The setting for reduced motion is
+        ignored, and focus vanishes after a deletion.
+    edits:
+        - Give each motion a job. Completion moves the task to the completed
+            group, so the user sees where it went, and the items around it close
+            the gap with motion rather than a jump.
+        - Change the model at once and let the animation only present it. The
+            click commits the new state; the animation never decides it.
+        - Drive the animation by elapsed time with an easing curve, and jump to
+            the right position after a slow frame.
+        - Make it interruptible. When the user reverses a change mid-flight, the
+            item retargets from where it is, not from the start.
+        - Key every animation by the stable identity of the task, so that an
+            external change retargets or cancels the right one.
+        - When the user clicks quickly through a column of checkboxes, do not
+            move the next checkbox under the pointer. Hold the layout until the
+            pointer leaves the list, or animate in place.
+        - Under reduced motion, replace movement with a short crossfade or an
+            instant change, and keep the state feedback, such as the check mark.
+        - After a deletion, move focus to the next task, or the previous one at
+            the end, and announce the removal.
+        - Keep expressive motion for a moment that is rare, such as clearing the
+            last task. The bounce on each new task goes.
+    success:
+        A state test asserts the model immediately after each click, apart from
+        the animation. Two quick clicks leave the state of the second. A sync
+        that removes a task mid-animation leaves no ghost and moves no other
+        task. Frames captured in the middle of a move, at two refresh rates,
+        show the same position at the same elapsed time. With reduced motion
+        set, nothing travels across the screen. MotionEvidence and MotionDesign
+        hold the general method.
+
+export practice RestraintRemoveUi:
+    discipline: VisualDesign
+    summary:
+        Worked critique of restraint: a heavy settings screen that improves by
+        deleting duplicated and decorative UI, and how to tell decoration from
+        function.
+    brief:
+        When a screen feels heavy, delete before you restyle. Remove what
+        duplicates or decorates, such as subtitles that restate the title, a
+        one-tab bar, descriptions that repeat their label and a card per
+        setting, and keep descriptions that state a consequence. Never remove a
+        control that does something no other control does, or change when
+        settings save, as part of a cleanup; that removes a feature, so raise it
+        with the author.
+    roles: [implementer, reviewer]
+    words: [bloated, declutter, decluttering, minimalism, simplify, simpler, too busy, fewer controls]
+    see: [@{GroupingAndClutter}, @{GeneratedUiFailures}]
+    before:
+        A small utility has a settings screen with a banner ("Settings", an icon
+        and the subtitle "Configure your preferences"), a tab bar with one tab,
+        and one card per setting. Each card has a title, a description that
+        repeats the title, a switch and its own Save button; a Save all button
+        sits at the bottom. A tips sidebar repeats the descriptions. The request
+        says the screen feels heavy.
+    tempting:
+        Restyle it: softer shadows, new icons, a search field. Each change adds
+        to a screen whose problem is that it holds too much.
+    edits:
+        - Delete the subtitle and the icon, and delete the tab bar with its one
+            tab. The window title already says Settings.
+        - Replace the cards with rows on aligned edges, grouped by topic with
+            headings and space.
+        - Delete descriptions that only repeat the title. Keep the ones that
+            state a consequence, such as "Takes effect after restart".
+        - Delete the tips sidebar, and move the one tip that matters into the
+            description of its setting.
+        - Leave the Save buttons for now. Per-card Save and Save all overlap,
+            but removing either changes what a user can do, so the implementer
+            raises it with the author instead of deciding it in a cleanup.
+    limits:
+        Delete what duplicates or decorates; keep what carries a function.
+        Removing a control that does something no other control does is the
+        removal of a feature. So is changing when a setting is saved. The author
+        decides those in the specification; a visual cleanup never makes them as
+        a side effect.
+    success:
+        The same settings, with the same behaviour, in fewer elements. A user
+        finds a setting by scanning one column of titles, and each remaining
+        line of text answers a question that the user could have.

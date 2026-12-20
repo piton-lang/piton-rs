@@ -9,7 +9,9 @@ mod plugins;
 pub mod analysis;
 pub mod convert;
 pub mod features;
+pub mod format;
 pub mod index;
+pub mod spec;
 pub mod world;
 
 use std::path::PathBuf;
@@ -576,6 +578,21 @@ impl Backend {
         Ok(features::output_to_source(&world, &params))
     }
 
+    async fn spec_query(&self, params: serde_json::Value) -> Result<serde_json::Value> {
+        let world = self.fresh().await;
+        Ok(spec::query(&world, &params))
+    }
+
+    async fn spec_related(&self, params: serde_json::Value) -> Result<serde_json::Value> {
+        let world = self.fresh().await;
+        Ok(spec::related(&world, &params))
+    }
+
+    async fn spec_associations(&self, params: serde_json::Value) -> Result<serde_json::Value> {
+        let world = self.fresh().await;
+        Ok(spec::associations(&world, &params))
+    }
+
     async fn preview(&self, params: serde_json::Value) -> Result<serde_json::Value> {
         let world = self.fresh().await;
         Ok(features::preview(&world, &params))
@@ -1046,6 +1063,9 @@ pub fn serve(version: &'static str) {
             .custom_method("piton/sourceToOutput", Backend::source_to_output)
             .custom_method("piton/outputToSource", Backend::output_to_source)
             .custom_method("piton/preview", Backend::preview)
+            .custom_method("piton/query", Backend::spec_query)
+            .custom_method("piton/related", Backend::spec_related)
+            .custom_method("piton/associations", Backend::spec_associations)
             .finish();
         Server::new(stdin, stdout, socket).serve(service).await;
     });

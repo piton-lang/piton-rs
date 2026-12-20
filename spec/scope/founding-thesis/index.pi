@@ -4,6 +4,10 @@ from ./Introduction import Introduction
 from ./TheProblem import TheProblem
 
 export anchor FoundingThesis:
+    description:
+        Why Piton exists: the problem that it solves, and an agent as the
+        compiler of a specification.
+
     Introduction: @{Introduction}
     CncComparison: @{CncComparison}
     AgentAsCompiler: @{AgentAsCompiler}

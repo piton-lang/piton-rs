@@ -1,0 +1,52 @@
+use @piton/guidance
+
+from ./design import GameLoop
+from guidance-graphics import RealTimeScenes
+
+// Cars and other things that the player drives.
+export practice VehiclePhysics:
+    discipline: GameDevelopment
+    summary:
+        Vehicles that drive well: suspension with a ray for each wheel, grip and
+        sliding, steering at speed, and stable numbers.
+    brief:
+        Model a car as one body with a ray for each wheel. A spring and a damper
+        along the ray hold the body up, and the grip of each wheel is limited by
+        the load on it. Reduce sideways speed at the wheel, but never with more
+        force than the grip permits, which is what makes a slide. Reduce the
+        steering angle with speed. Run the physics in fixed steps of 120 each
+        second or more, and set the centre of mass low.
+    words: [vehicle, car, driving, racing, suspension, wheel, wheels, tire, tyre, drift, drifting, steering, truck, physics]
+    includes: [@{RealTimeScenes}]
+    see: [@{GameLoop}]
+    author:
+        - Choose where the car stands between an arcade game and a simulation,
+            and name one game or kind of car as the reference.
+        - Say how it feels in things that a person can notice, such as the body
+            that leans in a curve, the rear that slides when the player brakes
+            in a curve, and how fast a slide ends.
+        - Give the numbers that decide the feel their own keys, such as the top
+            speed, the seconds to 100 km/h and the width of a tight turn at low
+            speed.
+        - Say what happens after a jump, on the roof and at a wall, and how the
+            player gets back on the road.
+        - Say what the camera does with speed, and what the controls are.
+    practice:
+        - Spring force is stiffness times compression. For a wheel that carries
+            the mass m and a natural frequency f, stiffness is m * (2 * pi *
+            f)^2. Road cars have about 1 to 2 Hz, sports cars 2 to 3.
+        - Damping is 2 * ratio * sqrt(stiffness * m), with a ratio of 0.3 to
+            0.8. Suspension never pulls the car to the ground, so limit its
+            force at zero.
+        - Combine the forces forward and sideways of a wheel, and limit their
+            length to grip times load. Then hard braking costs steering.
+        - Slip that divides by the speed explodes near standstill. Use a
+            smallest speed or another rule at low speed.
+        - Apply each force at the contact point. A little above it reduces
+            rolling over when the car must be easy to drive.
+    check:
+        - Let the car fall on flat ground. It comes to rest at the calculated
+            compression and does not shake or creep.
+        - Drive a circle at constant speed and a full stop, at 30 and 144 frames
+            each second. The distances agree.
+        - Drive over the seam of two pieces of ground at high speed.

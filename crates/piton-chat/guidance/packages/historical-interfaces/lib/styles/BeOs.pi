@@ -1,0 +1,41 @@
+use @piton/guidance
+
+
+export practice BeOs:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of BeOS R5: a yellow title tab that is only as wide as its
+        title, on pale grey windows.
+    brief:
+        Give each window a yellow tab above its top left corner, only as wide as
+        the title, and leave the rest of that edge empty. Use pale grey
+        surfaces, soft bevels and small isometric icons.
+    roles: [author, implementer, reviewer]
+    words: [beos, be os, haiku os]
+    structure:
+        - The title is a tab, not a bar. It has a close box at the left and a
+            zoom box at the right. An inactive tab is pale grey.
+        - The Deskbar is a small panel in the top right corner of the screen. It
+            holds the menu, the clock and the list of the applications.
+        - The menu bar is inside the window. A list window puts its item count
+            in the same row as the horizontal scroll bar.
+    controls:
+        - Buttons have a thin dark outline, a light face and small soft corners.
+            The default button has a second outline.
+        - Pop-up fields show their value and a small arrow. Sliders have a thin
+            track with marks and a raised thumb.
+        - A focused list or field has a dark blue outline. Scroll bars are pale,
+            and have arrow pairs at both ends.
+    palette:
+        - The colour #FFCB00 is for the active tab only.
+        - The colour #D8D8D8 is for panels, menus and controls.
+        - The colour #FFFFFF is for lists and documents.
+        - The colours #E8E8E8 and #989898 are the light and dark edges.
+        - The colour #336698 is the ground of the screen.
+    type:
+        - A clean proportional sans serif has small sizes, and bold for tab
+            titles and group names.
+    icons:
+        - Icons are small isometric objects with a dark outline, bright red,
+            yellow and blue parts, and light from the top left.

@@ -1,0 +1,12 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline CommandLineTools:
+    within: InterfaceWork
+    summary:
+        Command-line tools: arguments, output for people and pipes, exit codes
+        and signals.
+    dependencies: [clap, argh, structopt, yargs, typer, cobra]
+    words: [command line, command-line, cli, stdout, stderr, exit code, flags, subcommand]
+    entries: [CliTools]
+    package: guidance-cli

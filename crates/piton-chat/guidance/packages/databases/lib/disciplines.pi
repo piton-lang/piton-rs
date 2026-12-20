@@ -1,0 +1,11 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline DataStorage:
+    within: ServicesAndData
+    summary:
+        Knowledge of databases: schema, migrations, queries, transactions and constraints.
+    dependencies: [sqlx, diesel, rusqlite, sea-orm, postgres, tokio-postgres, prisma, typeorm, drizzle-orm, sqlalchemy, alembic, psycopg, psycopg2, asyncpg, better-sqlite3, pgx]
+    words: [database, sql, postgres, postgresql, sqlite, migration, migrations, schema, query plan]
+    entries: [Databases]
+    package: guidance-databases

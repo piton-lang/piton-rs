@@ -1,0 +1,48 @@
+use @piton/guidance
+
+// How to read a query plan and choose an index from it.
+export practice QueryPlans:
+    discipline: DataStorage
+    summary:
+        Slow SQL query and index choice: reading EXPLAIN in PostgreSQL and
+        EXPLAIN QUERY PLAN in SQLite, when a sequential scan is right.
+    roles: [implementer, reviewer]
+    words: [explain, indexes, indexing, planner, seq]
+    readFirst:
+        Read the plan of the exact slow query before you add an index. In
+        PostgreSQL, EXPLAIN shows the estimated plan without running the
+        statement. EXPLAIN ANALYZE runs it, so it takes as long as the query
+        and an UPDATE or DELETE under it changes data. Wrap such a statement
+        in BEGIN and ROLLBACK, and do not run a heavy statement against a
+        production database without agreement. Compare estimated rows with
+        actual rows at each node: a large gap points to stale statistics,
+        which ANALYZE on the table refreshes, before it points to a missing
+        index. Add BUFFERS to see how much was read.
+    scansCanBeRight:
+        A sequential scan is the cheaper plan for a small table or for a
+        query that returns a large share of the rows, because index lookups
+        jump around the table. A development database with a few hundred rows
+        shows scans that production would not, and the reverse. Judge a plan
+        on data of realistic size and distribution, and never force a plan
+        to make a small test look good.
+    indexChoice:
+        Build the index for the query shape. In a composite index, put the
+        columns compared with equality first and the range or ORDER BY column
+        after them; an index that matches ORDER BY with LIMIT lets the engine
+        stop early instead of sorting. A WHERE on lower(email) needs an index
+        on that expression. A partial index serves a common filter, such as
+        unprocessed jobs, at a fraction of the size; both engines support
+        expression and partial indexes. A LIKE pattern that starts with a
+        wildcard cannot use a B-tree index. Every index slows writes and uses
+        space, so remove one that the new index makes redundant.
+    explainQueryPlan:
+        In SQLite, use EXPLAIN QUERY PLAN. Plain EXPLAIN in SQLite prints virtual machine
+        bytecode. In the output, SCAN means a full pass over the table, SEARCH
+        with USING INDEX names the index and the columns it constrains, and
+        USE TEMP B-TREE FOR ORDER BY means a sort. Run ANALYZE, or PRAGMA
+        optimize, so that the planner has statistics.
+    checks:
+        - Keep the plan from before and after the change in your notes, with
+            the row counts of the data it ran on.
+        - A reviewer asks for the plan of the real query; an index justified
+            only by a guess about the query is unproven.

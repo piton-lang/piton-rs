@@ -1,0 +1,36 @@
+use @piton/guidance
+
+
+export practice XeroxStar:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of the Xerox Star and its successors ViewPoint and GlobalView:
+        an office desk of paper icons on a light ground.
+    brief:
+        Show documents, folders, baskets and printers as square paper icons with
+        the name inside the icon. Use a light ground, thin black lines and small
+        buttons in the header of each window.
+    roles: [author, implementer, reviewer]
+    words: [xerox star, xerox viewpoint, globalview, xerox alto, xerox parc]
+    structure:
+        - The desktop is the workplace, and icons are on a regular grid. Each
+            icon is an office object, not a program.
+        - A window header has the icon and the name at the left, and small
+            command buttons at the right. There is no menu bar for all windows.
+        - The user selects an object and then uses a general command, such as
+            open, copy or move. Properties open in a sheet of settings.
+    controls:
+        - A choice is a row of joined boxes, and the selected box inverts.
+            Fields are thin outlined boxes after their label.
+        - Scroll bars are narrow, with small arrows and marks for pages.
+    palette:
+        - The colour #E0E0E0 is for the ground and #FFFFFF for windows and
+            paper. The first Star had only black and white.
+        - Later versions permit soft colours for icons, such as #FFAA00, #7FD47F
+            and #FF7F7F.
+    type:
+        - A light, small sans serif is for all text.
+    icons:
+        - Icons are flat square shapes with a folded corner or a tab, a thin
+            black outline and text inside.

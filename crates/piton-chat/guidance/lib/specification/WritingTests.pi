@@ -1,0 +1,88 @@
+use @piton/guidance
+
+from ./WhatToSpecify import WhatToSpecify
+
+// piton: ChatTesting.writing
+export practice WritingTests:
+    discipline: SpecificationDesign
+    summary:
+        Tests of @piton/test: statements in plain English that an agent judges
+        true or false in the specification or in the code.
+    brief:
+        Write a test only when the user asks for tests. Each one is an exported
+        `test` with one statement that a person can observe and that can be
+        false. It checks what the specification already requires and adds no
+        requirement. Test the rules, edges and failures that would hurt, not
+        each sentence.
+    roles: [author]
+    words:
+        - piton test
+        - write tests
+        - write a test
+        - add tests
+        - acceptance test
+        - acceptance tests
+        - acceptance criteria
+    see: [@{WhatToSpecify}]
+    form:
+        A test is a declaration with the keyword `test`. An agent reads the
+        project and judges the statement. It does not run the application.
+
+        ```piton
+        \\\
+        // spec/tests/Orders.pi
+        use @piton/test
+
+        export test ClosedOrderKeepsItsTotal:
+            expects:
+                The total of an order does not change after the order is closed,
+                also when the price of an item in it changes
+            against: both
+            tags: [orders]
+        \\\
+        ```
+
+        - The name says the statement in a few words. `expects` is required.
+        - `against` is code, spec or both. Write it in each test.
+        - Use `context` for what the statement is about, when the words alone
+            are not clear. Put a context that many tests share in an abstract
+            anchor that extends Test.
+        - Put the tests in `tests/` below the specification root, one file for
+            each area with the name of that area. Tests need no import from the
+            entry.
+    statement:
+        - One outcome in each test. A list of statements is for parts of one
+            rule that must hold together.
+        - Name the situation, the action and the result, with the exact value
+            when there is one. A statement such as the import works well cannot
+            be judged.
+        - Write what a user or another program sees. Name no function, file or
+            library of the code.
+        - Say it so that a wrong implementation makes it false. Ask which likely
+            mistake the test would find. If you find none, do not write it.
+        - Copy a value with `\ {Order.maximumItems} \` when the specification
+            owns it, so the test follows a change.
+    choice:
+        - Start with what costs most when it is wrong: lost or changed data,
+            money, access, a promise to the user. Then the limits, the empty and
+            the invalid cases, and what happens after a failure.
+        - Test a rule at the place where two parts meet, because each part alone
+            often looks right.
+        - A few strong tests are better than one for each sentence. Each test is
+            a session of an agent and costs time and money.
+        - against both is the default: the specification must require the
+            statement and the code must obey it.
+        - against code is for a statement that only repeats one declaration.
+        - against spec is for the specification as a whole: a consequence of
+            several declarations, a case that no declaration may leave open, or
+            two rules that must agree. Never repeat one declaration as a test of
+            the specification. It is always true.
+        - A look, a speed or a feel that only the running application shows
+            cannot be judged from the files. Leave it out and say so.
+    limits:
+        A test is no place for a requirement. If a test needs a rule that the
+        specification does not have, tell the user about the gap. Do not decide
+        it in the test.
+
+        Say at the end which risks the tests cover and which they do not. The
+        user runs them with /test.

@@ -1,0 +1,55 @@
+use @piton/guidance
+
+from guidance-interface import
+    AccessibilityBasics,
+    ColorRoles,
+    TypographySystem,
+    VisualDirection
+
+// The entry point: how to use a style of the past in a new application.
+export domain-guidance HistoricalStyle:
+    discipline: HistoricalInterfaces
+    summary:
+        An interface in the style of a system of the past, such as Amiga
+        Workbench, CDE, NeXTSTEP, Windows 95 or classic Mac OS.
+    brief:
+        Name the exact system and release, because releases differ. Take its
+        structure, its frames and its controls before its colours. Give one
+        theme declaration all of the appearance, and let each screen refer to
+        the roles of the theme. Keep modern behaviour where the old system was
+        worse. Draw new icons, and do not copy logos or artwork.
+    roles: [author, implementer, reviewer]
+    words: [retro style, retro look, look retro, feel retro, make it retro, vintage interface, retro interface, operating system style]
+    see: [@{VisualDirection}, @{ColorRoles}, @{TypographySystem}, @{AccessibilityBasics}]
+    identify:
+        - Name the system and the release. When the user names only a family,
+            select its best-known release and say which one.
+        - A style has a structure, such as the place of the menus and the
+            windows, and a surface, such as bevels and colours. The structure
+            makes the style recognizable. Colours alone do not.
+        - Do not mix the parts of two systems unless the user asks for it.
+    adapt:
+        - Keep the pixel geometry exact. Draw one-pixel lines on whole device
+            pixels, and scale bitmap parts by whole numbers.
+        - Use the original font only when its licence permits it. If not, select
+            a free font with similar proportions.
+        - Draw original icons in the manner of the system. Do not copy its
+            logos, icons or wallpapers.
+        - Keep a visible focus, sufficient contrast, keyboard access and text
+            scaling, also where the original had none.
+        - Let the style serve the content. A control that the old system did not
+            have gets the same frame, light and state rules as its neighbours.
+    forTheAuthor:
+        - Write one theme declaration with the named system, its palette by
+            role, its frame rules, its control states and its fonts. Screens
+            refer to the roles and do not repeat them.
+        - Each role that a screen names must exist in the theme, and the rules
+            for a colour must permit each use of it.
+        - Say which parts of the structure the application takes, for example
+            the menu bar at the top of the screen, and which it does not.
+    check:
+        - Compare a real screenshot of the application with the named system at
+            the same scale. Compare the frames, the spacing and the pressed,
+            selected, disabled and inactive states.
+        - Without its colours, the application is still recognizable as that
+            system.

@@ -1,0 +1,58 @@
+use @piton/guidance
+
+// The wide disciplines that group the others in the knowledge tree. They
+// have no words and no entries, so they never select guidance. A package
+// places its discipline below one of them with within.
+
+export discipline EngineeringPractice:
+    summary:
+        How to build software well in any language: architecture, performance,
+        build speed, verification, diagnosis of defects, and how to write a
+        specification.
+
+export discipline LanguagesAndRuntimes:
+    summary:
+        Programming languages and their runtimes: Rust, async Rust with Tokio,
+        Go, Python and TypeScript.
+
+export discipline InterfaceWork:
+    summary:
+        Everything that a person sees and operates: visual design, interaction,
+        accessibility, motion, the styles of historical systems, and desktop,
+        web, terminal and command-line programs with their frameworks.
+
+export discipline GraphicsAndGeometry:
+    summary:
+        Pictures, sound, games and shapes from code: rendering, materials, GPU
+        programming with wgpu, audio, game worlds and vehicles, and
+        computational geometry.
+
+export discipline ServicesAndData:
+    summary:
+        Programs that serve, store and protect, and features that use a language
+        model, with networking, databases, observability, security and AI.
+
+export discipline PitonItself:
+    summary:
+        Piton and Piton Chat, the program that the user talks to: the .pi
+        language, piton.config.pi, Belay, plugins, packages, tests, each piton
+        command, and the keys, commands, themes and modes of the chat.
+
+// What each source of the knowledge tree holds, for the top of its map.
+export guidance KnowledgeAreas:
+    summary: The sentences of the top branches of the knowledge tree.
+    level: reference
+    roles: []
+    knowledge:
+        What Piton Chat knows apart from this project: engineering guidance,
+        technologies, interface styles, and Piton itself.
+    specification:
+        The declarations of the Piton specification of this project: what the
+        software of the user must be.
+    files:
+        The source files and the documents of this project, by directory: what
+        exists now.
+    skills:
+        Instructions for particular tasks that the user or the project
+        installed.
+    packages: The packages that this project uses, with their versions.

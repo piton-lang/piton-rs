@@ -1,0 +1,168 @@
+// The shape of guidance for the models of Piton Chat. The compiler bundles
+// this file as @piton/guidance. The bundled library, the guidance packages
+// and the guidance of a project use its keywords.
+//
+// The properties here are the selection metadata. Each other property is
+// text that the harness renders in order: prose as paragraphs, lists as
+// items, nested blocks as headings.
+export abstract anchor Guidance as guidance:
+    // One line for the catalogue and for search results.
+    summary:: string
+    // core, selected or demand. reference is guidance that only a profile
+    // or the harness names. Only the bundled library gives core guidance.
+    level:: string: demand
+    // The roles that get it: author, implementer and reviewer.
+    roles:: string[]: [author, implementer, reviewer]
+    // A lower order comes first within its level.
+    order:: number: 50
+    // For core guidance, the part of the prompt that it belongs to: base,
+    // harness, piton or role.
+    part:: string: role
+    // The discipline that the entry belongs to: the name of a discipline
+    // declaration. Selection covers each discipline of the work apart.
+    discipline:: string:: null: null
+    // The signals. A language or a dependency of the project is context;
+    // one that the task names, words, task kinds, appliesTo and paths match
+    // the work.
+    languages:: string[]: []
+    dependencies:: string[]: []
+    // A word of one token, or a phrase of several: the terms, alternative
+    // terms, common requests and symptoms that the entry answers. One
+    // phrase, or two different words, is a match. Within a discipline that
+    // the work concerns, one word is a match.
+    words:: string[]: []
+    // Kinds of operation: repair, changes, outstanding, adversarial.
+    tasks:: string[]: []
+    models:: string[]: []
+    // Globs of project files. A read of a matching file delivers the
+    // guidance once, with that result.
+    paths:: string[]: []
+    // The tools that the text tells the agent to use. Without one of them
+    // in the context, the guidance is left out.
+    requires:: string[]: []
+    // References to declarations of the application. The guidance applies
+    // to work on them.
+    appliesTo:: list: []
+    // True selects it for its roles in each context of the project.
+    always:: boolean: false
+    // Essential prerequisites: selection adds them with this one, once.
+    includes:: list: []
+    // Companion knowledge: selection adds each one that the work also
+    // matches, or that is close to the work, with less relevance per step.
+    companions:: list: []
+    // Specialized knowledge below this entry, such as focus management
+    // below keyboard navigation. Selection follows it only when the work
+    // matches the specialization.
+    specializations:: list: []
+    // General knowledge that this entry specializes, such as the material
+    // of a graphics package that an integration package specializes. It
+    // is the specialization seen from the specialized side, so a package
+    // can specialize the knowledge of a package that it depends on.
+    specializes:: list: []
+    // The guidance that verifies work of this entry. An implementation or
+    // a review gets it with the entry.
+    verifiedBy:: list: []
+    // Alternative approaches that do not apply together with this one.
+    conflicts:: list: []
+    // Deeper and specialized reading that the prompt names for retrieval.
+    see:: list: []
+    // Reading outside the library, one text for each source: its title, the
+    // question that it answers and its address. A prompt names only that
+    // there are some; guidance_query of this property gives them.
+    sources:: string[]: []
+    // The properties of the concise form, when the budget holds less than
+    // the whole entry. Empty means the first text property.
+    essentials:: string[]: []
+    // The operational core of the entry in two to four sentences: the
+    // decisions and the distinctions that matter most. The concise form
+    // starts with it in place of the summary.
+    brief:: string:: null: null
+
+// Guidance that each prompt of its roles holds.
+export abstract anchor Core extends Guidance as core-guidance:
+    level: core
+    order: 10
+    part: base
+
+// The guidance of one role. A role has one for each mode, and can have
+// one more for the mode of the session.
+export abstract anchor Role extends Guidance as role-guidance:
+    level: core
+    order: 20
+    // The mode of the session that the text is for: handoff or
+    // specification-only. null is for each mode.
+    mode:: string:: null: null
+
+// Practice that the agent reads when it needs it.
+export abstract anchor Practice extends Guidance as practice:
+    level: demand
+
+// A worked example of specification authoring. Each Piton block names its
+// file, and a test compiles each example as a project.
+export abstract anchor Example extends Guidance as example:
+    level: demand
+    roles: [author]
+    order: 80
+
+// Guidance for a programming language. The language of the work selects
+// it: the language of the project, or the language that the task names.
+export abstract anchor Language extends Guidance as language-guidance:
+    level: selected
+    order: 40
+
+// Knowledge of a domain. Its dependencies and words select it.
+export abstract anchor Domain extends Guidance as domain-guidance:
+    level: selected
+    order: 45
+
+// A verification strategy. The kind of change selects it.
+export abstract anchor Verification extends Guidance as verification-guidance:
+    level: selected
+    roles: [implementer, reviewer]
+    order: 50
+
+// Guidance for a family of models. The model id selects it.
+export abstract anchor ModelGuidance extends Guidance as model-guidance:
+    level: selected
+    order: 60
+
+// A discipline of engineering knowledge, such as Rust engineering or
+// visual design. Its words, languages and dependencies recognize it in
+// the work; its entries are the start points that the work gets when no
+// entry matches more closely. It is not text for a prompt.
+export abstract anchor Discipline extends Guidance as discipline:
+    level: discipline
+    order: 50
+    // The entries that a discipline of the work delivers first.
+    entries:: list: []
+    // The wider discipline that holds this one in the knowledge tree.
+    within:: string:: null: null
+    // Disciplines that work of this one also concerns, such as interaction
+    // for a desktop interface.
+    implies:: string[]: []
+    // The words of this discipline that other work also uses. One of them
+    // recognizes the discipline only beside another term of it.
+    ambiguous:: string[]: []
+    // Groups of equivalent terms. A term of the task counts as each term of
+    // its group, for all guidance.
+    synonyms:: list: []
+    // The package that holds the knowledge, for a project that lacks it.
+    package:: string:: null: null
+
+// Knowledge that a project writes about itself. appliesTo and always
+// select it.
+export abstract anchor ProjectGuidance extends Guidance as project-guidance:
+    level: selected
+    order: 30
+
+// The description of one tool for the model. The tool name binds it; the
+// harness keeps the schema, the permission checks and the result facts.
+export abstract anchor ToolGuidance extends Guidance as tool-guidance:
+    level: tool
+    tool:: string
+
+// A correction that the harness delivers at one event, with the facts of
+// that event. The harness decides when it fires and when it expires.
+export abstract anchor Recovery extends Guidance as recovery-guidance:
+    level: event
+    event:: string

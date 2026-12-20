@@ -1,0 +1,562 @@
+use @piton/guidance
+
+from ./change import
+    ChangeKinds,
+    EveryPathOfAFeature,
+    PreparatoryRefactoring
+from ./evidence import
+    DataMovement,
+    DiscriminatingTests,
+    PerformanceInvestigation
+from ./runtime import StaleResults
+from ./worked import WorkedSharedPolicy
+
+// Boundaries of modules, types and interfaces.
+export practice KnowledgeBoundaries:
+    discipline: SoftwareArchitecture
+    summary:
+        Where to draw module boundaries: around knowledge that changes together;
+        when a module, a new type or an interface earns its cost.
+    brief:
+        Put each decision that may change on its own, such as a file format,
+        vendor API or pricing rule, behind one boundary, and count the files its
+        change would touch. Take the cheapest step that carries the invariant. A
+        private function suits one implementation, a new type must carry a real
+        invariant, an interface needs two implementations now or a published
+        extension point, and a separate crate or service needs a build,
+        ownership or deployment reason. Callers recombining getters into a rule
+        signal a wrong boundary.
+    roles: [implementer, reviewer]
+    words: [coupling, cohesion, layering, boundaries, decouple, decoupling]
+    see: [@{AccidentalSimilarity}, @{ExplicitLifecycles}, @{DistinctValues}]
+    principle:
+        This goes deeper than ImplementationArchitecture in the bundled library.
+        Put behind one boundary each decision that is likely to change on
+        its own: a file format, the API of a vendor, the toolkit of the
+        interface, a rounding policy, a pricing rule. Then ask: if this decision
+        changed, which files would I edit? When the answer spans five modules,
+        the boundary is wrong for that decision.
+    costLadder:
+        Take the cheapest step that carries the invariant.
+
+        - A function or a private module is enough for one implementation with
+            callers nearby. Private items keep later refactors cheap.
+        - A new type earns its cost when it carries an invariant that callers
+            would otherwise check again or forget: a non-empty name, a length in
+            millimetres, a validated address, a list that stays sorted. Its
+            constructor checks once and the type proves it afterwards. A wrapper
+            that only renames a string adds no invariant.
+        - An interface (a trait, a protocol, an abstract class) earns its cost
+            when two implementations exist now, including a fake that tests need
+            because the real one is slow, external or nondeterministic, or when
+            the project publishes an extension point. "We might change the
+            database" does not earn it. An interface is harder to change than a
+            function, and each reader pays for the indirection.
+        - A separate crate, package or service needs a reason of build time,
+            ownership, deployment or versioning, not tidiness.
+    warningSigns:
+        - The same set of files across modules changes for each feature.
+        - A module exposes getters for its internals, and callers recombine them
+            into the rule that the module should own.
+        - Callers must call methods in a certain order; a lifecycle leaks out
+            (see ExplicitLifecycles).
+        - Shared code imports from the application that uses it.
+    check:
+        Name the next likely change and count the places it touches, before and
+        after your design. If the count does not fall, the structure did not
+        help that change.
+
+// One owner for each piece of state.
+export practice AuthoritativeState:
+    discipline: SoftwareArchitecture
+    companions: [StableRowIdentity]
+    summary:
+        Two copies of the same state disagree: give it one owner, derive the
+        rest, and never synchronize copies without a rule for which one wins.
+    brief:
+        Give each piece of state one authoritative owner and derive everything
+        else, or treat it as a cache with decided staleness. Store a selection
+        as an identifier and look it up on use, never as an index plus a cloned
+        object. Derive when it is cheap rather than keeping a second list
+        correct. Where copies are unavoidable, as with offline clients or files
+        and buffers, decide which side wins, how conflicts are detected and what
+        the user sees. Last write wins silently drops edits.
+    roles: [author, implementer, reviewer]
+    words: [desync, desynced, synchronize, synchronise, authoritative, mirrored, mismatch, wrong item, out of sync, state ownership, source of truth, undo, document model]
+    see: [@{CacheDesign}, @{StaleResults}, @{EveryPathOfAFeature}]
+    principle:
+        For each piece of state, know who may write it and who reads it. Keep
+        one authoritative representation. Everything else is derived, computed
+        on read or after each change of the owner, or it is a cache whose
+        staleness you decided on (see CacheDesign).
+
+        Typical duplicates: a selection stored as an index and as a copy of the
+        object; a count stored beside the list it counts; a component that
+        copies a value from its parent once and then edits its copy; a total
+        column beside the line items; the file on disk and its model in memory;
+        the store of the client and the database of the server.
+
+        Derive when it is cheap. Filtering a few thousand items after each
+        change usually costs less than keeping a second list correct. Measure
+        before you cache.
+    unavoidableCopies:
+        An offline client, a remote server, or an editor buffer and its file
+        must hold copies. Then decide which side wins in a conflict, how a
+        conflict is detected (a revision number, an entity tag, a content hash),
+        and what the user sees. Last write wins is a decision that silently
+        drops edits, not a neutral default.
+    failureExample:
+        A layer panel keeps the selected index and the inspector keeps a clone
+        of the selected layer. A rename in the inspector changes the clone, so
+        the panel shows the old name; a delete in the panel leaves the inspector
+        editing a layer that no longer exists. The correction stores the
+        identifier of the selection only. The inspector looks the layer up by
+        identifier on each use and shows an empty selection when the lookup
+        fails.
+    author:
+        When the product lets people edit one thing in two places, or offline,
+        the specification states which edit wins and what the user sees.
+
+// Caches as a second copy of state.
+export practice CacheDesign:
+    discipline: SoftwareArchitecture
+    summary:
+        Adding or reviewing a cache: key identity, lifetime, invalidation,
+        ownership, concurrency and worst-case memory.
+    brief:
+        Before adding a cache, settle its key, lifetime, invalidation, owner,
+        concurrency and worst-case memory, and write the answers down. The key
+        must hold every input, or it serves wrong results and can leak data
+        between users. Prefer keys that change with inputs, such as content
+        hashes, over invalidation calls. Never hold a lock while computing,
+        never let an old result replace a newer one, and bound size. Verify by
+        changing an input under a warm cache, and measure hit rate before
+        claiming gains.
+    roles: [implementer, reviewer]
+    words: [cache, caching, cached, memoize, memoization, invalidation, invalidate]
+    see: [@{AuthoritativeState}, @{StaleResults}, @{DataMovement}, @{PerformanceInvestigation}]
+    questions:
+        A cache is a copy of state whose staleness you accept or detect. Answer
+        these before you add one, and write the answers where the next reader
+        finds them.
+
+        - Identity: the key holds every input of the value. A missing input
+            serves wrong results: a cache keyed by path when the output also
+            depends on the content, or keyed by query text when the results also
+            depend on filters or on the permissions of the user. The last one
+            leaks data between users.
+        - Lifetime: one frame, one request, one session, or across runs. A
+            persistent cache needs the version of its format and of its producer
+            in the key.
+        - Invalidation: the owner notifies, the reader validates (revision,
+            modification time, hash), or entries expire after a time, which
+            accepts staleness up to that time. Prefer keys that change when the
+            inputs change, such as a content hash, to invalidation calls that
+            someone forgets.
+        - Ownership: one owner creates and clears it. A global map that any code
+            mutates has no owner.
+        - Concurrency: two misses on one key compute twice, which is fine when
+            the computation is pure and cheap. Do not hold a lock while the
+            value computes. A slow computation for old inputs must not replace a
+            newer value (see StaleResults).
+        - Worst-case memory: bound it by count or size, and find keys that grow
+            without limit, such as one per query, per user or per zoom level. An
+            unbounded map keyed by user input is a leak.
+    whenNotToCache:
+        The computation is cheap, its inputs are hard to name in a key, or the
+        cost is repeated data movement that a better structure removes (see
+        DataMovement).
+    check:
+        Change an input under a warm cache and observe the new value. A test
+        that runs once against a cold cache proves nothing about invalidation.
+        Measure the hit rate on a representative workload before you claim a
+        gain.
+
+// Explicit states for a lifecycle.
+export practice ExplicitLifecycles:
+    discipline: SoftwareArchitecture
+    summary:
+        Flag combinations that contradict each other, such as loading and error
+        both set: model the lifecycle as explicit states where that removes real
+        ambiguity.
+    brief:
+        When flags interact and contradict, such as loading and error both set,
+        model the lifecycle as an enum whose states carry only the data valid in
+        them, and derive the interface from the state. Keep independent settings
+        as booleans and avoid state-machine frameworks for a few states. List
+        every transition, including cancel and failure in each state, restart
+        after the end and a result that arrives after cancel, and give each a
+        defined outcome. Reviewers look for the missing one.
+    roles: [author, implementer, reviewer]
+    words: [lifecycle, flags, booleans, statemachine, transitions, transition]
+    see: [@{DistinctValues}, @{StaleResults}, @{InterfaceEvolution}]
+    symptom:
+        Four booleans and an optional result give dozens of combinations, of
+        which five mean something. The defects live in the rest: a spinner
+        beside an error, a retry button enabled during a run, a cancelled job
+        that still writes its result.
+    remedy:
+        Give each state the data that is valid in it, and nothing else. This
+        Rust fragment models an export:
+
+        ```rust
+        \\\
+        enum Export {
+            Idle,
+            Running { job: JobId, done: u64, total: u64 },
+            Cancelling { job: JobId },
+            Finished { path: PathBuf },
+            Failed { message: String, retryable: bool },
+        }
+        \\\
+        ```
+
+        Transitions become functions or match arms, and an invalid transition
+        cannot be written or is rejected in one place. The interface derives
+        what it shows from the state.
+    limits:
+        Use it where flags interact. Independent settings, such as a dark theme
+        and a visible grid, stay booleans. Three states need an enum, not a
+        state-machine framework. A state that is stored or sent needs the
+        compatibility thinking of InterfaceEvolution.
+    check:
+        List each transition, including a cancel and a failure in each state, a
+        restart after the end, and a result that arrives after a cancel. Each
+        needs a defined outcome. A reviewer looks for the one the diff left out.
+    author:
+        Specify the states that the user can see and what cancel, failure and
+        retry mean in each. Leave the representation to the implementation.
+
+// Values that look alike but mean different things.
+export practice DistinctValues:
+    discipline: SoftwareArchitecture
+    summary:
+        Identifiers confused with labels or positions, mixed units, and absent,
+        invalid, cleared and deleted values collapsed into one.
+    brief:
+        Never use a label or row position as identity, because labels repeat and
+        change and positions move after a sort or filter. Put units in types or
+        names, watching seconds and milliseconds, logical and physical pixels,
+        bytes and characters, and local time and UTC. Keep not set, cleared,
+        failed to parse, deleted and default distinct where behaviour differs,
+        and do not use -1, 0 or empty string as none when they are valid values.
+        Test duplicate labels, clear and reload, and unit boundaries.
+    roles: [author, implementer, reviewer]
+    words: [identifier, identifiers, ids, units, nullable, tombstone, sentinel]
+    see: [@{ExplicitLifecycles}, @{InterfaceEvolution}, @{DiscriminatingTests}]
+    identity:
+        An identifier is stable and unique. A label is what people see, and it
+        can repeat and change. A position is where the item is now in one view.
+        Code that uses a label or a row index as identity breaks on rename, on
+        duplicate names, and after a sort or a filter.
+    units:
+        Put the unit in the type or the name: a millimetre type, `timeout_ms`,
+        `width_px`. The common confusions are seconds and milliseconds, logical
+        and physical pixels, points and pixels, bytes and characters of a
+        string, local time and UTC, and minor and major units of a currency.
+    absence:
+        Not set yet, cleared on purpose, failed to parse, logically deleted and
+        equal to the default are different facts. Collapsing them causes a
+        cleared field that returns to its default after a reload, a parse
+        failure that silently becomes zero, and a deleted record that sync
+        brings back because its absence looks like "never had it".
+
+        Keep the distinction where the behaviour differs: an update that tells
+        "leave unchanged" from "clear", a parse result that keeps the raw input
+        so the user can correct it, a deletion marker that propagates. Do not
+        use -1, 0 or an empty string as "none" when they are also valid values.
+    check:
+        Test with two equal labels, with a field that is cleared and reloaded,
+        and with a value at the boundary of a unit conversion.
+    author:
+        Say what identifies a thing to the user, and what clear, reset and
+        delete mean where the product offers them.
+
+// Shared policy against coincidence.
+export practice AccidentalSimilarity:
+    discipline: SoftwareArchitecture
+    summary:
+        Two pieces of code look alike: shared policy needs one owner,
+        coincidence may need to diverge; removing a premature abstraction.
+    brief:
+        Share code only when the other copy must change whenever this rule
+        changes, and judge that by who owns each rule. A shared function growing
+        a flag per caller is a premature abstraction, so split it into separate
+        policies, each with its own test and a comment naming its reason.
+        Waiting for a third copy is fine for code that may diverge, but values
+        that must agree, such as a tax rate, cutoff or exchanged format, need
+        one owner from the second copy.
+    roles: [implementer, reviewer]
+    words: [duplication, duplicate, dry, abstraction, generalize, generic, premature]
+    see: [@{WorkedSharedPolicy}, @{KnowledgeBoundaries}, @{PreparatoryRefactoring}]
+    question:
+        Ask whether the other copy must change when this rule changes. Look at
+        who asks for changes to each: two rules that different people own will
+        diverge, however alike they look today.
+
+        A public display name and an account login may both trim and lowercase
+        today. Should a change of the display policy change which accounts match
+        at sign-in? If not, keep the policies apart even though a small
+        expression repeats. Conversely, when an order summary and a fulfilment
+        report must agree on the cutoff for same-day shipping, give the cutoff
+        one owner and test the exact boundary through both paths.
+    prematureAbstraction:
+        A shared function that grew a flag for each caller is the usual sign.
+        This Rust fragment shows it.
+
+        ```rust
+        \\\
+        // Shared by sign-up and profile editing.
+        fn normalize_name(raw: &str, preserve_case: bool) -> String {
+            let trimmed = raw.trim();
+            if preserve_case {
+                trimmed.to_string()
+            } else {
+                trimmed.to_lowercase()
+            }
+        }
+        \\\
+        ```
+
+        The flag appeared when the product asked to show display names as typed.
+        The callers have different owners, so give each its own policy:
+
+        ```rust
+        \\\
+        // The login identifies the account. A change here changes which
+        // accounts match, so it needs a migration.
+        fn login_key(raw: &str) -> String {
+            raw.trim().to_lowercase()
+        }
+
+        // The profile shows the display name as the person typed it.
+        fn display_name(raw: &str) -> String {
+            raw.trim().to_string()
+        }
+        \\\
+        ```
+
+        The repeated `trim` is not knowledge worth sharing. Success looks
+        like this: a change to the display policy cannot alter sign-in, each
+        function has its own test, and each comment names the reason for the
+        rule.
+    limits:
+        Waiting for a third copy before you abstract is reasonable for code that
+        may diverge. It is wrong for values that must agree, such as a tax rate,
+        a cutoff or a format that two programs exchange: those need one owner
+        from the second copy.
+
+// Names and comments for the next reader.
+export practice NamesAndComments:
+    discipline: SoftwareArchitecture
+    summary:
+        Names and comments that help the next change: domain words, units,
+        visible side effects, and comments for invariants and surprising
+        constraints.
+    brief:
+        Choose names that predict effects on the world, so a getter that creates
+        is get_or_create and a validate that saves is two functions. Put units
+        and frames of reference in names and replace bare boolean arguments with
+        enums. Comment only what code cannot say, such as invariants, surprising
+        constraints, failed obvious approaches or the declaration implemented,
+        and update comments in the same edit. Extract helpers only for a domain
+        name, reuse or a hard part to test. Misleading names are findings,
+        preferences are not.
+    roles: [implementer, reviewer]
+    words: [naming, rename, readability, readable, comments, docstring]
+    see: [@{DistinctValues}, @{ChangeKinds}]
+    names:
+        A name should let a reader predict what the code does to the world. This
+        builds on the use of specification vocabulary in
+        ImplementationArchitecture.
+
+        - Make side effects visible. A `get_user` that creates a missing user is
+            `get_or_create_user`; a `validate` that also saves is two functions.
+            A mutable parameter, a fallible return type or an async signature
+            tells the same story.
+        - Put units and frames of reference in names: `delay_ms`, `offset_px`,
+            `angle_rad`, `screen_y` against `local_y`.
+        - A bare boolean argument, as in `render(true, false)`, says nothing at
+            the call site. Use an enum or a named option.
+        - Prefer explicit control flow, such as early returns, to flags carried
+            through a function. A reader should verify a function without
+            reading five others.
+    comments:
+        Write what the code cannot say: an invariant ("identifiers are dense
+        from zero; the renderer indexes by them"), a surprising constraint
+        ("unmap the buffer before submit"), the obvious approach that failed ("a
+        hash map broke the deterministic output order"), or the specification
+        declaration that the code implements. Do not narrate the code. Change a
+        comment in the same edit as its code, because a stale comment misleads
+        more than a missing one.
+    extraction:
+        There is no line-count rule. A long function that reads from top to
+        bottom as one procedure is clearer than six helpers that are each called
+        once and whose names hide the order. Extract when the piece has a name
+        in the domain, is used twice, or isolates a hard part to test. Inline a
+        helper whose name says less than its body.
+    reviewer:
+        A name that misleads about behaviour is a finding, with its consequence.
+        A name that you would have chosen differently is not.
+
+// Changes that others observe.
+export practice InterfaceEvolution:
+    discipline: SoftwareArchitecture
+    summary:
+        Changing a public API, file format, command line or configuration:
+        defaults, compatibility, error semantics, serialization, versioning and
+        migration.
+    brief:
+        Remember that external callers, stored data and parsers of output and
+        error messages depend on observable behaviour the compiler cannot see.
+        Add before changing, with defaults that keep the old meaning for absent
+        values. Keep old data loadable, alias renamed fields, and never
+        serialize internal representations. Treat error kinds, ordering,
+        rounding, time zones and case sensitivity as contract. Decide migration
+        direction and reversibility, avoid options for every disagreement, and
+        load a fixture written by the previous version.
+    roles: [author, implementer, reviewer]
+    words: [compatibility, backward, backwards, breaking, deprecate, deprecation, versioning, serialization]
+    see: [@{ChangeKinds}, @{DistinctValues}, @{ExplicitLifecycles}]
+    whoObserves:
+        The compiler finds callers in this repository. It does not find external
+        callers, stored data (old files, rows, saved settings, persistent
+        caches), or people and scripts that parse output, log lines and error
+        messages. With enough users, each observable behaviour has someone who
+        depends on it.
+    decisions:
+        - Add before you change: a new optional field whose default keeps the
+            old meaning, a new function beside the old one. The default is
+            a decision: an absent value in old data must mean what it meant.
+        - Serialization: old data must still load. Decide whether unknown fields
+            are ignored or rejected, give renamed fields an alias, and remember
+            that a new enum variant breaks old readers that reject unknown
+            values. Do not serialize an internal representation, such as
+            hash-map order or debug output, as the format.
+        - Version a format when the meaning of existing data changes, not for
+            each added field.
+        - Error semantics are part of the contract. A not-found that becomes an
+            invalid-input, or an empty result that becomes an error, breaks the
+            branches of callers.
+        - The dangerous changes keep the signature: ordering, rounding, time
+            zones, case sensitivity, idempotence.
+        - Migration: decide whether it runs on read or as a batch, whether it is
+            reversible, and what an older version does with newer data.
+        - A configuration option for each disagreement doubles the combinations
+            to test and passes the decision to people who know less. Add one
+            only when real users need both behaviours.
+        - Deprecate where external callers exist: keep the old path working with
+            a warning. Inside the repository, change all callers at once.
+    author:
+        What happens to existing files, settings and public surfaces is product
+        behaviour, and the specification states it.
+    implementerAndReviewer:
+        Load a fixture written by the previous version. Look for a changed
+        default, a renamed serialized field or a changed error kind without a
+        migration or a note in the report.
+
+// Writing a component or adopting a library.
+export practice BuildOrAdopt:
+    discipline: SoftwareArchitecture
+    summary:
+        Write it locally or adopt a library: correctness, maintenance,
+        transitive cost, licences and targets; never hand-roll hard
+        security-sensitive code.
+    brief:
+        Write code locally when the behaviour is small and fully specified or a
+        library brings far more than you use, and give it the tests a library
+        would have. Adopt a library for edge-case-heavy problems such as
+        Unicode, time zones, CSV, URLs, paths and number formatting. Never
+        hand-roll cryptography, password hashing, TLS, token verification,
+        secrets, HTML sanitizing, query parameters or authentication. Evaluate
+        correctness, maintenance, transitive cost, licence and targets, report
+        licence conflicts, and report each new dependency with its reason.
+    roles: [implementer, reviewer]
+    words: [library, libraries, dependency, licence, license, vendoring, adopt]
+    see: [@{KnowledgeBoundaries}]
+    choice:
+        This builds on Dependencies in the bundled library, which covers
+        restraint and the lock file.
+
+        Write it locally when the behaviour is small and fully specified (a
+        fixed three-field format, a debounce, a small cache for one use), when
+        the library brings far more than you use, or when its model fights the
+        model of the project. Local code needs the tests that a library would
+        have had.
+
+        Adopt when the problem has edge cases you would rediscover one bug at
+        a time: Unicode segmentation, time zones and calendars, CSV quoting, URL
+        parsing, path rules across operating systems, number formatting,
+        diffing, image and archive formats.
+
+        Use an established implementation, never your own, for cryptography,
+        password hashing, TLS, signature and token verification, random secrets
+        (from the generator of the operating system), HTML sanitizing, query
+        parameters and authentication protocols. Their failures are silent until
+        someone exploits them.
+    evaluate:
+        - Correctness: its tests, fuzzing, and users who would notice defects.
+        - Maintenance: recent releases, answered issues, more than one
+            maintainer.
+        - Transitive cost: the dependency tree that the package manager shows
+            (`cargo tree`, `npm ls --all`), build time and binary size.
+        - Licence: read the licence file of the version you adopt, and check it
+            against the licence of the project. Report a conflict; do not decide
+            it.
+        - Targets: the platforms, WebAssembly, the minimum language version and
+            the runtime of the project.
+        - Stability: pre-1.0 churn, native code and build scripts.
+
+        A new dependency belongs in the report, with the reason.
+
+// Where the knowledge of a change lives.
+export practice DurableContext:
+    discipline: SoftwareArchitecture
+    summary:
+        Where knowledge goes: public contract in the specification, surprising
+        rationale next to the code, landmarks and build data aligned; no
+        paraphrase of source files in Piton.
+    brief:
+        Put each fact where its reader looks. Contracts go in the specification
+        and API docs, the reason the obvious approach is wrong goes in a comment
+        at that code, history goes in the commit message, and consumed values
+        reach code as build data. Move piton landmarks with their code. Finish
+        with spec, code, landmark, generated data and a check all aligned. Never
+        paraphrase source files into Piton or describe the change instead of the
+        resulting behaviour, and do not create unrequested notes.
+    roles: [author, implementer, reviewer]
+    words: [documentation, landmark, landmarks, rationale, readme]
+    see: [@{NamesAndComments}, @{InterfaceEvolution}]
+    placement:
+        Put each fact where the person who needs it will look.
+
+        - What users and callers may rely on goes in the specification (the .pi
+            declarations of a Piton project) and in the API documentation of the
+            code.
+        - Why the obvious approach is wrong goes in a comment at the code that
+            someone would otherwise simplify. The history goes in the commit
+            message.
+        - Values that the code consumes, such as a palette, limits or strings,
+            live in the specification and reach the code as build data, as
+            SpecificationData in the bundled library describes.
+        - A `piton:` landmark marks the main place that implements a
+            declaration. Move it with the code and remove it with the
+            declaration.
+    alignment:
+        At the end of a change the specification says X, the code does X, the
+        landmark points at it, generated data is current and a check names the
+        behaviour.
+    avoid:
+        Do not paraphrase source files into Piton: the copy rots, and the
+        specification states intent and contract, not implementation. Do not
+        describe the change in documentation ("now uses a map") instead of the
+        resulting behaviour. Do not create notes or README files that nobody
+        asked for.
+    reviewer:
+        Behaviour that changed while its specification did not is a finding in a
+        Piton project, because the specification comes first.
+    author:
+        The specification holds what the software promises. A reason belongs
+        there when someone could undo a decision by mistake without it. How the
+        code does it, and why the code is strange in one place, belongs beside
+        the code.

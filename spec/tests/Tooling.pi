@@ -3,35 +3,40 @@ use @piton/test
 export test FormatUsesFourSpaces:
     expects:
         piton format indents with four spaces, and that is not configurable.
+    against: both
     tags: [tooling]
 
 export test FormatReflowsProse:
     expects:
         piton format fills each prose paragraph to 80 columns, joins short
         lines, and never changes a compiled value.
+    against: both
     tags: [tooling]
 
 export test FormatMovesLongInlineValues:
     expects:
         piton format moves the value of a `key: value` line that passes 80
         columns into an indented block below the key.
+    against: both
     tags: [tooling]
 
 export test CheckWritesNothing:
     expects: piton check never writes a file.
+    against: both
     tags: [tooling]
 
 export test TestsWithoutAVerdictAreErrors:
     expects:
         piton test reports a test whose agent ends without a verdict line as an
         error that was never judged, not as a failure.
-    against: code
+    against: both
     tags: [tooling]
 
 export test MigrationToPluginConfig:
     expects:
         Any command that would otherwise error out over legacy config syntax
         should offer an automatic migration to the new syntax.
+    against: both
     tags: [tooling, migration, config]
 
 export test AgentModels:
@@ -47,4 +52,11 @@ export test AgentModels:
         You can also put a --model searchString and it'll filter the results.
         And if nothing is found, it'll list everything.
 
+    against: both
     tags: [tooling, agents, models]
+
+export test SpecPromptingModePromptInterpretedRewritten:
+    expects:
+        In spec prompting mode, the prompt should be interpreted and rewritten
+        by the LLM to suite the rules and intent of a spec.
+    against: both

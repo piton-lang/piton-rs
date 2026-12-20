@@ -11,6 +11,9 @@ piton-syntax.workspace = true
 piton-compile.workspace = true
 piton-emit.workspace = true
 piton-plugin.workspace = true
+piton-query.workspace = true
+piton-dev.workspace = true
+piton-source.workspace = true
 tower-lsp.workspace = true
 tokio = { workspace = true, features = ["time", "sync"] }
 serde_json.workspace = true

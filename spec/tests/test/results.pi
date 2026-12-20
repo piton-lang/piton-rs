@@ -5,12 +5,14 @@ export test Formatting:
     expects:
         The test results should be easy to select in the console and copy and
         paste a coherent text.
+    against: both
 
 export test FailureFixPrompt:
     expects:
         A failed test against either spec, code, or both should use AI to write
         a prompt to fix the spec, code, or both as appropriate and the prompt
         should be written in ASD-STE100
+    against: both
 
 export test OfferToRunFixPrompt:
     expects:
@@ -18,6 +20,7 @@ export test OfferToRunFixPrompt:
         should offer to hand them over to an agent.  Interactive menu to select
         with agent.
 
+    against: both
     tags:
         + {super.tags}
         - offer
@@ -28,3 +31,4 @@ export test OutputFormat:
         ${TestOutput} in spec/scope/testing/command/Output.pi: the layout of
         each block, the width, the status lines, the side lines, the reason and
         the explanation.
+    against: both

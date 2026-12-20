@@ -1,0 +1,59 @@
+use @piton/guidance
+
+// Common Python errors that pass review because the code looks normal.
+export practice PythonPitfalls:
+    discipline: PythonEngineering
+    summary:
+        Python pitfalls: mutable default arguments, late-binding closures in
+        loops, unclosed resources, broad except, and the installed package
+        version.
+    roles: [implementer, reviewer]
+    languages: [python]
+    words: [mutable, closure, closures, lambda, venv, pip, contextmanager, resourcewarning]
+    mutableDefaults:
+        A default value is evaluated once, when the def runs, so a list or
+        dict default is shared by every call that omits the argument. The
+        symptom is data that leaks between calls or tests. Use None and
+        create the value inside the function. In a dataclass, use
+        field(default_factory=list); a plain list default raises an error at
+        class creation.
+    lateBinding:
+        A lambda or nested function made in a loop reads the loop variable
+        when it runs, not when it was made, so every callback sees the last
+        value. Bind the value now with a default argument or
+        functools.partial.
+    example:
+        ```python
+        \\\
+        # Mistake: every button deletes the last row.
+        for row in rows:
+            button.on_click(lambda: delete(row.id))
+        # Correction: bind the value when the callback is made.
+        for row in rows:
+            button.on_click(lambda row_id=row.id: delete(row_id))
+        \\\
+        ```
+    cleanup:
+        Files, sockets, database connections and HTTP clients hold resources
+        until they close, and garbage collection closes them late or never in
+        some runtimes. Use a with block, contextlib.closing for an object that
+        has only close, and contextlib.ExitStack for a variable number of
+        them. Running the tests with python -X dev shows ResourceWarning for
+        files that nobody closed.
+    broadExcept:
+        except Exception with pass or a bare log line turns a bug into a
+        wrong result. Catch the specific exceptions you can act on. Where a
+        boundary must catch everything, log with the traceback and raise a
+        domain error with raise ... from err, so the cause stays attached.
+    installedVersions:
+        The installed version decides which API exists. Ask the interpreter of
+        the project: python -m pip show with the distribution name, or
+        importlib.metadata.version. The __file__ attribute of an imported
+        module shows where its installed source lies, so you can read it. If the task needs a
+        new dependency, add it through the tool of the project, not with a
+        global pip install.
+    checks:
+        - Call a function with a mutable default twice in one test and assert
+            that the second call does not see the first.
+        - Search the change for except Exception and bare except, and for
+            open( outside a with block.

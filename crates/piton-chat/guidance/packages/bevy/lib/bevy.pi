@@ -1,0 +1,35 @@
+use @piton/guidance
+
+// The dependencies of the project select it.
+export practice BevySystems:
+    discipline: BevyDevelopment
+    summary:
+        Bevy code for the installed version: system order, commands that apply
+        later, fixed steps, states, assets that are not loaded, plugin versions.
+    brief:
+        Bevy changes its interface in each release, so read the version in
+        Cargo.lock, its migration guide and its own examples before you write a
+        call, and choose plugins that name this version. Systems without an
+        order run in any order. Spawned entities exist only after the commands
+        apply. Put rules and physics in FixedUpdate and input and drawing in
+        Update. Give each plugin one area of the game.
+    roles: [implementer, reviewer]
+    dependencies: [bevy, bevy_ecs]
+    words: [bevy, ecs, entity, component, query, system order, b0001]
+    practice:
+        - Give an order with before, after, chain or a set only where one system
+            needs the result of another.
+        - Two queries that can touch the same component with a write conflict.
+            Separate them with Without, or use a ParamSet.
+        - Read a press of a key in Update and keep it for FixedUpdate. Otherwise
+            some frames lose it and others count it twice.
+        - Messages live for a short time. A reader that does not run in each
+            frame misses some. Releases before 0.17 call them events.
+        - An asset handle exists before the asset does. Wait for the load before
+            the game starts, and show an error for a file that is not there.
+        - Remove the entities of a screen when its state ends.
+        - Compile dependencies with optimization in development, or the game
+            runs far too slow to judge it.
+    check:
+        Run at 30 and 144 frames each second and compare a jump. Go from the
+        menu to the game and back five times, and count the entities.

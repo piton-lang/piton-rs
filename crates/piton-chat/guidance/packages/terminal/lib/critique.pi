@@ -1,0 +1,125 @@
+use @piton/guidance
+
+from guidance-interface import AsyncFeedback, ReadingPosition
+from ./terminal import TerminalLayout, TerminalInputRouting, TerminalStreaming
+
+// A worked critique. It improves a terminal coding session step by step.
+export practice CritiqueTerminalSession:
+    discipline: TerminalInterfaces
+    summary:
+        Worked critique of a terminal coding session with streaming output:
+        an 80-column screen that hides the error, jumps while the user reads
+        and quits from the prompt, improved through specific edits.
+    brief:
+        At 80 columns give the diagnostic the full width and move the file
+        tree and plan to overlays behind keys, delete decorative banners, and
+        report real activity such as the command, elapsed time and failure
+        counts instead of an invented percentage. Follow output only at the
+        bottom and keep it still while the user reads. Route letters to a
+        focused input, let the first Ctrl+C stop the run rather than the app,
+        and mark errors with symbols that survive without colour.
+    roles: [implementer, reviewer]
+    words: [critique, cramped, agent]
+    see: [@{TerminalLayout}, @{TerminalStreaming}, @{TerminalInputRouting}, @{AsyncFeedback}, @{ReadingPosition}]
+    situation:
+        A coding agent runs in a terminal. The user asks a question, the agent
+        runs cargo test, and output streams in. The design was drawn at 120
+        columns; this is the same screen at 80 columns while the tests run.
+        The task the screen serves is to read the failure and decide the next
+        step.
+
+        ```text
+        \\\
+        ┌──────────────────────────────────────────────────────────────────────────────┐
+        │  ✦ AGENT CONSOLE ✦   model: large · context: 41% · session 3                 │
+        └──────────────────────────────────────────────────────────────────────────────┘
+        ┌─ Files ────────────┐┌─ Output ─────────────────────────┐┌─ Plan ─────────────┐
+        │src/                ││   Compiling piton-chat v0.3.0    ││1. Read the failing │
+        │ main.rs            ││warning: unused variable: `x`     ││2. Fix the borrow   │
+        │ lib.rs             ││error[E0502]: cannot borrow `self.││3. Run the tests    │
+        │ render.rs          ││  --> src/render.rs:88:17         ││4. Summarize        │
+        │tests/              ││   |                              ││                    │
+        │ render.rs          ││88 |   for row in &self.rows {    ││                    │
+        │                    ││   |              ---------- immut││                    │
+        │                    ││89 |     self.layout(row);        ││                    │
+        └────────────────────┘└──────────────────────────────────┘└────────────────────┘
+          Running cargo test…  47%  ⠋                                                   
+        ┌─ Ask ────────────────────────────────────────────────────────────────────────┐
+        │ >                                                                            │
+        └──────────────────────────────────────────────────────────────────────────────┘
+        [q]uit [r]un [s]top [t]ests [f]iles [p]lan [h]elp [c]opy [e]dit [d]iff [l]og [
+        \\\
+        ```
+    whatGoesWrong:
+        - The diagnostic, the one thing the user must read, gets 34 of 80
+            columns and is cut at "cannot borrow `self." and "immut". The
+            file tree and the plan keep their full share.
+        - Three rows of banner show branding and a context figure. No decision
+            on this screen depends on them.
+        - "47%" is invented: cargo test reports no percentage. The spinner
+            says something runs, not what or for how long.
+        - New output scrolls the pane to the bottom while the user reads the
+            error a few lines up.
+        - The hint row lists eleven single-letter commands and is cut at the
+            right edge. Typing "q" in the Ask box quits the app, because the
+            letters are global. Ctrl+C ends the whole app instead of the test
+            run.
+        - The error stands out only by colour, which disappears under
+            NO_COLOR and on a monochrome terminal.
+    edits:
+        - Delete the banner. This is the restraint in the example: the model
+            name moves to the help screen, and the screen gains three rows of
+            output.
+        - Below the width where the output pane would cut a typical
+            diagnostic, the tree and the plan become overlays on F2 and F3.
+            The output takes the full width and wraps long lines with an
+            indent instead of cutting them.
+        - The status line reports the real activity: the command, elapsed
+            time and failures counted from the test output. It never
+            truncates; the key hints shrink first, down to "? keys".
+        - Follow mode: the pane follows only while at the bottom. Scrolling
+            up anchors the first visible line and shows a count of new lines
+            with the key that resumes following.
+        - Routing: while the Ask box has focus, letters go to it. Escape moves
+            focus to the output pane, where single-letter commands work. The
+            first Ctrl+C stops the test run and keeps the app; Ctrl+C when
+            idle quits.
+        - Each error line gets a marker character and bold text, and "n"
+            jumps to the next error. The meaning survives without colour.
+
+        The same session after the edits, once the run has finished:
+
+        ```text
+        \\\
+        ─ Output ── cargo test · following ─────────────────────────────────────────────
+           Compiling piton-chat v0.3.0
+          warning: unused variable: `x`
+        ✗ error[E0502]: cannot borrow `self.layout_cache` as mutable because it is
+            also borrowed as immutable
+            --> src/render.rs:88:17
+             |
+          88 |   for row in &self.rows {
+             |              ---------- immutable borrow occurs here
+          89 |     self.layout(row);
+             |     ^^^^^^^^^^^^^^^^ mutable borrow occurs here
+        ─ Ask ──────────────────────────────────────────────────────────────────────────
+        > 
+        ✗ cargo test failed: 3 of 41 · 0:12                   F2 files  F3 plan  ? keys
+        \\\
+        ```
+    whatDistinguishesSuccess:
+        The edits change what the user can do, not only how the screen looks:
+        the whole error is readable at 80 columns, reading is not interrupted,
+        typing cannot trigger commands, and an interrupt stops the right
+        thing. At 120 columns, the tree and the plan come back as panes and
+        nothing else changes. No content was removed except the banner; the
+        rest moved behind keys that the status line names.
+    verification:
+        Render the running and the failed states with a TestBackend at 80 by
+        24 and 120 by 40, using an error longer than 80 columns, and read
+        the snapshots. In a test, append lines while the view is scrolled up
+        and assert that the first visible line does not change. Feed "q" with
+        the Ask box focused and assert that the app still runs. In a real
+        terminal, press Ctrl+C during a run and confirm that the child
+        process stopped and the app did not. TerminalVerification lists what
+        the snapshots cannot show.

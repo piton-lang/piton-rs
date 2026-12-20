@@ -1,0 +1,118 @@
+use @piton/guidance
+
+from ./graphics import GraphicsVerification
+from ./realtime import RealTimeScenes
+
+// Surfaces, light and the files that they come from.
+export practice SurfaceMaterials:
+    discipline: RealTimeRendering
+    summary:
+        Realistic 3D surfaces and light: physically based materials, texture
+        maps, environment light from an HDRI, shadows, exposure and tone
+        mapping.
+    brief:
+        Light decides more than texture. Use an environment for soft light and
+        reflections and one strong light with shadows. Read base colour and
+        emission as sRGB, and normal, roughness, metal and occlusion maps as
+        linear data. Light in linear colour with values above one, and apply
+        exposure and one tone curve at the end. Metal is either zero or one for
+        real materials. Check the direction of the normal map, because OpenGL
+        and DirectX differ in the green channel.
+    words: [pbr, brdf, ggx, fresnel, ibl, split sum, hdri, skybox, environment map, lighting, sunlight, specular, varnished, roughness, metallic, plastic, textures]
+    includes: [@{RealTimeScenes}]
+    verifiedBy: [@{GraphicsVerification}]
+    see: [@{AssetSources}]
+    sources:
+        - "Google, Physically based rendering in Filament. Start with the
+            standard material, direct lighting and indirect lighting sections.
+            Follow the equations into the shader conventions.
+            https://google.github.io/filament/main/filament.html"
+        - "Brian Karis, Real Shading in Unreal Engine 4. Find the 2013 course
+            notes for the split-sum approximation, assumptions and environment
+            prefilter.
+            https://blog.selfshadow.com/publications/s2013-shading-course/"
+        - "Brent Burley, Physically-Based Shading at Disney. Find the 2012 notes
+            for measured-material observations and artist controls.
+            https://blog.selfshadow.com/publications/s2012-shading-course/"
+        - "PBRT, Roughness Using Microfacet Theory. Check masking, shadowing and
+            distribution conventions when two implementations disagree.
+            https://www.pbr-book.org/4ed/Reflection_Models/Roughness_Using_Microfacet_Theory"
+        - "EPFL RGL, Material database. Compare the directional response of
+            measured surfaces. Check individual data terms before reuse.
+            https://rgl.epfl.ch/materials"
+    forTheAuthor:
+        - Describe the light first, with the time of day or the kind of room,
+            where the strong light comes from, how hard the shadows are, and the
+            colour of the light and of the shadows.
+        - For each main surface say what it is made of, how rough or shiny it
+            is, how worn it is, and how large its pattern is in real measures.
+        - Say what the picture must look like as a whole, such as the contrast,
+            the colours and how far the view goes. One reference, such as a film
+            or a place at an hour, says more than the word realistic.
+        - Say which materials a person must tell apart, and in which light:
+            diffuse light, direct sun and a grazing reflection.
+        - Say what must hold on the hardware that the user named. Keep a shading
+            model that the user chose, and leave another one to the implementer.
+    practice:
+        - Follow one material through the whole pipeline as one set: the
+            roughness mapping, the space of the normals, the metal workflow, the
+            diffuse and specular energy, the orientation and the filter of the
+            environment, the BRDF table and the mip level.
+        - Every material looks varnished: compare a plastic and a metal under a
+            neutral environment, then look at the decoding of the textures and a
+            row of rising roughness.
+        - Filter the environment by roughness into mip levels, use a small table
+            for the rest of the specular term, and a blurred version for the
+            diffuse light.
+        - Without mip levels and anisotropic filtering a good texture flickers
+            at a distance.
+        - Hide the repetition of a tiled texture with a second scale or a slow
+            variation of colour.
+        - Ambient occlusion darkens only the indirect light.
+        - Fit the shadow map to the view, and choose the bias against both dots
+            and shadows that come loose from their object.
+        - Clamp or filter very bright pixels of an HDRI, which give single white
+            dots.
+    candidateCheck:
+        - Put a grey matt ball, a mirror ball and a rough metal ball into the
+            scene. The mirror shows the environment the right way round, and the
+            matt ball is not brighter than its light.
+        - Show a row of rising roughness, and turn the light and the environment
+            apart. Under even white light, compare the energy with what the
+            model promises, also the loss of single scattering.
+        - Light a normal map from above. Bumps look raised, not pressed in.
+        - Compare the frame with the description of the light, not only with the
+            one before.
+
+export practice AssetSources:
+    discipline: Rendering
+    summary:
+        Textures, models, HDRIs, sounds, fonts and icons from others: licences,
+        sources such as Poly Haven, credits, sizes and a build without network.
+    brief:
+        Use an asset only with a licence that permits the use, and record its
+        name, author, source and licence beside the file. CC0 permits each use
+        without credit, CC BY needs the credit, and NC forbids commercial use.
+        The terms of a site or its API can differ from the licence of its files.
+        Put the files into the project or fetch them with a script that checks a
+        hash, so that a build does not depend on a site.
+    words: [asset, assets, polyhaven, poly haven, hdri, texture pack, licence, license, cc0, stock, sound effects, 3d model, 3d models, free assets]
+    author:
+        - Say which assets the product needs and for what, and whether the user
+            supplies them, a named source does, or the program draws them.
+        - Name the licences that are permitted, and where credits are shown.
+        - Say the limit for the size of the product when the size matters, and
+            what shows while an asset loads or when it is missing.
+        - A specification that needs art which nobody supplies cannot be built.
+            Ask, or choose shapes that code can draw.
+    practice:
+        - Poly Haven gives its assets under CC0. Read the current terms of its
+            API before a product calls it, and send a user agent that names the
+            application.
+        - Take the resolution that the screen can show. Four maps of 4096 pixels
+            use more than 300 MB on the GPU without compression.
+        - Convert to compressed GPU formats and mip levels in a build step.
+        - Keep the original files and the script that made the final ones.
+    check:
+        - Each file of others in the product has an entry with its licence.
+        - The build works without a network after the assets are there.

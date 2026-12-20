@@ -1,0 +1,33 @@
+use @piton/guidance
+
+
+export practice PenPoint:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of PenPoint from GO: a paper notebook with a table of contents
+        and tabs at the side.
+    brief:
+        Make the whole interface one notebook. Show documents as numbered pages,
+        the contents as the first page and sections as tabs at the right edge.
+    roles: [author, implementer, reviewer]
+    words: [penpoint, penpoint os, go penpoint]
+    structure:
+        - The title is centred at the top of the page, with the page number at
+            the right, which turns the page. A corner at the top left is folded.
+        - The table of contents has a small icon, the name, a dotted line and
+            the page number on each row. Sections are bold with their documents
+            below.
+        - Tabs with vertical text are at the right edge. A row of small icons
+            with names is below the page for the help, the settings and the
+            mailboxes.
+    controls:
+        - The pen does the work with gestures on the content itself, so few
+            buttons are visible.
+    palette:
+        - The colour #FFFFFF is for paper, #000000 for ink, and two or three
+            greys for shadows and icons.
+    type:
+        - A small, clear sans serif is for all text, and bold for sections.
+    icons:
+        - Icons are small and light line drawings with a little grey.

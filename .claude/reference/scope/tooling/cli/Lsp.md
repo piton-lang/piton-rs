@@ -230,3 +230,11 @@ From a name, selection grows to each expression around it, the braces, the value
 
 Provide folding ranges for anchors, skills, agents, multiline values, documentation blocks, and other structural Piton constructs.
 A declaration folds, and so does a property whose value is a block, an escape block, a run of two or more comment lines and a run of two or more import lines. An escape block written directly inside a code fence folds with the fence. A range runs from its first line to its last line with content, whole lines only. A declaration whose header is half-written still folds, with its body.
+
+### Specification Queries
+
+The server answers three custom requests with the same functions as the query commands. piton/query returns what a declaration is, with the provenance of each property. piton/related returns what a declaration depends on and what depends on it. piton/associations returns the source files that a declaration names, or the declarations that name a source file. Each request takes a target, or a document and a position. A result carries the location of each declaration it names.
+
+### Associations
+
+The hover of an anchor lists the files that its implementation, verification and documentation properties name. A named file that does not exist, or a symbol that the file does not declare, is a warning with the code invalid-association, which the server reports after the workspace compiles.

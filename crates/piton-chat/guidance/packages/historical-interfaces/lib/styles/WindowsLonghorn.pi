@@ -1,0 +1,36 @@
+use @piton/guidance
+
+
+export practice WindowsLonghorn:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of early Windows Longhorn builds, with the Plex theme: pale
+        blue surfaces, blue glass frames and a wide sidebar.
+    brief:
+        Join the title bar, the menu and the toolbar in one blue gradient. Use
+        pale blue panels, orange links and large header pictures. Put a dark
+        blue sidebar with tiles at the right edge of the screen.
+    roles: [author, implementer, reviewer]
+    words: [longhorn, windows longhorn, plex theme]
+    structure:
+        - The sidebar is as high as the screen. It holds a clock, search, quick
+            launch and a slide show as tiles. The taskbar is a thin blue strip
+            at the bottom.
+        - A folder window has a wide header with a gradient picture and the item
+            count. A column at the left filters the content.
+        - Groups of files have a pale blue heading with a line and a small arrow
+            that folds them.
+    controls:
+        - Buttons are white with a pale shade, a thin blue outline and small
+            round corners.
+        - Tabs are light, and the active tab has a green top. Fields have thin
+            blue-grey outlines.
+    palette:
+        - The colour #D8E6F5 is for dialogs and panels, and #FFFFFF for content.
+        - The colour #4F88D6 is for title bars, with #72B2F5 as their light end
+            and #2F548F as their dark edge.
+        - Orange is for links and filters, and green for an active tab.
+    type:
+        - Tahoma in small sizes is for controls. Larger, light text is for the
+            headers.

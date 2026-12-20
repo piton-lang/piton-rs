@@ -1,0 +1,290 @@
+use @piton/guidance
+
+from ./design import
+    AccidentalSimilarity,
+    AuthoritativeState,
+    InterfaceEvolution,
+    KnowledgeBoundaries,
+    NamesAndComments
+from ./evidence import DiscriminatingTests, ReviewFindings
+from ./runtime import StaleResults
+from ./worked import WorkedSharedPolicy
+
+// The entry point of the package. Words of the message select it.
+export domain-guidance CleanChange:
+    discipline: SoftwareArchitecture
+    summary:
+        Refactoring, cleanup and duplication: change what the task needs, keep
+        behaviour, and judge an abstraction by what must change together.
+    brief:
+        Before restructuring, name the next change that becomes easier and the
+        invariant whose owner becomes clear, and leave the code when you cannot
+        name either. Keep a behaviour-preserving refactor apart from a behaviour
+        change and show equivalence with the same checks before and after. Merge
+        similar code only when it must change together, because repetition with
+        different owners is cheaper than a shared function that grows flags. Do
+        not restyle code outside the task.
+    roles: [implementer, reviewer]
+    words: [refactor, refactoring, cleanup, abstraction, abstractions, duplication, duplicated, maintainable, maintainability]
+    see: [@{ChangeKinds}, @{PreparatoryRefactoring}, @{AccidentalSimilarity}, @{KnowledgeBoundaries}, @{AuthoritativeState}, @{NamesAndComments}, @{TraceTheOperation}, @{DiscriminatingTests}, @{ReviewFindings}]
+    practice:
+        Clean code is code whose next likely change is cheap and safe. Before
+        you restructure, name the change that becomes easier and the invariant
+        whose owner you make clear. If you cannot name either, leave the code.
+
+        Keep a behaviour-preserving refactor apart from a change of behaviour,
+        and show the equivalence with the same checks before and after. Merge
+        two similar pieces of code only when they must change together:
+        repetition with different owners is cheaper than a shared function that
+        grows flags. Do not restyle code outside the task.
+    behaviourChange:
+        A cleanup that changes what users or callers observe is a behaviour
+        change, and the specification states it first.
+    reviewer:
+        A restyle outside the task, or a refactor mixed with a change of
+        behaviour, is a finding. A structure that you would write differently is
+        not.
+
+// Finding the place of the change before the edit.
+export practice TraceTheOperation:
+    discipline: DefectDiagnosis
+    summary:
+        Before an edit, trace one representative operation from input to
+        observable result and name the owner of the invariant.
+    brief:
+        Before editing, follow one concrete operation from the event or request
+        through its handler, the state it reads and writes and its side effects
+        to where the result becomes visible. Put the change in the code that
+        owns the invariant, because a check at one caller leaves the other entry
+        points wrong. Look for an existing path, sibling command or extension
+        point before adding a parallel one. A reviewer traces the same path and
+        flags any second entry point the diff missed.
+    roles: [implementer, reviewer]
+    words: [trace, codepath, entrypoint, invariant, handler, dispatch]
+    see: [@{EveryPathOfAFeature}, @{AuthoritativeState}]
+    trace:
+        Pick one concrete operation of the task, such as "rename a layer from
+        its context menu", and follow it through the code before you
+        change anything: the event or request, the handler that interprets it,
+        the state it reads and writes, its side effects (storage, network, undo
+        history, notifications) and the place where the result becomes visible.
+        Two or three sentences that describe this path are the plan of the
+        change and the checklist of the review.
+
+        In a Piton project, start at the `piton:` landmark of the governing
+        declaration, then search for the domain words of the specification.
+    questions:
+        - Which code owns the invariant that the task touches? Put the change
+            there. A check at one caller leaves the other callers wrong: a
+            dialog that rejects an empty layer name while the scripting API and
+            the importer still accept one.
+        - Does a path already do most of this? Look for sibling commands, the
+            verb of the task in the domain vocabulary, and extension points such
+            as a command table, a registry or a trait with several
+            implementations. A second parallel path is the most common source of
+            later disagreement.
+        - Where does the result become observable, and how will you see it? The
+            answer chooses the check.
+    limits:
+        For a one-line change at an obvious place, a look at the callers is
+        enough. The trace pays when the operation crosses modules, when state is
+        cached or copied, or when a first attempt did not work.
+
+        A reviewer traces the same path through the diff. A change to one entry
+        point when the trace shows a second one is a finding.
+
+// Diagnosis goes deeper than the bundled Debugging entry.
+export practice FailureDiagnosis:
+    discipline: DefectDiagnosis
+    summary:
+        Diagnosing a failure: one failing example, the earliest divergence, two
+        hypotheses and a discriminating observation; change the hypothesis, not
+        the pile of patches.
+    brief:
+        Pin one failing example with concrete values, write the intended value
+        at each stage, and find the earliest stage where the actual value
+        diverges, because a fix after that point hides the cause. Name at least
+        two hypotheses and choose the cheapest observation that separates them.
+        Revert each failed fix before trying the next, since stacked patches
+        change the system you diagnose. Stop only when the explanation covers
+        every observation, including why it worked before.
+    roles: [implementer, reviewer]
+    words: [diagnose, diagnosis, hypothesis, hypotheses, repro, reproduce, diverges]
+    see: [@{TraceTheOperation}, @{DiscriminatingTests}]
+    method:
+        This builds on Debugging in the bundled library.
+
+        - Fix one failing example with concrete values. "Totals are sometimes
+            wrong" is not one; "invoice 1042 with two discounted lines shows
+            18.00 where 17.99 is expected" is.
+        - Write down the intended value at each stage of the trace. Find the
+            earliest stage where the actual value differs; bisect the path by
+            inspecting the middle. Code after that point may be correct for the
+            wrong input, and a fix there hides the cause.
+        - Name at least two explanations that fit everything you have seen, such
+            as rounding per line against rounding of the total, or a discount
+            applied twice. One hypothesis invites confirmation; two force you to
+            find an observation that separates them.
+        - Choose the cheapest observation that gives different results
+            under each: one log of the subtotals before rounding, one assertion,
+            a run with the cache disabled, or a bisection over commits between a
+            known good and a known bad revision.
+        - Strike out each explanation that the evidence contradicts, and say so
+            in your notes.
+    failedFixes:
+        Revert it before you try the next idea. Each failed patch that stays
+        changes the system that you diagnose, and three stacked guards make the
+        fourth hypothesis impossible to test. Ask what the failed fix ruled out:
+        that is evidence too.
+
+        For example, a list renders empty after a null check went in, so a
+        fallback to the cached list goes in, and then the list shows stale
+        entries. The question that was never asked: why is the value absent at
+        that point? The earliest divergence was a loader that returned before
+        its fetch completed.
+    done:
+        Stop when the explanation accounts for every observation, including why
+        the code worked before and why the failure is intermittent if it is.
+        Remove temporary logging and assertions that are not worth keeping.
+
+// The three kinds of change and their evidence.
+export practice ChangeKinds:
+    discipline: SoftwareArchitecture
+    summary:
+        Keeping a diff reviewable: separate a local fix, a behaviour-preserving
+        refactor and a public behaviour change; do not restyle unrelated code.
+    brief:
+        Classify each change as a local fix with a failing reproduction, a
+        behaviour-preserving refactor whose tests pass unedited, or a public
+        behaviour change that starts in the specification. If an expected value
+        must change, it was not a refactor. Do the refactor first and the change
+        second, or say which hunks are structural. Leave code outside the task
+        unrenamed and unformatted, report defects you notice, and check that
+        every hunk of your diff traces back to the task.
+    roles: [implementer, reviewer]
+    words: [reviewable, restyle, reformat, unrelated, churn]
+    see: [@{PreparatoryRefactoring}, @{InterfaceEvolution}, @{ReviewFindings}]
+    kinds:
+        - A local fix makes the code do what the specification already says. It
+            is small, sits at the owner of the invariant, and comes with a
+            reproduction that failed before.
+        - A behaviour-preserving refactor changes structure only. The same tests
+            pass before and after without edits, apart from mechanical renames.
+            If you have to change an expected value, it was not a refactor.
+        - A public behaviour change alters what a user, a caller, a file format
+            or a script can observe: output, defaults, ordering, error kinds and
+            messages that callers match on. In a Piton project it starts in the
+            specification, and it needs the compatibility questions of
+            InterfaceEvolution.
+    keepingThemApart:
+        When one diff mixes kinds, a reviewer cannot tell which line changed
+        behaviour. Do the refactor first and the change second, as separate
+        commits where the workflow allows, and otherwise say in the report which
+        hunks are structural.
+
+        Leave code outside the task as it is, even when its style differs
+        from yours: no renames, import reordering, reformatting or modernizing.
+        Such edits hide the real change, conflict with the work of others and
+        risk behaviour in code nobody asked you to touch. If the formatter of
+        the project would rewrite whole files that were not formatted before,
+        format only what you wrote. A defect that you notice on the way goes
+        into the report; fix it only when it is small, in the same area, and you
+        say so.
+    check:
+        Read your own diff before you finish. Each hunk should trace back to the
+        task in one sentence.
+
+// A refactor that comes before the change.
+export practice PreparatoryRefactoring:
+    discipline: SoftwareArchitecture
+    summary:
+        When a small refactor before the change is justified, and how to show
+        that it preserved behaviour.
+    brief:
+        Refactor first only when the change would otherwise go into several
+        copies of a rule, cannot be local because of tangled logic, or needs a
+        new type. Skip it when the code is merely unfamiliar, the refactor
+        outgrows the change, or nothing checks the area. Keep it mechanical,
+        finish it with checks green before changing behaviour, and prove the
+        checks reach the code. Watch for side-effect order, short-circuiting,
+        error kinds, hash iteration order and laziness.
+    roles: [implementer, reviewer]
+    words: [preparatory, restructure, extract, inline, equivalence, characterization]
+    see: [@{ChangeKinds}, @{AccidentalSimilarity}, @{WorkedSharedPolicy}]
+    whenItPays:
+        First make the change easy, then make the easy change. That pays when
+        the change would otherwise go into several copies of one rule, when the
+        code to change is tangled with unrelated logic so the change cannot be
+        local, or when a new state cannot be represented without a type.
+
+        It does not pay when the code is only unfamiliar or written in another
+        style, when the refactor is larger than the change, or when nothing
+        checks the area and no check is cheap to add. Then make the change
+        locally and report the structural problem.
+    howToDoIt:
+        Keep it mechanical: rename, extract, inline, move, add a parameter,
+        replace two flags with an enum that has the same meanings. Prefer the
+        rename and move refactorings of the language server to text replacement.
+        Finish it as its own step, with the checks green, before you change
+        behaviour.
+    equivalence:
+        - Run the checks that cover the code before and after, unchanged. Make
+            sure that they reach it: introduce a deliberate error once, see a
+            check fail, and revert the error.
+        - Where no check covers the code, write a characterization test that
+            records today's output on representative inputs, or compare the
+            output of a command on a fixture before and after.
+        - Look for what silently breaks equivalence: evaluation order of side
+            effects, short-circuiting, error kinds and messages, iteration order
+            of hash maps, the order of floating-point operations, when cleanup
+            runs, laziness (an iterator that was collected before), and items
+            that became public.
+
+// One feature, many paths.
+export practice EveryPathOfAFeature:
+    discipline: SoftwareArchitecture
+    summary:
+        A feature that works on one path only: follow it through persistence,
+        rendering, controls, programmatic access, undo and downstream callers.
+    brief:
+        List every path a new property must travel and decide which must honour
+        it, including save and load of old files, copy and paste, each view and
+        export, every control and its disabled state, the API, command line,
+        scripting and agent tools, caches, undo and sync. A rule only the
+        toolbar respects is not a rule. Decide which write wins when the user
+        edits meanwhile. Reviewers test a path the diff did not touch, such as
+        reload or the API.
+    roles: [author, implementer, reviewer]
+    words: [undo, reload, roundtrip, reopen, scripting, collaborative, concurrent]
+    see: [@{TraceTheOperation}, @{AuthoritativeState}, @{StaleResults}]
+    propagation:
+        A new property, such as a "locked" flag on a layer, travels further than
+        the control that sets it. List the paths and decide which must honour
+        it.
+
+        - Persistence: save, load, old files without the property, copy and
+            paste, duplicate, templates.
+        - Rendering: each view of the object, such as the canvas, the list, the
+            inspector, thumbnails and exported images.
+        - Controls: menu, shortcut, context menu, toolbar, actions on a multiple
+            selection, and the disabled state of each.
+        - Programmatic access: API, command line, scripting, plugins and the
+            tools of agents. A lock that only the toolbar respects is not a
+            lock.
+        - Downstream: search indexes, caches, undo history, synchronization and
+            notifications.
+    otherWriters:
+        A feature that writes a value must not overwrite a change that the user
+        made meanwhile: an automatic format on save over an external edit, a
+        migration that resets customizations, a background refresh that replaces
+        the field the user is typing in. Decide which write wins and how a
+        conflict is detected, for example by a revision number.
+    author:
+        State which paths the behaviour covers when that is not obvious, and
+        what happens when two edits meet. These are product decisions.
+    implementer:
+        Find every reader and writer of the value. A new required field or enum
+        variant lets the compiler list the sites that need a decision.
+    reviewer:
+        Pick a path that the diff does not touch, such as reload or the API, and
+        check the behaviour there.

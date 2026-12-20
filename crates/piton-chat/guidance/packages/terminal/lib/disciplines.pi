@@ -1,0 +1,23 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline TerminalInterfaces:
+    within: InterfaceWork
+    summary:
+        Terminal interfaces: layout at any size, input routing, streaming,
+        raw mode and lifecycle, Unicode width and colour.
+    dependencies: [ratatui, ratatui-core, crossterm, termion, termwiz, cursive, tuirealm, textual, urwid, prompt_toolkit, curses, blessed, ink]
+    technologies: [ink, textual]
+    words:
+        - tui
+        - terminal ui
+        - terminal user interface
+        - terminal dashboard
+        - terminal application
+        - terminal app
+        - ratatui
+        - crossterm
+        - ncurses
+    implies: [InteractionDesign]
+    entries: [TerminalUi, TerminalLayout]
+    package: guidance-terminal

@@ -1,0 +1,12 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline Geometry:
+    within: GraphicsAndGeometry
+    summary:
+        Computational geometry: robust predicates, tolerances, curves,
+        polygons, intersections and transforms.
+    dependencies: [nalgebra, glam, cgmath, euclid, kurbo, lyon, parry2d, parry3d, shapely]
+    words: [geometry, geometric, polygon, polygons, intersection, intersections, triangulation, bezier, bézier, curves]
+    entries: [ComputationalGeometry]
+    package: guidance-computational-geometry

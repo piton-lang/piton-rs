@@ -1,0 +1,37 @@
+use @piton/guidance
+
+
+export practice EpocPsion:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of EPOC Release 5 on Psion handhelds: four greys, a wide short
+        screen and a touch toolbar at the right.
+    brief:
+        Design for a wide and short screen. Use white, two greys and black. Put
+        a column of large touch buttons and a clock at the right edge, and hide
+        the menu bar until the user asks for it.
+    roles: [author, implementer, reviewer]
+    words: [psion, epoc, psion series 5, psion revo]
+    structure:
+        - Each application fills the screen. The toolbar at the right shows the
+            name of the application, four large buttons and the clock.
+        - The title or the path can be vertical text at the left edge. The menu
+            bar comes as a raised layer above the content.
+        - Dialogs are small and compact, with a grey title and the buttons at
+            the right side or at the bottom.
+    controls:
+        - Buttons are grey blocks with a thick dark edge at the right and the
+            bottom. A selected toolbar button is white.
+        - The active line of a dialog has an inverted label. Small triangles at
+            both ends show that a field has more values.
+        - Each menu item shows its key at the right. Selection inverts.
+    palette:
+        - The colour #FFFFFF is for content, #AAAAAA for buttons and titles,
+            #555555 for shade and #000000 for text and selection.
+    type:
+        - A bold, clear sans serif is for buttons and menus. The clock has the
+            digits of a segment display.
+    icons:
+        - Icons are small drawings in four greys with an oblique view and thick
+            outlines.

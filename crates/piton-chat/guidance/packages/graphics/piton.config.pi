@@ -1,0 +1,12 @@
+use @piton/config
+use @piton/packaging
+
+// The guidance package graphics. Install it with piton tether guidance:graphics.
+export piton-config Config:
+    root: ./lib
+    packages:
+        - {Package}
+
+piton-package Package:
+    name: guidance-graphics
+    root: ./lib

@@ -1,0 +1,33 @@
+from ./design/motion import Motion
+from ./design/palette import Palette
+
+abstract anchor Orb:
+    description: A soft glowing sphere that drifts across the opening screen.
+    colour:: string
+    radius:: number: 48
+    glow:: number: 0.6
+
+anchor BlueOrb extends Orb:
+    colour: {Palette.blue}
+    radius: 64
+
+anchor MagentaOrb extends Orb:
+    colour: {Palette.magenta}
+
+anchor TealOrb extends Orb:
+    colour: {Palette.teal}
+    glow: 0.8
+
+export anchor OpeningScene:
+    description:
+        The first screen of the application. Its orbs drift slowly and pulse,
+        and the screen feels calm.
+    orbs:: Orb[]: [{BlueOrb}, {MagentaOrb}, {TealOrb}]
+    background: {Palette.ink}
+    motion:
+        - Each orb pulses with a period of {Motion.pulsePeriodMs} ms, with
+            {Motion.easing} easing.
+        - Orbs drift at {Motion.driftPixelsPerSecond} pixels per second and stay
+            inside the window.
+    buttons: The primary button has the colour {Palette.blue}.
+    implementation: src/main.rs, build.rs

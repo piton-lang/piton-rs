@@ -306,6 +306,12 @@ fn piton_agent_launches_each_tool_with_fluency_through_belay() {
     assert!(args[1].contains("piton-belay-"), "{args:?}");
     assert_eq!(args.last().map(String::as_str), Some("--resume"));
 
+    // Each tool gets a first message in its own way.
+    let (_, args, _) = run(&["agent", "claude", "--message", "Build it"]);
+    assert_eq!(args.last().map(String::as_str), Some("Build it"));
+    let (_, args, _) = run(&["agent", "opencode", "--message", "Build it"]);
+    assert_eq!(&args[args.len() - 2..], ["--prompt", "Build it"]);
+
     // The CLI gives a short prompt to Codex. The system limits the size of one
     // argument, and the full prompt is larger. Without a built skill, the
     // short prompt points to a temporary file that holds the reference.

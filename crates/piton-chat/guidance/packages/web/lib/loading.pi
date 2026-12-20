@@ -1,0 +1,111 @@
+use @piton/guidance
+
+from guidance-interface import StateCatalogue
+
+// Loading without layout shift, and interaction latency.
+export practice LoadingAndLayoutShift:
+    discipline: WebInterfaces
+    summary:
+        Page jumps while it loads: images without dimensions, late web fonts,
+        inserted banners and placeholders of the wrong size cause layout shift
+        (CLS) and misclicks.
+    roles: [implementer, reviewer]
+    words: [cls, lcp, jumps, jumping, skeleton, skeletons, preload, fout]
+    see: [@{InputResponsiveness}, @{StateCatalogue}]
+    reserve:
+        Reserve the space of everything that arrives late. Give img and video
+        elements width and height attributes; with CSS width 100% and height
+        auto, the browser derives the aspect ratio before the file loads. Use
+        aspect-ratio or a minimum height for embeds, iframes and charts.
+        Content inserted above what the user is reading (a banner, a notice,
+        new items at the top of a feed) pushes the text away and moves the
+        button under a finger. Insert it below the reading position, overlay
+        it, or offer a "new items" control that the user activates. The CLS
+        metric ignores shifts right after user input, but users still lose
+        their place, so do not judge by the metric alone.
+    fonts:
+        A web font swaps in after the fallback has rendered. With
+        font-display swap, text reflows if the two fonts have different
+        metrics; optional avoids the swap when the font is late, at the cost
+        of the fallback on a first visit. Reduce the reflow with size-adjust,
+        ascent-override and descent-override on the fallback's font-face
+        rule; next/font in Next.js does this for you. Preload only the one or
+        two fonts that the first screen needs, with a link rel="preload"
+        as="font" that carries the crossorigin attribute, which font preloads
+        need even on the same origin.
+    images:
+        Do not lazy-load the image that is the largest element of the first
+        screen; loading="lazy" delays exactly that one. Give it
+        fetchpriority="high" instead, and lazy-load images below the fold.
+        Use srcset and sizes so that small screens get small files. Crop with
+        object-fit and object-position so that the subject survives other
+        aspect ratios, and design the state where the image fails: a box of
+        the same size, with alt text that still carries the content.
+    placeholders:
+        A skeleton must have the size of the content it stands for, or the
+        page shifts twice. Consider a short delay before you show it, so that
+        fast responses go straight to content, and once shown, keep it long
+        enough not to flash. When content refreshes, keep the old content
+        visible and mark it, instead of replacing it with a skeleton; the
+        interface package's StateCatalogue separates these states.
+    check:
+        Record a load in the browser's performance panel with network
+        throttling and the cache disabled, and read the layout shift entries
+        and what moved. In code, the web-vitals library's onCLS and onLCP
+        report field values with attribution. Load the page with a font
+        blocked and with an image failing.
+
+export practice InputResponsiveness:
+    discipline: WebInterfaces
+    summary:
+        Clicks and typing lag, the page freezes right after load, or buttons
+        do nothing until hydration: long main-thread tasks, hydration and
+        expensive renders. Measure INP and the slow interaction first.
+    roles: [implementer, reviewer]
+    words: [inp, hydration, hydrate, hydrated, jank, laggy, unresponsive, freezes, sluggish]
+    see: [@{LoadingAndLayoutShift}]
+    measure:
+        Record the slow interaction in the browser's performance panel with
+        CPU throttling, and split the time between input and the next paint
+        into three parts. Input delay means the main thread was busy with
+        other work when the input arrived. Processing is your handlers and
+        the render they cause. Presentation is style, layout and paint, which
+        grow with the size of the DOM. Each part has a different remedy.
+        Interaction to Next Paint (INP) is the field metric; web-vitals onINP
+        with attribution names the slow interaction, and web.dev rates 200 ms
+        or less at the 75th percentile as good. The bundled
+        RuntimePerformance and PerformanceVerification entries cover
+        measurement in general.
+    remedies:
+        Show the direct response to the input first and defer the rest. In
+        React, keep the input's own update urgent and move a heavy filter or
+        list render behind startTransition or useDeferredValue. Debouncing
+        delays the work but does not make it cheaper; a render that is too
+        slow still blocks when it runs. Split a long loop and yield to the
+        browser between chunks (scheduler.yield() where supported, which
+        needs a feature check, otherwise a setTimeout). Move heavy pure work
+        to a Web Worker. Virtualize long lists to cut presentation time.
+        Avoid reading layout (offsetHeight, getBoundingClientRect) right after
+        writing styles inside a loop, which forces layout each time.
+    hydration:
+        Server-rendered HTML looks ready before its handlers are attached. On
+        a slow device a click in that window can do nothing. Prefer links and
+        native forms that work before scripts run, keep client components
+        small, and put Suspense boundaries around independent parts so that
+        React can hydrate them separately. React can replay some events
+        during hydration, but do not rely on it for a primary action.
+
+        A hydration mismatch happens when the server and the client render
+        different output: Date.now(), Math.random(), a locale or time zone
+        that differs between server and browser, or a check of window during
+        render. React reports it and renders the affected part again on the
+        client, which costs time and can flicker. Render a stable value on
+        the server and fill in client-only values after mount, and format
+        dates with an explicit time zone. suppressHydrationWarning is for a
+        single element whose text must differ, such as a timestamp, not for
+        a whole tree.
+    check:
+        Throttle the CPU, reload, and click the primary action as soon as it
+        appears. Type quickly into a filter over a realistic amount of data.
+        Compare recordings before and after the change, and report the
+        interaction that you measured.

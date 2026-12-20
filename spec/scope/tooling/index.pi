@@ -14,9 +14,15 @@ from ./frameworks import Frameworks
 from ./project-config import ProjectConfig
 
 from ./astro import AstroPlugin
+from ./cargo import CargoBuild
 from ./vite import VitePlugin
 
 export anchor Tooling:
+    description:
+        The tools around the language: the piton command, project configuration
+        in piton.config.pi, editor support, and the use of .pi files from Cargo,
+        Vite and Astro.
+
     something:
         HAHA TOOLING
 
@@ -36,4 +42,5 @@ export anchor Tooling:
         - @{Zed}
     consumption:
         - @{AstroPlugin}
+        - @{CargoBuild}
         - @{VitePlugin}

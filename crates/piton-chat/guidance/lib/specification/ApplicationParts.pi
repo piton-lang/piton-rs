@@ -1,0 +1,52 @@
+use @piton/guidance
+
+
+// piton: SpecificationAuthoring.parts
+export practice ApplicationParts:
+    discipline: SpecificationDesign
+    summary:
+        Identifying the parts of an application, such as clients, servers and
+        workers, before the first anchor, and laying out the specification by
+        part.
+    brief:
+        Identify the parts of the application before you write anchors, such as
+        a web client, a desktop application, a server or a worker. Specify how
+        they communicate and if they share a repository. Add a part only if a
+        requirement makes it necessary. With two or more parts, give each part
+        a folder below the specification root, and put shared anchors in their
+        own folder.
+    roles: [author]
+    tasks: [new-project]
+    words: [server, backend, frontend, front end, mobile app, web app, monorepo, full stack, client and server]
+    parts:
+        - Identify the parts before you write anchors. Examples are a web
+            client, a desktop application, a mobile application, a server, a
+            worker and a shared library.
+        - Take the parts from the request and from the project that exists.
+        - Add a part only if a requirement makes it necessary. A desktop
+            application that saves files to disk needs no server. Notes that
+            synchronize between devices need one.
+        - Specify what each part is responsible for, and how the parts
+            communicate.
+        - Specify if the parts share one repository, when the request or the
+            project decides it.
+        - Ask the user only if the choice changes the result much and no good
+            default exists.
+    layout:
+        An application with one part needs no layer for parts. Its areas are the
+        first level. With two or more parts, the parts are the first level, and
+        the areas of each part are below it.
+
+        ```text
+        \\\
+        spec/
+            index.pi
+            Shop.pi                  what the application is, and its parts
+            web/InvoicePage.pi       the web client
+            server/InvoiceApi.pi     the server
+            shared/Invoice.pi        what both parts use
+        \\\
+        ```
+
+        The anchor of the application refers to the parts. A part refers to the
+        shared anchors. A shared anchor never refers to a part.

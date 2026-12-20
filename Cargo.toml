@@ -8,13 +8,19 @@ members = [
     "crates/piton-lsp",
     "crates/piton-cli",
     "crates/piton-plugin",
+    "crates/piton-query",
+    "crates/piton-source",
+    "crates/piton-dev",
+    "crates/piton-chat",
+    "crates/piton-build",
     "crates/xtask",
 ]
 
 # The Zed extension is a WebAssembly component built for `wasm32-wasip2`, not a
 # crate this workspace builds. It carries its own `[workspace]`, and naming it
-# here says so rather than leaving it to be discovered.
-exclude = ["editors/zed"]
+# here says so rather than leaving it to be discovered. examples/orbs is a
+# project of its own that shows piton-build, with its own `[workspace]`.
+exclude = ["editors/zed", "examples/orbs"]
 
 [workspace.package]
 version = "0.2.0"
@@ -29,6 +35,10 @@ piton-compile = { path = "crates/piton-compile" }
 piton-emit = { path = "crates/piton-emit" }
 piton-lsp = { path = "crates/piton-lsp" }
 piton-plugin = { path = "crates/piton-plugin" }
+piton-query = { path = "crates/piton-query" }
+piton-source = { path = "crates/piton-source" }
+piton-dev = { path = "crates/piton-dev" }
+piton-chat = { path = "crates/piton-chat" }
 
 chumsky = "0.9.3"
 rowan = "0.15.19"

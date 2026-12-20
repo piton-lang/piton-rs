@@ -51,6 +51,11 @@ export piton-plugin BelayPlugin:
                     short: m
                     optionalValue: true
 
+                message:
+                    help:
+                        The first message that the agent gets from you, given as
+                        the tool itself takes one
+
                 print-fluency:
                     help:
                         Print the entire fluency prompt instead of launching the

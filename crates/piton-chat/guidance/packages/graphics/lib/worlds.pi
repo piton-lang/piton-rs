@@ -1,0 +1,221 @@
+use @piton/guidance
+
+from ./realtime import RealTimeScenes
+
+// Large and natural things: sky, water, land, plants and effects.
+
+export practice SkyAndAtmosphere:
+    discipline: RealTimeRendering
+    summary:
+        Sky, sun, haze, volumetric fog, light shafts and clouds that agree with
+        each other.
+    words: [atmosphere, sky lut, sunset, volumetric fog, god rays, clouds, froxel, haze, aerial perspective]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Sébastien Hillaire, Sky atmosphere implementation. Trace the lookup
+            tables and rendering paths for scalable sky and aerial perspective.
+            https://github.com/sebh/UnrealEngineSkyAtmosphere"
+        - "Eric Bruneton, Precomputed Atmospheric Scattering. Check geometry,
+            units, mapping, precision and reference tests.
+            https://ebruneton.github.io/precomputed_atmospheric_scattering/"
+        - "SIGGRAPH 2015, Volumetric lighting in Frostbite. Find the Hillaire
+            talk for unified participating media and volumetric lighting.
+            https://advances.realtimerendering.com/s2015/index.html"
+        - "Guerrilla, Nubis³ at SIGGRAPH 2023. Use the voxel cloud talk for
+            authoring, empty-space handling and flight through dense volumes.
+            https://advances.realtimerendering.com/s2023/index.html"
+    forTheAuthor:
+        Describe the horizon, near and distant visibility, shadowed shafts, sun
+        elevation and camera range. Identify whether the camera can fly through
+        cloud layers or above the atmosphere.
+    practice:
+        Keep sky, direct sun, environment lighting and aerial perspective
+        consistent. Check physical units and phase conventions. Separate slowly
+        changing lookup tables from camera-dependent integration. Budget samples
+        through empty regions, shadow queries and temporal reuse.
+    candidateCheck:
+        Compare ground and elevated views at noon and sunset. Pan across a
+        backlit ridge, enter shadow and cross the cloud boundary. Watch for
+        banding, history trails, light leaks and sudden density changes.
+
+export practice WaterSurfaces:
+    discipline: RealTimeRendering
+    summary:
+        Oceans, lakes and rivers: waves, depth, foam, the shoreline and the line
+        between above and below.
+    words: [ocean, shoreline, foam, river, lake, wave spectrum, waterline, underwater]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "GPU Gems, Effective Water Simulation from Physical Models. Build a
+            controllable baseline for geometry waves and normal detail.
+            https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-1-effective-water-simulation-physical-models"
+        - "Hugh Malan, Rendering Water in Horizon Forbidden West. Study how a
+            shipping team handled different water bodies, art controls and
+            runtime constraints.
+            https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-Water-Malan.pdf"
+    forTheAuthor:
+        Specify the water body, scale, wind, current, depth cues, shore
+        interaction and camera positions above or below the surface. Identify
+        any coupling to swimming or buoyancy.
+    practice:
+        Split displacement, surface normals and distant roughness by spatial
+        frequency. Keep wave speed and scale coherent. Handle submerged depth,
+        absorption, reflected sky, refracted geometry and shoreline foam
+        separately. Reuse displacement for gameplay where contact matters.
+    candidateCheck:
+        Track a floating object across a seam and look along the water at
+        grazing incidence. Cross the shoreline and waterline where supported.
+        Check wave phase, depth discontinuities, foam sliding and reflection
+        fallback.
+
+export practice TerrainAndRoads:
+    discipline: RealTimeRendering
+    summary:
+        Large landscapes and roads: tiles and levels of detail without cracks,
+        precision far from the origin, grades and junctions.
+    words: [heightfield, heightmap, clipmap, terrain lod, large terrain, open world, procedural roads, road network, junction, world origin, far plane]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "GPU Gems 2, Geometry clipmaps. Study nested grids, incremental
+            updates and transition regions for heightfields.
+            https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry"
+        - "Activision, Large Scale Terrain Rendering in Call of Duty. Read the
+            speaker notes on representation, detail and large-world production
+            constraints.
+            https://advances.realtimerendering.com/s2023/Etienne%28ATVI%29-Large%20Scale%20Terrain%20Rendering%20with%20notes%20%28Advances%202023%29.pdf"
+        - "Galin and colleagues, Procedural Generation of Roads. Evaluate
+            terrain-aware route costs and path construction.
+            https://perso.liris.cnrs.fr/apeytavi/website/publication/hal-01381447/"
+        - "Authoring Hierarchical Road Networks. Study hierarchy, user control
+            and procedural road layout. Junction meshing needs separate tests.
+            https://perso.liris.cnrs.fr/apeytavi/website/publication/hal-01354487/"
+        - "NVIDIA, Visualizing Depth Precision. Diagnose depth quantization and
+            check when floating-point reversed Z is useful.
+            https://developer.nvidia.com/blog/visualizing-depth-precision/"
+    forTheAuthor:
+        State the relevant travel speeds, viewing distances, ground contact and
+        topology. For roads, define acceptable grades, intersection
+        connectivity, lane continuity and terrain adaptation where they affect
+        play.
+    practice:
+        Use a common boundary contract for neighbouring tiles, normals, material
+        masks, collision and LOD transitions. Separate road connectivity,
+        horizontal alignment, vertical profile, junction geometry and terrain
+        blending. Derive shared edges once. Inspect coordinate precision far
+        from the origin.
+    candidateCheck:
+        Drive quickly across mixed LODs and stop on the boundary. Approach a
+        sloped junction from every branch. Inspect cracks, shoulders, markings,
+        suspension contact, distant jitter and loaded terrain after a teleport.
+
+export practice DistanceFields:
+    discipline: RealTimeRendering
+    summary:
+        Signed distance fields, sparse voxels and their meshes: safe steps,
+        bricks, seams, edits and normals.
+    words: [sdf, signed distance, distance field, distance fields, sphere tracing, ray marching, raymarching, csg, brick cache, brick, bricks, octree, isosurface, transvoxel]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "John Hart, Sphere Tracing. Derive a safe step from geometric distance
+            or a Lipschitz bound. Revisit it after domain warps.
+            https://graphics.stanford.edu/courses/cs348b-20-spring-content/uploads/hart.pdf"
+        - "Matt Keeter, Massively Parallel Rendering of Complex Closed-Form
+            Implicit Surfaces. Study local expression pruning and interval
+            evaluation for expensive procedural fields.
+            https://www.mattkeeter.com/research/mpr/"
+        - "AMD, FidelityFX Brixelizer 1.0. Inspect a sparse brick and cascade
+            design for mesh-derived distance fields. Check its update and
+            representation limits.
+            https://gpuopen.com/manuals/fidelityfx_sdk/techniques/brixelizer/"
+        - "Eric Lengyel, Transvoxel. Study transition cells for watertight
+            meshes across compatible voxel resolutions. https://transvoxel.org/"
+        - "OpenVDB and NanoVDB. Inspect sparse volume storage, traversal and
+            read-optimized layouts.
+            https://github.com/AcademySoftwareFoundation/openvdb"
+    forTheAuthor:
+        State which geometry must survive at each distance, the edit response,
+        collision agreement, LOD transitions and the accuracy required of
+        intersections or normals.
+    practice:
+        - Distinguish a signed distance, a conservative distance bound and an
+            arbitrary field. Account for transforms, displacements,
+            interpolation and quantization in the step bound. Skip only regions
+            proven empty. Separate traversal cost, field evaluations, cache
+            updates and shading. Invalidate edited bricks and affected
+            neighbours.
+        - A surface that vanishes when the camera moves: for an implicit field
+            look at exhausted steps and at the distance bounds. For a mesh
+            compare with a picture without culling.
+    candidateCheck:
+        Compare hits, depth and normals against analytic primitives or a trusted
+        dense reference. Stress tangent rays, thin shells, nonuniform scale,
+        inside starts, edited seams and camera jumps. Count misses, exhausted
+        step budgets, evaluations per ray and cache misses.
+
+export practice Foliage:
+    discipline: RealTimeRendering
+    summary:
+        Grass, trees and placed objects: rules of placement, wind, coverage at a
+        distance, overdraw and shadows.
+    words: [grass, vegetation, foliage, forest, trees, leaf, procedural placement, overdraw, scattering objects]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Guerrilla, GPU-Based Procedural Placement in Horizon Zero Dawn. Study
+            player-centered placement and how rules create dense worlds at
+            runtime. https://gdcvault.com/play/1024120"
+        - "GPU Gems 3, Vegetation in Crysis. Inspect branch bending, detail
+            animation and foliage lighting.
+            https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-16-vegetation-procedural-animation-and-shading-crysis"
+        - "GPU Gems 3, GPU-Generated Wind Animations for Trees. Study
+            hierarchical motion and simulation detail across distance.
+            https://developer.nvidia.com/gpugems/gpugems3/part-i-geometry/chapter-6-gpu-generated-procedural-wind-animations-trees"
+    forTheAuthor:
+        Define how vegetation follows slope, water, terrain material and human
+        disturbance. Preserve silhouettes, traversal sightlines, coverage and
+        motion at gameplay distances.
+    practice:
+        - Derive placements from stable world coordinates and seeds. Blend
+            density and species by habitat. Align roots to the terrain. Profile
+            alpha overdraw, shadow casting and vertex wind separately. Match
+            prior-frame deformation for motion vectors and preserve coverage
+            across mips.
+        - Thin leaves that sparkle or smear: compare the coverage in each mip
+            level with the wind frozen, then look at the deformation of the last
+            frame when the wind returns.
+    candidateCheck:
+        Leave a streamed patch and return, then orbit a backlit tree. Check
+        roots, repeated clumps, coverage loss, wind phase, shadow movement and
+        disocclusion trails. Compare time with vegetation and its shadows
+        toggled separately.
+
+export practice ParticlesAndEffects:
+    discipline: RealTimeRendering
+    summary:
+        Fire, smoke, sparks and explosions: live counts, overdraw, sorting,
+        light, readable cues and overload.
+    words: [particle, particles, fire, sparks, smoke, explosion, explosions, gpu simulation, volumetric effects]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Wicked Engine, GPU-based particle simulation. Trace free lists,
+            active lists and indirect dispatch through an implementation.
+            https://wickedengine.net/category/devblog/2017/11/07/gpu-based-particle-simulation/index.html"
+        - "AMD, GPUParticles11. Study a historical GPU simulation sample, depth
+            collisions and rendering alternatives.
+            https://gpuopen.com/learn/gpuparticles11-directx-11-sdk-sample/"
+        - "SIGGRAPH 2026, Smolder, variable rate ray tracing and SLIM. Start
+            with Smolder for volumetric effects. The other two talks address ray
+            budgets and scalable worlds.
+            https://advances.realtimerendering.com/s2026/index.html"
+    forTheAuthor:
+        Define the onset, lifetime, readability and interaction of effects.
+        Preserve gameplay cues at the lowest supported quality and state what
+        happens during overload.
+    practice:
+        Budget live particles, projected coverage, sorting and lighting
+        separately. Compact active work when sparse. Choose simulated geometry,
+        sprites or volumes by viewing distance and overlap. Preserve depth
+        intersection and temporal response when lowering resolution.
+    candidateCheck:
+        Trigger consecutive bursts against bright and dark backgrounds. Move
+        through the effect, saturate the pool and stop spawning. Check cue
+        timing, clipping, overdraw, stale allocations and return to baseline.

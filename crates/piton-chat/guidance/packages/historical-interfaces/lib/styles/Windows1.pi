@@ -1,0 +1,32 @@
+use @piton/guidance
+
+
+export practice Windows1:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Windows 1: tiled windows, flat bright EGA colours and a
+        fixed-width font.
+    brief:
+        Tile the windows and do not overlap them. Use pure, flat EGA colours,
+        with a blue title, a yellow menu bar and a green area at the bottom for
+        closed programs.
+    roles: [author, implementer, reviewer]
+    words: [windows 1, windows 1.0, windows 1.01, ms-dos executive]
+    structure:
+        - Windows fill the screen in tiles. Only dialogs lie above them. Icons
+            of closed programs stand in the area at the bottom.
+        - The title bar has a box with three lines at the left and a size box at
+            the right. The title is in a black box on a ground with a pattern.
+    controls:
+        - All controls are flat outlines without bevels. Buttons are white round
+            rectangles, and the default button has a thicker outline. Group
+            boxes have a thin line and a label in the top edge.
+        - Scroll bars are red, with white arrow boxes and a white thumb. The
+            selected item inverts or becomes blue.
+    palette:
+        - The colour #FFFFFF is for content, and #000000 for text and lines.
+        - The colour #5555FF is for titles, #FFFF55 for menus, #55FF55 for the
+            icon area and #FF5555 for scroll bars.
+    type:
+        - A fixed-width bitmap font is for all of the interface.

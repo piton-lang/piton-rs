@@ -1,5 +1,9 @@
 # Tooling
 
+## Description
+
+The tools around the language: the piton command, project configuration in piton.config.pi, editor support, and the use of .pi files from Cargo, Vite and Astro.
+
 ## Something
 
 HAHA TOOLING
@@ -32,4 +36,5 @@ HAHA TOOLING
 ## Consumption
 
 - [AstroPlugin](./astro/index.md#astro-plugin)
+- [CargoBuild](./cargo/index.md#cargo-build)
 - [VitePlugin](./vite/index.md#vite-plugin)

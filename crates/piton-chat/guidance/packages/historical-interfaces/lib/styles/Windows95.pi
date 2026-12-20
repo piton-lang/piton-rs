@@ -1,0 +1,47 @@
+use @piton/guidance
+
+
+export practice Windows95:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Windows 95 and 98: silver surfaces with double bevels, a
+        navy title bar, a teal desktop and the taskbar.
+    brief:
+        Make all surfaces silver and give each control a bevel of two lines,
+        light at the top left. The active title is navy with bold text at the
+        left. Put the taskbar with the Start button and a clock at the bottom.
+    roles: [author, implementer, reviewer]
+    words: [windows 95, windows 98, win95, win98, windows 9x]
+    structure:
+        - The taskbar has the Start button at the left, one button for each
+            window, and a sunken area with the clock at the right.
+        - The title bar has a small icon and the title at the left, and three
+            square buttons at the right, with a gap before the close button.
+        - The menu bar is flat and in the window. The Start menu has a vertical
+            band with the product name at its left.
+        - Dialogs with many settings have tabs at the top, and OK, Cancel and
+            Apply at the bottom right.
+    controls:
+        - A raised control has white then light grey at the top and left, and
+            black then dark grey at the bottom and right. A pressed control
+            reverses this and moves its content by one pixel.
+        - Fields and lists are white and sunken by two lines. The default button
+            has a black outline, and the focus is a dotted rectangle inside the
+            edge.
+        - Scroll troughs have a fine pattern of silver and white. Disabled text
+            is dark grey with a white shadow.
+    palette:
+        - The colour #C0C0C0 is for all surfaces.
+        - The colours #FFFFFF and #DFDFDF are for light edges, and #808080 and
+            #000000 for dark edges.
+        - The colour #000080 is for the active title and selection, with white
+            text. An inactive title is #808080.
+        - The colour #008080 is the ground of the screen. Windows 98 makes a
+            gradient in the title from navy to a lighter blue.
+    type:
+        - MS Sans Serif in 8 points is for all text, and bold for titles.
+    icons:
+        - Icons have 32 and 16 pixels, 16 or 256 colours, an oblique view, a
+            black outline at the right and the bottom, and light from the top
+            left.

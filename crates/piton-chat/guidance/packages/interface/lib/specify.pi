@@ -1,0 +1,220 @@
+use @piton/guidance
+
+// How the author writes the look of an application into the specification.
+// The core of the author has the rule; this file has the method and a full
+// example.
+
+// piton: VisualSpecification
+export practice VisualSpecification:
+    discipline: VisualDesign
+    summary:
+        How a specification says what an application looks like: character, one
+        theme with the values by role, screens, and who decided each value.
+    roles: [author]
+    words: [look, style, theme, colours, colors, beautiful, look good, polished, mood, skin, visual style, design system, look and feel, looks like, inspired by]
+    see: [@{SkeuomorphicRecorder}]
+    character:
+        - Begin with one specific reference and what it implies. "A reel
+            recorder of the 1970s in a studio at night" decides the materials,
+            the light and the lettering. "Modern, clean and premium" decides
+            nothing, and the result is the average of all applications.
+        - Name what carries the character, and spend the detail there. One
+            strong element with quiet surroundings is remembered. Effects
+            everywhere are not.
+        - Say the three to five things that the look leaves out, where a builder
+            would add them by habit, such as cards, gradients or icons. Each of
+            them holds on every screen. Read the list again after you wrote the
+            screens, and correct the side that is wrong when a message has a
+            shadow or a control is an icon.
+        - When the user wants something plain, the character is the platform
+            with its own font and controls. The theme is then a few lines, such
+            as the spacing and the one accent, and not a custom look.
+        - When the user gives no direction, derive one from the purpose and the
+            people who use it. Choose it, write it down and name it in the
+            reply. Do not offer a menu of styles.
+    theme:
+        Write one theme, or a small folder for a large one, that covers what a
+        person will see.
+
+        - Colours by role, such as window, surface, text, quiet text, line,
+            accent, selection, focus and danger. Give the value of each and the
+            rule for its use. Check that text stands out from each surface that
+            it is on, with a contrast of 4.5 to 1 for normal text.
+        - Type, with the font or the kind of font, the few sizes, the weights
+            and the use of each. A font that the system may lack needs a
+            substitute.
+        - Space, with one unit and its steps, and how dense the screens are.
+        - Shape and depth, with corners, lines, shadows, and where the light
+            comes from when surfaces have depth.
+        - Controls, with how normal, hover, pressed, focused, selected and
+            disabled differ from each other.
+        - Motion, with what moves, for how long, and what stays still. Include
+            what reduced motion does.
+
+        Leave out a part that the application does not have.
+    screens:
+        For each screen say what a person sees first and second, what the
+        regions are and how large they are in relation to each other, what stays
+        in view, and what changes in a narrow window. Say what the empty, busy
+        and failed states look like where they exist. Name the roles of the
+        theme. An exact measure belongs in a screen only when the look depends
+        on it.
+    wording:
+        - Write what a person sees, so that someone can look at the running
+            application and say yes or no. "The needle lags the sound and
+            settles softly" can be checked. "Feels analogue" cannot.
+        - Keep the words of the user for the qualities that they named, and put
+            your concrete reading beside them.
+    authority:
+        Say in the description of the theme which values the user gave. These
+        stay until the user changes them. All others are your defaults. When the
+        user corrects the look, change the value or the rule in the theme, and
+        add the reason when it prevents the same mistake.
+    references:
+        For a picture from the user, write what is in it, because the
+        implementer does not get the picture. Name the structure, proportions,
+        colours and surfaces that matter, and what not to copy, such as a logo.
+        For a named product or system, find its exact version and look at good
+        sources before you write.
+
+export example SkeuomorphicRecorder:
+    discipline: VisualDesign
+    summary:
+        A complete visual specification: character, theme by role, control
+        states and a screen, from a short request about a look.
+    words: [skeuomorphic, realistic, hardware, hardware look, real hardware, equipment, analog, analogue, vintage, 1970s, 1980s, theme, knobs, meters]
+    request:
+        A desktop voice recorder that looks like real 70s studio gear. The
+        record button has to be our red, #D2352B. It has to look amazing.
+    judgments:
+        - Explicit: a desktop voice recorder, studio equipment of the 1970s, the
+            red of the record button, and a look that impresses.
+        - Necessary delegated decisions: which equipment it resembles, the
+            materials, the lettering, the light, and what moves. They are
+            written down, and the reply names them.
+        - The effort follows the request. The look is the main quality, so the
+            theme is complete, and the functions stay few.
+        - Not added: skins, a dark mode, effects on the sound or sharing.
+    weak:
+        This version repeats the adjectives. Each builder would imagine another
+        recorder, and no one could say that the result is wrong.
+
+        ```piton
+        \\\
+        // spec/Recorder.pi
+        export anchor Recorder:
+            description: A voice recorder with an amazing vintage studio look.
+            style: Skeuomorphic, realistic, warm, premium, with beautiful knobs.
+            recordColour: #D2352B
+        \\\
+        ```
+    good:
+        This version names one reference, gives the values one owner, and says
+        what a person sees. The calls of the toolkit and the way to draw the
+        metal stay with the implementer.
+
+        ```piton
+        \\\
+        // spec/Recorder.pi
+        from ./design/FacePlate import FacePlate
+        from ./design/Button import Button
+        from ./design/Meter import Meter
+
+        export anchor Recorder:
+            description:
+                A desktop voice recorder that looks like the front of one piece
+                of studio equipment.
+            objective: The convincing look of real equipment is the main quality.
+            screen:
+                - The meter is the first thing that a person sees. It takes the
+                    upper half of the window, in the middle.
+                - The record button is the second. It sits below the meter with
+                    stop and play to its right, in one row.
+                - The recordings are a list in a recessed panel at the bottom,
+                    which takes the last quarter of the window.
+                - Without recordings the panel shows `No takes yet` in the
+                    engraved lettering.
+            parts:
+                - @{FacePlate} is the whole window.
+                - @{Meter} shows the level of the microphone.
+                - @{Button} gives the look of the three buttons.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/design/FacePlate.pi
+        export anchor FacePlate:
+            description:
+                The theme. The front of a reel recorder in a European studio
+                about 1975, seen straight from the front under one soft lamp
+                above. The user gave the red of recordRed. All other values are
+                defaults of the author.
+            colours:
+                plate: #C9C5BC
+                plateShade: #A9A59B
+                recess: #23221F
+                engraving: #2B2A27
+                lampAmber: #F2A33A
+                recordRed: #D2352B
+            surface:
+                - The plate is brushed aluminium, with fine horizontal lines that
+                    a person sees only from near.
+                - The light comes from above on every part. Each raised part has
+                    a thin bright upper edge and a short soft shadow below it.
+                - Four screws hold the plate, one in each corner. Their slots do
+                    not point the same way.
+            lettering:
+                font: A narrow grotesque in capitals, such as Oswald.
+                sizePoints: 11
+                rule: Labels look engraved and sit below the part that they name.
+            spacingPoints: 8
+            leavesOut:
+                - Rust, scratches, wood and other signs of age.
+                - Glow, apart from a lamp that is on.
+                - Flat modern controls, also in dialogs.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/design/Button.pi
+        from ./FacePlate import FacePlate
+
+        export anchor Button:
+            description: A square mechanical push button with a lamp in its cap.
+            sizePoints: 56
+            states:
+                normal: The cap stands above the plate and casts a shadow.
+                hover: The upper edge becomes a little brighter.
+                pressed: The cap sinks, and the shadow nearly disappears.
+                on: The cap stays down, and its lamp is lit.
+                focused: A thin line in {FacePlate.colours.lampAmber} around the cap.
+                disabled: The engraving on the cap fades. The cap does not move.
+            colours:
+                - The cap of the record button is {FacePlate.colours.recordRed}.
+                - The other caps are {FacePlate.colours.plateShade}, and their lamp
+                    is {FacePlate.colours.lampAmber}.
+            pressMs: 60
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/design/Meter.pi
+        from ./FacePlate import FacePlate
+
+        export anchor Meter:
+            description:
+                A level meter with a needle behind glass, on a warm dial that is
+                lit from inside while the recorder is on.
+            dial: {FacePlate.colours.lampAmber}
+            riseMs: 300
+            behaviour:
+                - The needle follows the loudness of the voice, not each peak. It
+                    lags the sound and settles softly.
+                - The last fifth of the scale is {FacePlate.colours.recordRed}.
+                - With reduced motion the needle moves in steps and does not
+                    swing.
+        \\\
+        ```

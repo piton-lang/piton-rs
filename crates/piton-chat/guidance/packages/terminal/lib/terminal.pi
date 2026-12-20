@@ -1,0 +1,464 @@
+use @piton/guidance
+
+from ./critique import CritiqueTerminalSession
+from guidance-interface import
+    AccessibilityBasics,
+    InterfaceDesign,
+    KeyboardFocus,
+    ReadingPosition,
+    ResponsiveLayout,
+    TextInputAndShortcuts,
+    VisualVerification
+
+// The entry point of terminal interface work. The dependencies select it.
+export domain-guidance TerminalUi:
+    discipline: TerminalInterfaces
+    summary:
+        Terminal interfaces (Ratatui, crossterm, curses, Textual): cell layout,
+        input routing, streaming output, terminal cleanup, text width and
+        colour.
+    brief:
+        Work in whole cells and decide what stays visible at 80 columns, so
+        critical text never truncates. Route keys through explicit focus so
+        commands do not fire while typing or in the wrong pane, follow streaming
+        output only while at the bottom so the view does not jump, and restore
+        raw mode and the alternate screen on every exit, including panics and
+        signals. Authors name what must stay visible and leave bindings and
+        constraints to the implementer.
+    dependencies: [ratatui, ratatui-core, crossterm, termion, termwiz, cursive, tuirealm, textual, urwid, prompt_toolkit, curses, blessed, ink]
+    words: [tui, ratatui, crossterm, curses, ncurses, scrollback]
+    see: [@{TerminalLayout}, @{TerminalInputRouting}, @{TerminalStreaming}, @{TerminalLifecycle}, @{TerminalText}, @{TerminalColor}, @{TerminalVerification}, @{CritiqueTerminalSession}]
+    orientation:
+        A terminal interface works in whole cells, shares its keys with the
+        terminal and the shell, and must give the terminal back intact on every
+        exit. Agent work most often breaks four things: critical text truncated
+        at 80 columns, keys that act in the wrong pane or while typing, a view
+        that jumps while output streams, and a terminal left in raw mode after a
+        crash. Read the leaf for the area you change.
+
+        For the author: name what must stay visible in a narrow terminal and
+        what may hide behind a key. Leave bindings and layout constraints to the
+        implementer.
+    author:
+        Give the smallest size in columns and rows that must work, and say what
+        stays in view there and what gives way. List the keys of each pane, and
+        say how a person sees which pane is active. Say what the view does while
+        output streams. Say whether it works without colour. The terminal is as
+        before after each exit.
+
+export practice TerminalLayout:
+    discipline: TerminalInterfaces
+    summary:
+        Terminal layout under cell constraints: active pane, what shrinks first,
+        keeping useful controls at 80 columns from a 120-column design without
+        truncating critical text.
+    brief:
+        Decide what gives way before choosing constraints, shrinking decoration
+        first, then key hints, then collapsing secondary panes into overlays
+        with a visible marker, and the main pane last. Critical status such as a
+        failure, a running job or unsaved work wraps rather than truncating. Use
+        Length for fixed parts and Fill for the work pane, avoid Percentage, and
+        test at the breakpoint and one column under it. Mark the active pane
+        without colour.
+    roles: [implementer, reviewer]
+    words: [narrow, resize, pane, panes, breakpoint]
+    see: [@{ResponsiveLayout}, @{TerminalText}, @{TerminalVerification}]
+    priorities:
+        Decide what gives way before you choose constraints. A proportional
+        split squeezes everything at once, so at 80 columns every pane cuts its
+        text and the error message is the first casualty. Shrink in this order,
+        from first to last.
+        - Decoration goes first: borders between panes, padding, banners and
+            long labels.
+        - Key hints shorten to the keys alone, then to one hint for help.
+        - Secondary panes collapse to a toggle or an overlay and leave a visible
+            marker of how to bring them back.
+        - The main work pane keeps its width until everything above is gone.
+        - Critical status (failure, running, mode, unsaved work) never
+            truncates. It wraps or takes a second line.
+    example:
+        A 120-column workspace has a file tree, an output pane and a plan pane,
+        with a status line of state and key hints. At 80 columns, keep the
+        output at full width and turn the tree and the plan into overlays that a
+        key opens. The status line keeps "cargo test failed: 3" whole and drops
+        hints until only "? keys" is left. Choose the breakpoint from content:
+        the side panes' widths plus the narrowest output width at which a
+        typical diagnostic line stays readable.
+
+        ```rust
+        \\\
+        // Fragment: side panes give way before the main pane shrinks.
+        let [body, status] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
+        if body.width >= SIDE + MAIN_MIN + SIDE {
+            let [tree, main, plan] = Layout::horizontal([
+                Constraint::Length(SIDE),
+                Constraint::Fill(1),
+                Constraint::Length(SIDE),
+            ])
+            .areas(body);
+            self.draw_tree(frame, tree);
+            self.draw_output(frame, main);
+            self.draw_plan(frame, plan);
+        } else {
+            self.draw_output(frame, body);
+            self.draw_open_overlay(frame, body); // tree or plan, if toggled
+        }
+        self.draw_status(frame, status);
+        \\\
+        ```
+
+        Use Length for fixed parts and Fill for the work pane. Avoid Percentage
+        for panes whose content has a natural width. When the constraints cannot
+        all fit, the solver gives some of them less than asked; test at the
+        breakpoint and one column under it instead of predicting the result.
+    activePane:
+        The pane that receives keys must be obvious without colour: a bold or
+        reversed title, a marker character, or a heavier border. TerminalColor
+        covers the monochrome case.
+    tooSmall:
+        Below the size the main pane needs, draw one centred message with the
+        current and the needed size instead of a broken layout.
+    resize:
+        Redraw on the resize event, and keep selection and scroll position tied
+        to item identity, not to a screen row. ReadingPosition covers the
+        anchor.
+
+export practice TerminalInputRouting:
+    discipline: TerminalInterfaces
+    summary:
+        Terminal keys act in the wrong pane, q quits while typing, Esc does too
+        much, or a binding collides with the terminal, tmux or the shell:
+        deliberate key and mouse routing.
+    brief:
+        Keep an explicit focus value and route each event through the overlay,
+        the focused text input, the focused pane, then global bindings, each
+        reporting whether it handled the event. Generate help and hints from the
+        router's binding table. On Windows act only on Press events. Avoid keys
+        owned by the terminal, tmux or the shell, and Alt-only actions. Escape
+        undoes one level per press and never quits. Use bracketed paste so
+        pasted text cannot run commands.
+    roles: [implementer, reviewer]
+    words: [keybinding, keybindings, mnemonic, mnemonics, esc, tmux, keymap]
+    situations: [keyboard, composer, key command, key pane]
+    see: [@{KeyboardFocus}, @{TextInputAndShortcuts}, @{TerminalLifecycle}]
+    router:
+        Keep an explicit focus value (which pane, which input, which overlay)
+        and route each event through layers in a fixed order: the topmost
+        overlay, then a focused text input, then the focused pane, then global
+        bindings. Each layer reports whether it handled the event. This one rule
+        stops a single-letter command from firing while the user types. Generate
+        the help screen and the status hints from the same binding table that
+        the router uses, so that they cannot drift apart.
+    crosstermDetails:
+        - On Windows, crossterm reports key releases as well as presses. Act
+            only on events whose kind is Press, or each key acts twice.
+        - In raw mode, Ctrl+C and Ctrl+Z arrive as key events, not as signals.
+            TerminalLifecycle covers what to do with them.
+        - Terminals send Ctrl+I as Tab, Ctrl+M as Enter, Ctrl+H often as
+            Backspace, and Ctrl+[ as Escape. Ctrl+Shift+letter is usually
+            indistinguishable from Ctrl+letter. The keyboard enhancement flags
+            (the kitty protocol) remove this ambiguity only in terminals that
+            support them; keep a binding that works without them.
+        - Alt+letter and Escape followed by a letter can arrive as the same
+            bytes. Do not put an important action on Alt alone.
+    collisions:
+        Terminal emulators keep some keys for themselves (copy, paste, new tab,
+        full screen), multiplexers take a prefix key (Ctrl+B in tmux by default,
+        Ctrl+A in screen), and the shell's job control expects Ctrl+Z. Do not
+        bind these for the app. Function keys and Alt combinations are less
+        reliable over SSH and in some terminals; give frequent commands a plain
+        key in a non-text context.
+    escape:
+        Escape undoes one level per press: close the topmost overlay, then
+        cancel the edit in progress, then clear the selection. It never quits
+        the app and never discards typed text without a way back.
+    menusAndMnemonics:
+        Show each command's key next to it. Mark mnemonics with underline or
+        bold, which survive monochrome, and keep them unique within one menu.
+    mouse:
+        Mouse capture takes text selection away from the terminal; many
+        terminals then select only with Shift held. Enable capture only when the
+        app does something useful with the mouse. Hit-test clicks against the
+        rects saved from the last draw. Decide whether the wheel scrolls the
+        pane under the pointer or the focused pane, and do the same everywhere.
+    paste:
+        With bracketed paste enabled, a paste arrives as one paste event. Insert
+        it into the focused input as text. Without it, a pasted newline is an
+        Enter key and a pasted letter may run a command.
+    checks:
+        Type every global key into a focused input. Paste text that holds a
+        newline and a q. Press Escape repeatedly from the deepest state. If the
+        project supports Windows, check that each key acts once.
+
+export practice TerminalStreaming:
+    discipline: TerminalInterfaces
+    summary:
+        Streaming output in a terminal view: follow mode, the view jumps while
+        the user reads, scrollback, very large output, carriage returns and
+        escape codes in child output.
+    brief:
+        Follow output only while the view is at the bottom. When the user
+        scrolls up, anchor to the first visible logical line by sequence number
+        and wrapped-row offset, and show the count of new lines and the resume
+        key. Store logical lines, render only the visible window, and drain the
+        channel each tick instead of redrawing per chunk. Treat carriage returns
+        as overwrites and parse or strip ANSI codes, never passing raw escapes
+        into cells.
+    roles: [implementer, reviewer]
+    words: [scrollback, autoscroll, streaming]
+    situations: [live output, output arrives, text arrives, log follow, tail log]
+    see: [@{ReadingPosition}, @{TerminalText}, @{TerminalLifecycle}]
+    anchor:
+        Follow the output only while the view is at the bottom. When the user
+        scrolls up, stop following and anchor the view to the first visible
+        logical line by its sequence number and its wrapped-row offset. Show a
+        marker with the count of new lines and the key that resumes following.
+        An anchor by screen row or by index into the buffer moves when old lines
+        are dropped from the front or when a resize rewraps the text.
+    model:
+        Store output as logical lines with sequence numbers, and render only the
+        window in view; compute wrapped heights for the visible region, not for
+        the whole history. Batch incoming chunks and redraw on a tick: drain the
+        channel completely each tick instead of redrawing per chunk.
+    largeOutput:
+        A bounded buffer is reasonable, but say so where it happens ("earlier
+        output dropped") and offer the full log as a file when the user may need
+        it. Keep an error and its context together when you trim.
+    childOutput:
+        Programs write carriage returns to redraw a progress line and ANSI
+        escape codes for colour and cursor movement. Interpret carriage returns
+        as an overwrite of the current line. Parse colour codes into styles or
+        strip them; never pass raw escape sequences into a cell, and never let a
+        child write to the terminal directly while the interface owns the
+        screen.
+    scrollback:
+        In the alternate screen, the terminal's own scrollback and search do not
+        see the app's output. Either give the app scrolling and search, or use
+        an inline viewport (Ratatui has Viewport::Inline
+        and Terminal::insert_before) so that finished output enters the normal
+        scrollback. A short summary printed after leaving the alternate screen
+        also helps.
+    checks:
+        Stream a long output, scroll up in the middle and confirm that the
+        visible lines stay still. Resize while scrolled up. Press the resume key
+        and confirm following continues. Feed a line with a carriage return and
+        one with a colour code.
+
+export practice TerminalLifecycle:
+    discipline: TerminalInterfaces
+    summary:
+        Terminal left in raw mode or the alternate screen after exit, panic or
+        kill; Ctrl+C and Ctrl+Z in raw mode; suspend and resume; bracketed paste
+        cleanup.
+    brief:
+        Restore the terminal on every exit path, including normal quit, errors,
+        panics, SIGTERM and SIGHUP, and undo mouse capture, bracketed paste,
+        keyboard flags and a hidden cursor yourself, since Ratatui's restore
+        does not and process exit skips drop guards. In raw mode Ctrl+C arrives
+        as a key, so let the first press cancel the running operation and its
+        child process group, and quit only when idle. On Ctrl+Z restore, stop
+        with SIGTSTP, then re-enter and repaint fully.
+    roles: [implementer, reviewer]
+    words: [raw, sigint, sigterm, sigtstp, suspend, interrupt]
+    see: [@{TerminalInputRouting}, @{TerminalStreaming}]
+    cleanup:
+        Every exit path must restore the terminal: normal quit, an error
+        returned from main, a panic, and a signal from outside. In Ratatui, init
+        enables raw mode and the alternate screen and installs a panic hook that
+        restores them; restore undoes both and reports its own errors on stderr.
+        Check the installed version for run, which wraps both around a closure.
+        They do not undo what you enabled yourself: mouse capture, bracketed
+        paste, keyboard enhancement flags, a hidden cursor. Undo those in your
+        own cleanup and in a panic hook that calls the previous
+        hook. std::process::exit skips destructors, so a guard that restores on
+        drop does not run there.
+    signals:
+        In raw mode the terminal no longer turns Ctrl+C and Ctrl+Z into signals;
+        they arrive as keys. SIGTERM and SIGHUP still arrive from outside.
+        Handle them (signal-hook, or tokio::signal under Tokio) by leaving the
+        event loop through the normal cleanup.
+    interrupt:
+        While an operation runs, the first Ctrl+C cancels the operation and
+        keeps the app. When nothing runs, Ctrl+C quits, or asks first if work
+        would be lost. Never ignore it. A child process does not receive SIGINT
+        from the terminal in raw mode either; cancel it explicitly, and stop its
+        process group if it starts children of its own.
+    suspend:
+        On Ctrl+Z, restore the terminal, then stop the process with SIGTSTP.
+        When the process continues, enable raw mode and the alternate screen
+        again and clear the terminal so that the next draw repaints every cell.
+        Do the same around running an external editor or pager. Windows has no
+        job control, so the key needs another meaning or none.
+    pasteCleanup:
+        If the app enables bracketed paste and exits without disabling it, the
+        shell may show stray escape codes around each later paste.
+    checks:
+        Send SIGTERM from another shell, force a panic in a debug build, suspend
+        and resume with the shell's fg, and quit normally. After each, type in
+        the shell: characters must echo, the cursor must show, and the previous
+        screen content must be back.
+
+export practice TerminalText:
+    discipline: TerminalInterfaces
+    summary:
+        Misaligned columns, panics on string slicing, broken emoji or accents in
+        a terminal: grapheme clusters, display width, wide and combining
+        characters, ellipsis truncation, tabs.
+    brief:
+        Bytes, chars, grapheme clusters and cells are four different counts.
+        Measure with unicode-width and cut at grapheme boundaries with
+        unicode-segmentation, since byte slicing can panic and char cuts split
+        accents and emoji sequences. Cut prose at the end, paths in the middle,
+        and never cut numbers. Keep emoji and ambiguous-width characters away
+        from alignment, expand tabs at a known stop, and replace escape and
+        carriage return in untrusted text.
+    roles: [implementer, reviewer]
+    words: [grapheme, graphemes, unicode, emoji, cjk, ellipsis, misaligned]
+    see: [@{TerminalLayout}, @{TerminalColor}]
+    units:
+        Bytes, chars, grapheme clusters and cells are four different counts.
+        Slicing a Rust string at a byte that is not a char boundary panics.
+        Cutting between chars splits a letter from its combining accent, an
+        emoji sequence or a Thai vowel mark. CJK characters take two cells,
+        combining marks take none. Measure with unicode-width and cut with
+        unicode-segmentation; Ratatui measures spans and lines with
+        unicode-width too.
+
+        ```rust
+        \\\
+        use unicode_segmentation::UnicodeSegmentation;
+        use unicode_width::UnicodeWidthStr;
+
+        /// Cuts text to at most max cells and marks the cut with an ellipsis.
+        fn truncate_to_width(text: &str, max: usize) -> String {
+            if text.width() <= max {
+                return text.to_string();
+            }
+            if max == 0 {
+                return String::new();
+            }
+            let budget = max - 1; // The ellipsis takes one cell.
+            let mut out = String::new();
+            let mut used = 0;
+            for g in text.graphemes(true) {
+                let w = g.width();
+                if used + w > budget {
+                    break;
+                }
+                out.push_str(g);
+                used += w;
+            }
+            out.push('…');
+            out
+        }
+        \\\
+        ```
+    whereToCut:
+        Cut prose at the end. Cut paths and identifiers in the middle, so that
+        the file name or the distinguishing suffix stays. Do not cut numbers or
+        amounts; give the column the width they need.
+    terminalsDisagree:
+        Emoji widths, emoji with variation selectors and East Asian ambiguous
+        characters (which include some symbols and, in some locales, box
+        drawing) render as one or two cells depending on the terminal. Keep them
+        out of places where alignment matters, or accept and test the variation.
+    tabsAndControls:
+        A tab has no fixed width in a cell grid. Expand tabs to spaces at a
+        known tab stop before rendering. Replace other control characters in
+        untrusted text that you do not interpret, such as escape and carriage
+        return. They move the cursor, corrupt the screen and can inject terminal
+        commands.
+    checks:
+        Render a decomposed accented word, a CJK file name, an emoji with a
+        zero-width joiner, a Thai word with marks, a tab and an escape character
+        into a narrow column. Assert that no rendered line exceeds its area,
+        then look once in a real terminal.
+
+export practice TerminalColor:
+    discipline: TerminalInterfaces
+    summary:
+        Terminal colours on low-colour, monochrome and light-background
+        terminals, with NO_COLOR, truecolor detection, meaning without colour
+        and reverse video.
+    brief:
+        Give each colour a role, map roles to what the terminal supports, and
+        keep every role distinguishable with no colour, using reverse video for
+        selection, bold with a marker for the active pane and a word or symbol
+        for errors, never dim alone. Honour a non-empty NO_COLOR, treat
+        COLORTERM truecolor as a hint with a user override, and map to indexed
+        colours yourself since crossterm does not convert RGB. Prefer the 16
+        ANSI colours and the default background.
+    roles: [implementer, reviewer]
+    words: [monochrome, truecolor, colorterm, ansi]
+    see: [@{AccessibilityBasics}, @{TerminalText}]
+    rule:
+        Give each colour a role first (selection, focus, error, warning,
+        success, muted text) and map roles to what the terminal can show. Every
+        role must still be distinguishable with no colour at all: selection in
+        reverse video, the active pane in bold with a marker, errors with a word
+        or symbol, mnemonics underlined. Dim is not supported everywhere, so do
+        not let it carry meaning alone.
+    detection:
+        - Honour NO_COLOR: when it is set and not empty, add no colour.
+            Attributes such as bold and reverse are still fine. An explicit
+            command-line colour option overrides the environment.
+        - COLORTERM set to truecolor or 24bit suggests 24-bit colour. Without
+            it, assume 256 or 16 colours. Detection through SSH and multiplexers
+            is unreliable, so let the user override it.
+        - Crossterm sends an RGB colour as given and does not convert it for
+            terminals that lack 24-bit support. Map roles to indexed colours
+            yourself in the lower tiers.
+    themes:
+        The 16 ANSI colours follow the user's terminal theme, which keeps the
+        app readable on light and dark backgrounds; that is a strength. Leave
+        the default background (Color::Reset) unless the design needs its own
+        background, and then set foreground and background together. A grey that
+        reads well on black may vanish on a light theme.
+    checks:
+        Run with NO_COLOR=1, with a 16-colour TERM, and on a light and a dark
+        theme. In a snapshot test with a monochrome palette, check that the
+        selected row carries the reversed modifier.
+
+export practice TerminalVerification:
+    discipline: TerminalInterfaces
+    summary:
+        Testing Ratatui interfaces: TestBackend buffers, insta snapshots,
+        several sizes, feeding key events, and what a snapshot cannot prove
+        about a real terminal.
+    brief:
+        Draw the real draw function into a TestBackend at 80 by 24, a wide size,
+        the narrowest supported size and one column under each breakpoint, with
+        the riskiest state on screen. Read every snapshot before accepting it,
+        assert cell styles where colour carries meaning, and fix clocks and
+        spinners. Feed key events to the handler directly. Check emoji widths,
+        colours, terminal restore, signals, paste and flicker in a real terminal
+        or report them unobserved.
+    roles: [implementer, reviewer]
+    words: [testbackend, insta, snapshots]
+    see: [@{VisualVerification}, @{TerminalLayout}, @{TerminalLifecycle}]
+    render:
+        Draw the app's real draw function into Terminal::new over a TestBackend
+        at several sizes: 80 by 24, a wide size such as 120 by 40, the narrowest
+        supported size, and one column under each layout breakpoint. Put the
+        state that is most likely to break on screen: a long error, an open
+        overlay, a scrolled stream.
+    assert:
+        For small exact screens, assert_buffer_lines on the backend compares the
+        text line by line. For whole screens, insta's assert_snapshot accepts
+        the backend, whose Display prints the buffer. Read each new or changed
+        snapshot before you accept it; accepting without reading records the bug
+        as the expected result. When colour or a modifier carries meaning,
+        assert the style of the cells that matter, because a text snapshot may
+        not show styles. Replace clocks, durations and spinner frames with fixed
+        values so that snapshots are stable.
+    input:
+        Feed crossterm key events to the app's event handler, not to a terminal,
+        then assert the state and draw the next frame. This tests routing
+        without a terminal.
+    limits:
+        A buffer snapshot cannot show how a real terminal draws emoji and
+        ambiguous widths, which colours it shows, whether raw mode and the
+        alternate screen are restored, how signals, paste and mouse capture
+        behave, or whether streaming flickers. Check those in a real terminal,
+        or in a terminal multiplexer whose pane text you can capture. In a
+        headless session, list which of them remain unobserved.

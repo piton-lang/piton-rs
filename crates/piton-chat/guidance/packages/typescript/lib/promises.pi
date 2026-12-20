@@ -1,0 +1,78 @@
+use @piton/guidance
+
+// Ownership, failure and cancellation of promises.
+export practice PromiseOwnership:
+    discipline: TypeScriptEngineering
+    summary:
+        Floating promises, unhandled rejections, forEach with async, Promise.all
+        versus allSettled, AbortSignal, and late async results that overwrite
+        newer ones.
+    roles: [implementer, reviewer]
+    words: [promise, promises, unhandled, unhandledrejection, rejection, floating, allsettled, abortcontroller, abortsignal]
+    owner:
+        Every promise needs an owner that awaits it, returns it to a caller who
+        does, or detaches it on purpose with a .catch that reports the failure.
+        A save(draft) call without await in a click handler returns at once: the
+        interface reports success, and the rejection becomes an
+        unhandledrejection event in a browser or, by default in current Node.js,
+        a crash of the process. void save(draft) only tells the linter that the
+        detachment is deliberate; it still needs a .catch. The typescript-eslint
+        rules no-floating-promises and no-misused-promises find these sites; use
+        them if the project has typescript-eslint.
+
+        arr.forEach(async (x) => ...) starts every call and waits for none of
+        them. Use for...of with await when the order or the load matters, or
+        Promise.all over arr.map when the calls are independent.
+    combining:
+        Promise.all rejects at the first failure, but it cancels nothing: the
+        other operations continue and their results are lost. Use it when one
+        failure makes the whole result useless, and pass the operations a shared
+        AbortSignal if their work should stop too. Use Promise.allSettled when
+        each outcome matters, such as a batch save that must report which items
+        failed and keep the ones that succeeded.
+    cancellation:
+        A promise cannot be cancelled; an AbortSignal is the convention. fetch
+        and many libraries take a signal option and reject with an error whose
+        name is "AbortError" when it aborts; AbortSignal.timeout gives a
+        "TimeoutError" instead, and AbortSignal.any combines signals (check the
+        browser targets or Node.js version before you rely on it). Treat an
+        abort that the program caused as an expected end, not as a failure to
+        show. Aborting a request does not undo its effect on the server: a write
+        can still be applied. Whether to retry it is a decision for the HTTP
+        package's RetryDecisions.
+    lateResults:
+        When requests overlap, the last one to finish is not always the last one
+        sent. Tie each result to the input or request that produced it and apply
+        it only if that request is still current. The engineering package's
+        StaleResults owns the general principle; the React package's
+        ReactStaleResponses applies it to components.
+    fragment:
+        ```ts
+        \\\
+        // Fragment: only the latest search may write its results.
+        let current: AbortController | undefined;
+
+        async function search(query: string): Promise<void> {
+          current?.abort();
+          const controller = new AbortController();
+          current = controller;
+          try {
+            const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {
+              signal: controller.signal,
+            });
+            if (!res.ok) throw new Error(`search: HTTP ${res.status}`);
+            const items = parseItems(await res.json());
+            if (current === controller) render(query, items);
+          } catch (error: unknown) {
+            if (controller.signal.aborted) return; // superseded: not a failure
+            if (current === controller) showFailure(query, error);
+          }
+        }
+        \\\
+        ```
+    check:
+        Make the first request slower than the second (a deferred promise in a
+        test, or a delayed route in a browser test) and confirm that the screen
+        shows the second result. Make one item of a batch fail and confirm that
+        the others are kept and the failure is reported. A test that resolves
+        requests in the order they were sent cannot find these defects.

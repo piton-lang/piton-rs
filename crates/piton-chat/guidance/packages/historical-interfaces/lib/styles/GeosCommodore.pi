@@ -1,0 +1,36 @@
+use @piton/guidance
+
+
+export practice GeosCommodore:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of GEOS on the Commodore 64 and the Apple II: two colours,
+        boxed menus and a page with a folded corner.
+    brief:
+        Use two colours and a dotted ground. Give each menu word its own box in
+        a short strip at the top left. Show files as boxed icons on a note pad
+        page with a folded corner.
+    roles: [author, implementer, reviewer]
+    words: [commodore geos, commodore 64, c64, berkeley softworks, geowrite]
+    structure:
+        - The menu strip is only as wide as its words, with dotted lines between
+            them. The date and the time are in a box at the top right.
+        - The directory is one fixed page with a striped title bar and a page
+            number at the bottom. A folded corner at the bottom left turns the
+            page.
+        - Disk icons are at the right. The printer and the waste basket are at
+            the bottom.
+    controls:
+        - Dialogs are plain white boxes with a solid, thick shadow that is moved
+            to the right and down.
+        - Buttons are small boxes with an outline. Selected items invert.
+    palette:
+        - The Commodore 64 version has #575753 on #EFE9E7, and a blue pointer.
+            The Apple II version has pure black on white.
+    type:
+        - A small, narrow bitmap sans serif is the standard. Menu words are in
+            lower case.
+    icons:
+        - Icons have a square outline and a simple drawing of 24 by 21 pixels,
+            with the name below.

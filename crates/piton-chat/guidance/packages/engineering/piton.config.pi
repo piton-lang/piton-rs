@@ -1,0 +1,12 @@
+use @piton/config
+use @piton/packaging
+
+// The guidance package engineering. Install it with piton tether guidance:engineering.
+export piton-config Config:
+    root: ./lib
+    packages:
+        - {Package}
+
+piton-package Package:
+    name: guidance-engineering
+    root: ./lib

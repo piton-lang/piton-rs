@@ -1,0 +1,34 @@
+use @piton/guidance
+
+
+export practice NewtonOs:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Newton OS on the Apple MessagePad: ink on paper, with
+        floating slips and a row of icons at the bottom.
+    brief:
+        Use black ink on a paper ground and no grey surfaces. Content is a page
+        with dotted lines. Tools are small outlined shapes at the bottom edge,
+        and choices come as small slips above the page.
+    roles: [author, implementer, reviewer]
+    words: [newton os, apple newton, messagepad]
+    structure:
+        - One application fills the screen in portrait format. A row of icons
+            with names is below it and stays in place, with Undo, Find and
+            Assist.
+        - A slip is a small sheet with a thick dark outline that lies above the
+            page. Its own buttons are in its bottom right corner, with a close
+            box that has an X.
+    controls:
+        - Buttons are small white round rectangles with a black outline and bold
+            text. A list of actions is a white box with a small icon for each
+            line.
+        - Scroll arrows are two large black triangles with a dot between them.
+    palette:
+        - The colour #000000 is for ink and #FFFFFF for paper.
+    type:
+        - A bold bitmap sans serif is for labels, and a light serif or a script
+            for the text of the user.
+    icons:
+        - Icons are outlines of one pixel that look like a quick pen drawing.

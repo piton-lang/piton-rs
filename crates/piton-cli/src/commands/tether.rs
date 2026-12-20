@@ -29,6 +29,35 @@ use crate::config_edit;
 use crate::packages::{Failure, Installer};
 use crate::{project, report, EXIT_ERRORS, EXIT_SUCCESS};
 
+/// Lists the guidance packages that this binary bundles, each with its
+/// declarations and the version that the project installed.
+// piton: GuidancePackages.discovery
+pub fn list() -> u8 {
+    let (configured, _) = project::current();
+    let lock = Lock::load(&configured.root);
+    let catalogue = piton_chat::guidance::catalogue().map(|c| c.as_slice()).unwrap_or(&[]);
+    let packages = piton_chat::guidance::bundled_packages();
+    for package in &packages {
+        let install = package.install_name();
+        let names: Vec<&str> = catalogue.iter().filter(|e| e.origin == install).map(|e| e.name.as_str()).collect();
+        let installed = match lock.get(&install).and_then(|i| i.commit.clone()) {
+            Some(commit) if commit == crate::packages::guidance_version(package) => paint(style::SUCCESS, format!("installed {commit}")).to_string(),
+            Some(commit) => paint(style::WARNING, format!("installed {commit}, this Piton has {}", crate::packages::guidance_version(package))).to_string(),
+            None if configured.root.join(piton_compile::packages::TETHERS).join(&install).is_dir() => paint(style::WARNING, "installed, not in the lock file").to_string(),
+            None => String::new(),
+        };
+        println!("{}  {}  {installed}", paint(style::NAME, format!("guidance:{}", package.name)), paint(style::NOTE, &install));
+        println!("    {}", names.join(", "));
+        let dependencies = package.dependencies();
+        if !dependencies.is_empty() {
+            println!("    needs {}", dependencies.iter().map(|d| format!("guidance:{d}")).collect::<Vec<_>>().join(", "));
+        }
+    }
+    println!();
+    println!("Install one with {}.", paint(style::NAME, "piton tether guidance:<name>"));
+    EXIT_SUCCESS
+}
+
 pub fn run(source: Option<&str>, rename: Option<&str>) -> u8 {
     let (configured, diagnostics) = project::current();
     if report_config_errors(&configured, &diagnostics) {

@@ -1,0 +1,46 @@
+use @piton/guidance
+
+
+export practice NextStep:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of NeXTSTEP and OPENSTEP: black title bars, mid-grey panels,
+        vertical menus and a dock of square tiles.
+    brief:
+        Use mid-grey panels with crisp bevels of black, dark grey and white. The
+        title bar of the key window is black. Put a vertical menu at the top
+        left and a dock of large square tiles at the right edge.
+    roles: [author, implementer, reviewer]
+    words: [nextstep, openstep, next step machine, next computer, next cube, window maker, steve jobs next]
+    structure:
+        - The main menu is a column in the top left corner, with a black title.
+            A submenu opens beside it and can be torn off.
+        - The dock is a column of square raised tiles at the right edge. Tiles
+            of hidden windows stand in a row at the bottom.
+        - The title bar has a square miniaturize button at the left and a close
+            button with an X at the right, with a centred title. A thin resize
+            bar is at the bottom.
+        - Scroll bars are at the left side of the content, with both arrows
+            together at the bottom. The browser shows a path as columns from
+            left to right.
+    controls:
+        - Buttons are grey slabs with a white top and left edge and a black
+            bottom and right edge. The default button has a return arrow.
+        - A pop-up list has a small raised rectangle at its right. Text fields
+            are sunken and white.
+        - Scroll thumbs have a small round dimple at the centre. A selected item
+            becomes white, not coloured.
+    palette:
+        - The colour #AAAAAA is for panels, menus and tiles.
+        - The colour #000000 is for the title of the key window, and #555555 for
+            the title of a main window that is not key.
+        - The colour #FFFFFF is for light edges, fields and selection.
+        - The colour #555577 is the ground of the screen. Colour is otherwise
+            only in icons.
+    type:
+        - Helvetica is for all text, bold in title bars. A serif such as
+            Garamond is only for large names.
+    icons:
+        - Icons have 48 by 48 pixels or more, with detailed shade and realistic
+            objects. They are on tiles of 64 by 64 pixels.

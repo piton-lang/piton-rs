@@ -1,0 +1,158 @@
+use @piton/guidance
+
+// Worked examples of async lifecycle in Rust.
+
+export practice WorkedCancelSubprocess:
+    discipline: AsyncRustDevelopment
+    summary:
+        Cancelling a subprocess from async Rust: kill_on_drop, kill and wait,
+        process groups for grandchildren, and an honest status after cancel.
+    roles: [implementer, reviewer]
+    words: [subprocess, zombie, orphan, kill]
+    intent:
+        A user cancels a long external command that the application started
+        with tokio::process. The command must stop, the application must not
+        hang, and the status must say what really happened.
+    temptingMistake:
+        The task that awaits the child is aborted, or its future is dropped, and
+        the UI shows Cancelled. By default the child keeps running. With
+        kill_on_drop(true) Tokio sends a kill when the Child is dropped, but it
+        reaps the process only on a best-effort basis, and the kill reaches only
+        the direct child. A shell wrapper or a build tool that started its own
+        children leaves them running, and they keep the stdout pipe open, so a
+        reader that waits for end of file hangs.
+    better:
+        ```rust
+        \\\
+        // Fragment: cancel is a tokio_util CancellationToken; the error type is the application's.
+        let mut child = tokio::process::Command::new(program)
+            .args(&args)
+            .kill_on_drop(true) // A safety net for panics and early returns.
+            .spawn()?;
+        let finished = tokio::select! {
+            status = child.wait() => Some(status?),
+            _ = cancel.cancelled() => None,
+        };
+        let outcome = match finished {
+            Some(status) => Outcome::Exited(status),
+            None => {
+                child.kill().await?; // Sends the kill, then waits for exit.
+                Outcome::Cancelled
+            }
+        };
+        \\\
+        ```
+
+        The select! only decides; the kill happens after it, when nothing else
+        borrows the child. kill sends SIGKILL on Unix and terminates the process
+        on Windows, then waits, so the process is reaped before the status
+        changes. If the command has children of its own, start it in a new
+        process group on Unix (Command::process_group(0)) and signal the whole
+        group, with the means the project already has for signals; on Windows, a
+        job object does the same. If the tool can save its work on a polite
+        signal, send that first and kill after a deadline that the product or
+        the user accepts.
+    honestStatus:
+        Report Cancelled only after the wait returned. If the wait itself timed
+        out, say that the stop was requested and not confirmed. Effects that the
+        command made before the kill (files half written, a request sent)
+        remain, and the status should not imply a rollback.
+    check:
+        Start a command that spawns a child of its own and sleeps, cancel it,
+        and list the processes: none of the tree may remain, and the status must
+        appear without a hang. TaskOwnership has the general shutdown order.
+
+export practice WorkedUiFreeze:
+    discipline: AsyncRustDevelopment
+    summary:
+        Desktop UI freezes or stops repainting while it loads a file, calls a
+        network service or runs a long computation; moving the work off the UI
+        thread in Rust.
+    roles: [implementer, reviewer]
+    words: [freeze, freezes, frozen, unresponsive, hang, hangs]
+    intent:
+        A desktop app loads a project when the user clicks Open. During the load
+        the window stops repainting, ignores resize and the operating system
+        calls it not responding.
+    cause:
+        The click handler runs on the UI thread and reads and parses the files
+        there. No frame is drawn until it returns.
+    temptingMistakes:
+        - Make the handler async and call block_on. The UI thread still waits,
+            and inside a runtime the call panics.
+        - Run the parse with tokio::spawn on the shared runtime. The window
+            repaints, but the CPU work blocks a runtime worker, and network
+            tasks on that worker stall (BlockingWork).
+        - Start a new load on each click with no way to cancel the earlier one,
+            so two loads race to replace the project.
+    better:
+        Send the work to a background thread, and the result back through a
+        channel that the UI reads each frame. Wake the UI when the result
+        arrives, with the framework's call for that (for example request_repaint
+        in egui, or an event loop proxy in winit). Tag the result with a
+        generation, so that a load the user superseded does not replace the
+        current project.
+
+        ```rust
+        \\\
+        // Fragment: self.runtime is a tokio Handle the app created once at startup.
+        fn open_project(&mut self, path: PathBuf) {
+            self.generation += 1;
+            let generation = self.generation;
+            let results = self.results_tx.clone(); // std::sync::mpsc::Sender
+            let wake = self.waker.clone(); // The framework's repaint handle.
+            self.runtime.spawn(async move {
+                let loaded = tokio::task::spawn_blocking(move || load_project(&path)).await;
+                let _ = results.send(Loaded { generation, loaded });
+                wake.request_repaint();
+            });
+            self.status = Status::Loading;
+        }
+
+        fn poll_results(&mut self) {
+            while let Ok(done) = self.results_rx.try_recv() {
+                if done.generation == self.generation {
+                    self.apply(done.loaded);
+                }
+            }
+        }
+        \\\
+        ```
+
+        Without async work elsewhere in the app, std::thread::spawn does the
+        same job without a runtime. Keep the UI usable while it loads: show
+        progress, and either disable a second Open or let it cancel the first.
+    check:
+        Load a large project, or add a delay in a debug build, and resize,
+        scroll and cancel during the load. The window must repaint, and the
+        project that the user opened last must be the one that appears. A test
+        that only checks the loaded data cannot show the freeze.
+
+export practice StaleWorkerResults:
+    discipline: AsyncRustDevelopment
+    summary:
+        Old async results overwrite newer state: out-of-order search or load
+        results in Rust, fixed with generation counters or request ids.
+    roles: [implementer, reviewer]
+    words: [stale, outdated, overwrite, overwrites, superseded]
+    symptom:
+        Search as you type sends a request for each keystroke. The request for
+        "ab" is slow and arrives after the one for "abc", and the list shows
+        results for "ab" under the text "abc". The same happens when a user
+        switches documents during a load. The engineering package's StaleResults
+        entry has the general principle; here is the Rust form.
+    fix:
+        - Give each request an identity when it starts: a generation counter in
+            the owner of the state, or the id and version of the item it is for.
+            Return it with the result.
+        - Apply a result only if its identity still matches the current one, at
+            the place where the state changes, not where the request was sent.
+        - Cancelling the older request (abort its handle, or cancel its token)
+            saves work, but it does not replace the check: the result can
+            already be in the channel.
+        - A watch channel for the request side coalesces keystrokes, so the
+            worker starts only the latest query (BoundedQueues).
+    reviewEvidence:
+        A test that runs one request at a time cannot fail. Make the older
+        request finish last, with a controllable delay or a paused Tokio clock
+        in a test, and check which result the state holds.

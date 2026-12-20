@@ -1,0 +1,113 @@
+use @piton/guidance
+
+from ./effects import EffectsAndSync
+
+// Where React state lives, and which values are not state at all.
+export practice DerivedState:
+    discipline: ReactDevelopment
+    summary:
+        A useEffect that copies props or state into other state gives a stale
+        render, flicker and values out of sync: compute the value during
+        render instead.
+    roles: [implementer, reviewer]
+    words: [derived, duplicated, flicker, useeffect, usememo, desync]
+    see: [@{ComponentStateOwnership}, @{EffectsAndSync}]
+    cause:
+        A value that follows from props or state is not state. When an effect
+        stores it, every change takes two passes. React renders and commits
+        the new lines with the old total, then runs the effect, which sets
+        the total and renders again. Children render and run their own effects
+        with the inconsistent pair in between. Whether the stale frame also
+        reaches the screen depends on what started the update, so the defect
+        can look intermittent. The copy can also drift: a second code path
+        that changes the lines but not the total leaves them disagreeing.
+    failureExample:
+        ```jsx
+        \\\
+        // Fragment: the tempting version, with one render of a stale total.
+        function Invoice({ lines }) {
+          const [total, setTotal] = useState(0);
+          useEffect(() => {
+            setTotal(lines.reduce((sum, line) => sum + line.amount, 0));
+          }, [lines]);
+          return <Summary lines={lines} total={total} />;
+        }
+        \\\
+        ```
+    correction:
+        ```jsx
+        \\\
+        // Fragment: the total follows the lines in the same render.
+        function Invoice({ lines }) {
+          const total = lines.reduce((sum, line) => sum + line.amount, 0);
+          return <Summary lines={lines} total={total} />;
+        }
+        \\\
+        ```
+    variants:
+        Add useMemo only when a measurement shows that the computation is slow,
+        and not in a project that uses the React Compiler, which memoizes on
+        its own. For a selection, store the selected id and find the item
+        during render; a stored copy of the item goes stale when the list
+        reloads. If a prop change must reset a whole subtree, give it a key
+        (ComponentStateOwnership). A prop copied into state is right only when
+        it is a deliberate starting value, such as the initial text of a
+        draft; name it initialTitle so that readers know later changes are
+        ignored.
+    check:
+        In the diff, look for an effect whose body only calls setters with
+        values from props or state. Tests do not catch the extra render,
+        because act() and Testing Library flush effects before assertions, so
+        judge the code shape. React DevTools can highlight each render to
+        show the second pass.
+
+export practice ComponentStateOwnership:
+    discipline: ReactDevelopment
+    summary:
+        Draft text appears in the wrong row after a sort, or the form keeps the
+        previous record's edits: React keeps state by tree position and key.
+        Choose the owner, the key, and whether a draft is preserved or reset.
+    roles: [implementer, reviewer]
+    words: [keys, draft, drafts, remount, remounts, lifting]
+    see: [@{DerivedState}]
+    position:
+        React attaches state to a component's position in the tree and its
+        key. In a list keyed by index, sorting moves the records but not the
+        state, so the half-typed draft of row 2 now sits in another record's
+        row. Key rows by the record's stable id. A key made during render
+        (Math.random(), a new UUID) remounts the row on every render, so the
+        input loses focus after each keystroke. A component defined inside
+        another component's body has a new type on each render, with the same
+        loss of state and focus; define components at module level. The
+        interface package's StableRowIdentity covers the same problem across
+        frameworks.
+    preserveOrReset:
+        An editor pane that shows the selected customer keeps its draft state
+        when the selection changes, because the same component stays at the
+        same position. The edits for customer A then appear on customer B.
+        Decide which behaviour the product wants: the specification, not the
+        implementation, says what happens to an unsaved draft when the user
+        moves away. To start fresh, render the form with key set to the
+        customer id. To keep unsaved drafts per record, lift them into a map
+        keyed by record id in the parent or the store, and let each form read
+        its entry.
+    fragment:
+        ```jsx
+        \\\
+        // Fragment: a new customer id gives a new form with fresh state.
+        <CustomerForm key={customer.id} customer={customer} onSave={save} />
+        \\\
+        ```
+    owner:
+        Put state in the closest common owner of every component that reads
+        it. Two siblings that each store the active filter will drift; lift
+        it once and pass it down. Leave server data in the project's data
+        cache and copy it into local state only as a draft with a clear start.
+        Put view state that users share, bookmark or expect the back button to
+        restore, such as filters, the open tab or the page, in the URL through
+        the router.
+    check:
+        Type into a row, change the sort, and confirm by record id that the
+        draft followed its record. Use two rows with the same display name, so
+        that the check cannot pass by accident. Switch the selection with an
+        unsaved draft and compare the result with the specified behaviour.

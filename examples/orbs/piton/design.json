@@ -1,0 +1,33 @@
+{
+  "generated": "by piton-build. Commit this file. Do not edit it.",
+  "source": "spec/design/index.pi",
+  "dependencies": [
+    {
+      "path": "spec/design/index.pi",
+      "fingerprint": "fnv1a64:7ab76b97e622cf2f"
+    },
+    {
+      "path": "spec/design/motion.pi",
+      "fingerprint": "fnv1a64:29b931ef302d3efd"
+    },
+    {
+      "path": "spec/design/palette.pi",
+      "fingerprint": "fnv1a64:7817638a8be29892"
+    }
+  ],
+  "value": {
+    "Motion": {
+      "description": "The shared timing of animation. Durations are in milliseconds.",
+      "pulsePeriodMs": 4200,
+      "driftPixelsPerSecond": 12,
+      "easing": "ease-in-out"
+    },
+    "Palette": {
+      "description": "The named colours of the product. Each is a hex sRGB value.",
+      "blue": "#2F6BFF",
+      "magenta": "#E0409A",
+      "teal": "#14C8B2",
+      "ink": "#10131A"
+    }
+  }
+}

@@ -507,6 +507,10 @@ fn reach_separates_reachable_from_unreachable() {
     assert!(stdout.contains("ReviewComponents"), "{stdout}");
     // No file imports the orphan. Thus the loader does not load it.
     assert!(!stdout.contains("NobodyImportsThis"), "{stdout}");
+    let (stdout, _, code) = fixture.run(&["reach", "--json"]);
+    let found: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(code, 0);
+    assert_eq!(found["neverImported"], serde_json::json!([{"file": "spec/Orphan.pi", "anchors": 1}]), "{stdout}");
 }
 
 #[test]
@@ -1783,4 +1787,109 @@ fn reach_leaves_out_tethers_unless_asked() {
         stdout.contains("2 anchors reachable, 2 unreachable (1 in 1 never-imported file)"),
         "{stdout}"
     );
+}
+
+// piton: Baseline.status
+/// An error anywhere in the specification stops each acknowledgement, and
+/// the status says so to a person and to a program.
+#[test]
+fn an_error_of_the_specification_stops_acknowledgement() {
+    let fixture = Fixture::new("ack-errors");
+    fixture.write("piton.config.pi", "use @piton/config\n\nexport piton-config Test:\n    root: ./spec\n");
+    fixture.write("spec/index.pi", "from ./app export *\n");
+    fixture.write("spec/app.pi", "export anchor Export:\n    description: The export.\n");
+    let (out, err, code) = fixture.run(&["baseline", "init"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let state = fixture.read(".piton/baseline.json");
+    assert!(!state.contains("#Export"), "a new baseline acknowledges nothing");
+
+    fixture.write("spec/index.pi", "from ./app export *\nfrom ./gone import Gone\n");
+    assert_ne!(fixture.run(&["check"]).2, 0);
+    for args in [vec!["acknowledge", "--all"], vec!["acknowledge", "Export"], vec!["baseline", "init", "--acknowledge-all"]] {
+        let (out, err, code) = fixture.run(&args);
+        assert_ne!(code, 0, "{args:?}: {out}{err}");
+    }
+    assert_eq!(fixture.read(".piton/baseline.json"), state);
+    for command in ["status", "outstanding"] {
+        let (out, err, code) = fixture.run(&[command]);
+        assert!(code != 0 && format!("{out}{err}").contains("gone"), "{command} {code}: {out}{err}");
+        let (out, _, code) = fixture.run(&[command, "--format", "json"]);
+        let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(code != 0 && !value["errors"].as_array().unwrap().is_empty(), "{command}: {out}");
+    }
+
+    fixture.write("spec/index.pi", "from ./app export *\n");
+    assert_eq!(fixture.run(&["acknowledge", "--all"]).2, 0);
+    let (out, _, code) = fixture.run(&["status"]);
+    assert!(code == 0 && out.contains("0 outstanding"), "{out}");
+}
+
+/// A declaration that the entry point no longer reaches leaves the compiled
+/// output. The status says so. A root that nothing ever reached is legal.
+#[test]
+fn a_lost_declaration_of_the_output_shows_in_the_status() {
+    let fixture = Fixture::new("ack-reach");
+    fixture.write("piton.config.pi", "use @piton/config\n\nexport piton-config Test:\n    root: ./spec\n");
+    fixture.write("spec/index.pi", "from ./app export *\nfrom ./extra export *\n");
+    fixture.write("spec/app.pi", "export anchor Export:\n    description: The export.\n");
+    fixture.write("spec/extra.pi", "export anchor History:\n    description: The undo history.\n");
+    fixture.write("spec/notes.pi", "export anchor Notes:\n    description: An independent root.\n");
+    assert_eq!(fixture.run(&["baseline", "init", "--acknowledge-all"]).2, 0);
+    let (out, _, _) = fixture.run(&["status", "--format", "json"]);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&out).unwrap()["unreached"], serde_json::json!([]), "{out}");
+
+    fixture.write("spec/index.pi", "from ./app export *\n");
+    let (out, _, code) = fixture.run(&["status", "--format", "json"]);
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let lost = value["unreached"].to_string();
+    assert!(lost.contains("History") && !lost.contains("Notes"), "{out}");
+    assert_eq!(code, 0, "it is a report, not an error");
+    assert!(fixture.run(&["status"]).0.contains("History"));
+    assert_eq!(fixture.run(&["check"]).2, 0);
+}
+
+/// A damaged baseline stops the commands that depend on it, and stays.
+#[test]
+fn a_damaged_baseline_stops_the_commands() {
+    let fixture = Fixture::new("ack-damage");
+    fixture.write("piton.config.pi", "use @piton/config\n\nexport piton-config Test:\n    root: ./spec\n");
+    fixture.write("spec/index.pi", "export anchor Export:\n    description: The export.\n");
+    fixture.write(".piton/baseline.json", "{\"version\":1,");
+    for args in [vec!["status"], vec!["outstanding"], vec!["acknowledge", "--all"], vec!["baseline", "init"]] {
+        let (out, err, code) = fixture.run(&args);
+        assert!(code != 0 && err.contains("baseline.json"), "{args:?} {code}: {out}{err}");
+    }
+    assert_eq!(fixture.read(".piton/baseline.json"), "{\"version\":1,");
+    // The tools that need no state still work.
+    assert_eq!(fixture.run(&["query", "Export"]).2, 0);
+}
+
+/// A project whose entry file is gone is broken. Each command names the file
+/// and the repair, and none creates it.
+// piton: Build.entry
+#[test]
+fn a_missing_entry_gives_an_actionable_diagnostic() {
+    let fixture = Fixture::new("no-entry");
+    fixture.write("piton.config.pi", "use @piton/config\n\nexport piton-config Config:\n    root: ./spec\n");
+    for other in [false, true] {
+        if other {
+            fixture.write("spec/other.pi", "export anchor Other:\n    description: A file that stays.\n");
+        } else {
+            fixture.mkdir("spec");
+        }
+        for args in [&["check"][..], &["build"], &["reach"], &["status"], &["list"]] {
+            let (out, err, code) = fixture.run(args);
+            let text = format!("{out}{err}");
+            assert!(!text.contains("panicked") && code != 101, "{args:?}: {text}");
+            if ["check", "build", "reach"].contains(&args[0]) {
+                assert!(code != 0 && text.contains("index.pi") && text.contains("set `entry` in piton.config.pi"), "{args:?}: {text}");
+            }
+            assert!(!fixture.exists("spec/index.pi"), "{args:?} made the entry");
+        }
+    }
+    assert_eq!(fixture.read("spec/other.pi"), "export anchor Other:\n    description: A file that stays.\n");
+    // The repair that the message gives works.
+    fixture.write("spec/index.pi", "from ./other import Other\n\nexport anchor App:\n    uses: @{Other}\n");
+    let (out, err, code) = fixture.run(&["check"]);
+    assert_eq!(code, 0, "{out}{err}");
 }

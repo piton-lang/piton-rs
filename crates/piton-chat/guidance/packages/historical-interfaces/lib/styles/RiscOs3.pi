@@ -1,0 +1,42 @@
+use @piton/guidance
+
+
+export practice RiscOs3:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of RISC OS 3 on Acorn computers: the icon bar, pale grey
+        frames, cream for the active window and bright drawn icons.
+    brief:
+        Put an icon bar across the full bottom of the screen, with devices at
+        the left and applications at the right. Use pale grey frames with a
+        cream title on the active window. Menus open at the pointer.
+    roles: [author, implementer, reviewer]
+    words: [risc os, riscos, acorn computer, acorn risc, risc pc]
+    structure:
+        - There is no menu bar. The middle mouse button opens a menu at the
+            pointer, and arrows lead to submenus and small dialogs.
+        - The title bar has a back button and a close button at the left, a
+            centred title, and a toggle size button at the right.
+        - The user drags a file icon from a small save box to a folder window,
+            and there is no file dialog.
+    controls:
+        - Version 3.1 has flat boxes with a black outline. Later versions have
+            chiselled bevels and a light stone texture.
+        - Action buttons are pale, and the default button is cream with a sunken
+            ring. A pop-up button is a small square with an arrow beside the
+            field.
+        - A selected icon inverts its colours.
+    palette:
+        - The colour #DDDDDD is for frames, menus and the icon bar, and #BBBBBB
+            for troughs.
+        - The colour #EEEEBB is for the active title and the default action.
+        - The colour #FFFFFF is for documents and #777777 for the ground of the
+            screen.
+        - Strong red, blue, green and yellow are for icons only.
+    type:
+        - Version 3.1 uses a fixed-width bitmap font. Later versions use an
+            antialiased sans serif such as Homerton.
+    icons:
+        - Icons are flat drawings with a black outline and strong colours. The
+            name of an application starts with an exclamation mark.

@@ -516,6 +516,13 @@ pub fn chain(compilation: &Compilation, anchor: AnchorId) -> Vec<Entity> {
     out
 }
 
+/// The direct dependencies of one entity, each with its relation. `None`
+/// marks structure: the properties of a whole anchor. The slice walks these
+/// edges. The query crate uses the same edges for its graph.
+pub fn direct_dependencies(compilation: &Compilation, entity: &Entity) -> Vec<(Entity, Option<Relation>)> {
+    Walker { compilation }.dependencies(entity)
+}
+
 struct Walker<'a> {
     compilation: &'a Compilation,
 }

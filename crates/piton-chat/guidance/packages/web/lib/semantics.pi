@@ -1,0 +1,110 @@
+use @piton/guidance
+
+from guidance-interface import AccessibilityBasics, KeyboardFocus, ModalFocus
+
+// Native HTML elements and web accessibility standards.
+export practice SemanticHtml:
+    discipline: WebInterfaces
+    summary:
+        Clickable div, a link that acts as a button, a form that submits by
+        accident, inputs without labels: choose the native HTML element so
+        that keyboard, focus, forms and assistive technology work without
+        extra code.
+    roles: [implementer, reviewer]
+    words: [semantic, div, onclick, landmark, landmarks, fieldset, inputmode]
+    see: [@{WebAccessibility}, @{KeyboardFocus}, @{ModalFocus}]
+    elements:
+        Pick the element by what the control does. Going to another URL is a
+        link (an a element with href): it opens in a new tab, can be copied
+        and works before scripts load. An action on the page is a button. A
+        div with an onClick handler has no focus, no Enter or Space
+        activation and no role; adding tabindex, a role and key handlers
+        rebuilds a button with gaps. A button inside a form defaults to
+        type="submit", so an icon button in a form submits it on click; give
+        buttons that do not submit type="button".
+
+        Use a form element with a submit handler, so that Enter submits,
+        browser validation runs and password managers and autofill
+        understand the fields (set autocomplete on them). Every input needs a
+        label element tied to it; a placeholder is not a label. Group radio
+        buttons in a fieldset with a legend. Choose the input type by the
+        value. type="number" suits quantities, not postal codes, card numbers
+        or other identifiers, where it drops leading zeros and the scroll
+        wheel changes the value. Use a text input with inputmode="numeric"
+        for those.
+    structure:
+        Headings express the outline, not a font size; do not skip levels to
+        get a smaller style. Use header, nav, main and footer once each per
+        page area so that screen reader users can jump between them. Use a
+        table with th cells for tabular data, never a grid of divs, which
+        loses the column headers for a screen reader. Use details and summary
+        for a simple disclosure, and a dialog element opened with showModal()
+        for a modal (ModalFocus covers focus).
+    limits:
+        A native element that cannot do what the product needs, such as a
+        combobox with rich options, justifies a custom widget. Then use the
+        component library the project has (many implement the ARIA patterns
+        already), or follow a published pattern completely: role, states,
+        keyboard and focus. A half-built custom widget is worse than the
+        plainer native one.
+    check:
+        Tab through the page and press Enter and Space on each control.
+        Open the accessibility tree in the browser's developer tools and read
+        the role and name of each control you changed. Middle-click the links.
+
+export practice WebAccessibility:
+    discipline: WebInterfaces
+    summary:
+        Web accessibility: WCAG 2.2 success criteria versus advisory ARIA
+        patterns, native elements before ARIA, accessible names, status
+        announcements, focus not obscured, drag alternatives and target size.
+    roles: [implementer, reviewer]
+    words: [wcag, aria, a11y, screenreader, nvda, voiceover, axe, accessible]
+    see: [@{SemanticHtml}, @{AccessibilityBasics}, @{KeyboardFocus}, @{ModalFocus}]
+    normative:
+        WCAG 2.2 success criteria at levels A, AA and AAA are the requirement
+        when the project or its users commit to a conformance level. The
+        WAI-ARIA Authoring Practices patterns are advice: a keyboard model
+        that differs from the pattern but works is not a failure. Automated
+        checkers such as axe or Lighthouse find a part of the problems, such
+        as missing names or low contrast of plain text; a clean run does not
+        show conformance, so do not report a page as accessible from it. A
+        reviewer names the criterion and the observation ("2.1.1 Keyboard:
+        the row menu does not open from the keyboard"), not a preference.
+    whatAriaDoes:
+        ARIA changes what assistive technology announces, never what the
+        element does. role="button" on a div still needs focus and keys.
+        Wrong ARIA misleads more than none: aria-hidden on a focusable
+        element, or role="menu" on a list of navigation links, which promises
+        an application menu keyboard model that the links do not have.
+    names:
+        An icon-only button needs a name (aria-label or visually hidden text).
+        When a control has visible text, its accessible name must contain
+        that text, so that voice control users can say what they see.
+        Connect hints and error text to the input with aria-describedby, and
+        mark the invalid field with aria-invalid.
+    announcements:
+        Announce results that appear without a focus change, such as "12
+        results" or "Saved", through a live region (role="status" or
+        aria-live="polite"). The region must exist in the page before its text
+        changes; a region inserted together with its text is often not read.
+        Do not announce every keystroke.
+    newCriteria:
+        Focus Not Obscured (2.4.11): a sticky header or cookie banner must not
+        hide the focused element; scroll-padding on the scroll container
+        helps. Dragging Movements (2.5.7): a drag to reorder needs a single
+        pointer alternative, such as move up and move down actions. Target
+        Size Minimum (2.5.8): 24 by 24 CSS pixels, or enough spacing, with the
+        exceptions that the criterion lists. Redundant Entry (3.3.7) and
+        Accessible Authentication (3.3.8): do not ask for the same data twice
+        in one process, and allow paste into password and code fields. The
+        older criteria still apply: keyboard access, visible focus (do not
+        remove the outline without a replacement; :focus-visible limits it
+        to keyboard use), contrast, reflow at 320 CSS pixels wide, and text
+        resized to 200%.
+    check:
+        Operate the changed flow with the keyboard only. Read the
+        accessibility tree in developer tools, and do a short pass with a
+        screen reader where one is available (VoiceOver, NVDA or Orca). Run
+        axe as a smoke test, then zoom to 200% and narrow the window to 320
+        CSS pixels. State which of these checks you could not run.

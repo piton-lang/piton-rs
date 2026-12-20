@@ -1,0 +1,116 @@
+use @piton/guidance
+
+from guidance-interface import ModalFocus
+
+// CSS layout under real content, and stacking, clipping and scrolling.
+export practice IntrinsicLayout:
+    discipline: WebInterfaces
+    summary:
+        Page scrolls sideways, a flex item overflows, a column gets squeezed
+        or a long name breaks the layout: use intrinsic sizing, minmax grids,
+        a zero minimum width on flex children and deliberate wrapping.
+    roles: [implementer, reviewer]
+    words: [overflow, overflowing, responsive, wrapping, truncation, ellipsis, breakpoint, breakpoints, flexbox, reflow]
+    see: [@{StackingAndScrolling}]
+    cause:
+        Flex and grid items have an automatic minimum size, so they refuse to
+        shrink below their min-content width. One unbroken URL, a long file
+        name, a pre block or a wide table then pushes the whole row wider than
+        the window, and the page gets a horizontal scrollbar. A grid track of
+        1fr has the same automatic minimum. Set min-width to 0 on the flex
+        child, or write the track as minmax(0, 1fr), and then decide what the
+        content does.
+    content:
+        Wrap user content that can contain long tokens with overflow-wrap set
+        to anywhere (URLs, identifiers, user names). Truncate with an ellipsis
+        only where the hidden part is not what tells items apart; a list of
+        file names that differ only at the end needs wrapping or a truncation
+        in the middle, and the full text must be reachable without hover,
+        since a title tooltip does not reach keyboard or touch users. Give
+        code blocks and wide tables their own horizontal scroll container, so
+        that the page around them keeps its width.
+    fragment:
+        ```css
+        \\\
+        /* Fragment: cards that fit any container width, with no breakpoints. */
+        .cards {
+          display: grid;
+          gap: 1rem;
+          grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+        }
+        .card-title { overflow-wrap: anywhere; }
+        .toolbar > .search { flex: 1; min-width: 0; }
+        \\\
+        ```
+    sizing:
+        In the fragment, 16rem is an illustrative card width, and min() keeps
+        a single column from overflowing a container narrower than that.
+        Constrain reading text with a max-width in ch or rem and centre it
+        with auto inline margins. Avoid fixed heights on anything that holds
+        text, because translations, larger user font settings and zoom all
+        make it taller. A component that sits in panes of different widths (a sidebar
+        and the main column) should respond to its container with container
+        queries rather than to the viewport. On mobile, 100vh includes the area
+        behind the browser bars; dvh or svh follow the visible area.
+    check:
+        Put a long unbroken word, a long name and an empty value into every
+        text slot you changed. Resize from 320 CSS pixels wide to a wide
+        desktop, and zoom to 200%. Compare document.documentElement.scrollWidth
+        with clientWidth in the console; a larger scrollWidth means something
+        overflows, and an outline on all elements shows which.
+
+export practice StackingAndScrolling:
+    discipline: WebInterfaces
+    summary:
+        Menu or tooltip hidden behind another panel, a z-index of 9999 that
+        changes nothing, a clipped popover, a sticky header that does not
+        stay put. Covers stacking contexts, overflow ancestors, the top layer
+        and portals.
+    roles: [implementer, reviewer]
+    words: [sticky, stacking, zindex, popover, clipped, portal, portals, overlay, overscroll]
+    see: [@{IntrinsicLayout}, @{ModalFocus}]
+    stacking:
+        z-index only orders elements inside the same stacking context. An
+        ancestor creates a new context when it has a z-index with a position,
+        opacity below 1, a transform, a filter, isolation set to isolate,
+        will-change on such a property, or contain with paint, among other
+        cases. Everything inside that ancestor is then ordered as one unit
+        against the ancestor's siblings, so no z-index on the child can lift
+        it above them. Walk up the ancestors in developer tools and find the
+        first one that creates a context; fix the order at that level. Keep a
+        small set of named layers (base, sticky, dropdown, overlay, toast) in
+        the project's tokens rather than adding larger numbers, and use
+        isolation on components to keep their internal z-index values inside.
+    clipping:
+        An ancestor with overflow hidden, auto or clip cuts off a descendant
+        popover whatever its z-index. A menu inside a card with rounded,
+        clipped corners or in a scrolling table row is cut at the edge. In
+        order of preference, use the top layer (a dialog opened with
+        showModal() or an element with the popover attribute, which render
+        above all other content without moving in the DOM), the component
+        library's positioned popover, or a portal to the end of the body.
+        A portal needs its own positioning and keeps the focus order of where
+        it is rendered; in React, events from a portal still bubble through
+        the React tree, not the DOM tree. Check the browser targets before
+        you rely on newer features such as CSS anchor positioning.
+    sticky:
+        A sticky element sticks inside its nearest scroll container and only
+        within its parent's box. It fails when an ancestor between it and the
+        intended scroller has overflow hidden or auto (that ancestor becomes
+        the scroller), when no top or other inset is set, or when its parent
+        is no taller than the element. overflow set to clip clips without
+        creating a scroll container, so sticky children still work.
+    scrolling:
+        Give each pane one obvious scroll container. Use overscroll-behavior
+        set to contain on a modal or side panel so that reaching its end does
+        not scroll the page behind it, and scrollbar-gutter set to stable
+        where a scrollbar that appears would shift the layout. A modal dialog
+        makes the rest of the page inert but does not by itself stop the page
+        from scrolling. Under a sticky header, set scroll-padding-top on the
+        scroller (and scroll-margin-top on anchor targets) so that focused
+        and linked elements are not hidden beneath it.
+    check:
+        Open each menu, tooltip and popover from the last row of a scrolled
+        table, near the window edges and inside a modal. Tab through content
+        under the sticky header and confirm that the focused element stays
+        visible.

@@ -1,0 +1,357 @@
+use @piton/guidance
+
+from ./specify import VisualSpecification
+from ./visual import
+    GeneratedUiFailures,
+    GroupingAndClutter,
+    VisualHierarchy
+
+// The entry point of interface work and the decisions before any styling.
+export domain-guidance InterfaceDesign:
+    discipline: VisualDesign
+    companions: [VisualHierarchy, GroupingAndClutter, TypographySystem, ColorRoles, DenseVsExpressive]
+    verifiedBy: [VisualCheckProcedure]
+    summary:
+        Work on screens: purpose, composition, visual direction, hierarchy,
+        clutter and redesign of an existing interface.
+    brief:
+        Start from the work the screen supports, not from a style. Name the
+        user, the primary task and what must stay visible, then choose a
+        composition that fits. In an existing product, audit screens and tokens
+        and fix relationships before adding a new visual language. Judge every
+        decision at real size with real content and the application chrome, and
+        when a screen feels cluttered, remove before you add.
+    roles: [author, implementer, reviewer]
+    words: [redesign, restyle, rebrand, typography, spacing, cluttered, cramped, aesthetic, aesthetics, ugly, mockup, styling, polished, professional, beautiful, look professional, visual design]
+    see: [@{VisualSpecification}, @{ScreenPurpose}, @{CompositionPatterns}, @{RedesignExisting}, @{VisualDirection}, @{VisualHierarchy}, @{GroupingAndClutter}, @{GeneratedUiFailures}]
+    approach:
+        Start from the work that the screen supports, not from a style. Name who
+        uses it, the primary task and what must stay visible, then choose a
+        composition that suits the task. In an existing product, audit its
+        screens and tokens and fix relationships before you add a new visual
+        language. Judge each visual decision at real size, with real content and
+        the application chrome: what reads first, second and third, what belongs
+        together, and which colours carry state. When a screen feels cluttered,
+        remove before you add.
+
+        The specification has the character, the theme and the screens. Use its
+        values. The implementer makes the craft decisions below that level and
+        reports a value that does not work on the real screen. The reviewer
+        compares rendered evidence with the specification, and says which visual
+        claims rest on source alone.
+    author:
+        Decide for each screen who uses it, the one task that it serves, and
+        what stays in view. Write what a person sees first and second. For an
+        existing product, write what must stay recognizable before you write
+        what changes. When the user says that a screen is cluttered, say what
+        leaves the screen or moves one step away, not only that it must be
+        calmer.
+
+export practice ScreenPurpose:
+    discipline: VisualDesign
+    summary:
+        Before a layout: who uses the screen, the primary task, what users
+        compare, how often they return, what can go wrong, what must stay
+        visible.
+    brief:
+        Before arranging anything, derive from the request, the specification
+        and the data who uses the screen, its primary task as one verb, what
+        users compare, how often they return, what can go wrong and what must
+        stay visible. Do not send a questionnaire; ask only when the answer
+        would change the composition. Put compared values on a shared edge in
+        the same units, and favour stable placement and density for daily users.
+    roles: [author, implementer, reviewer]
+    words: [wireframe, persona, personas]
+    see: [@{CompositionPatterns}, @{VisualHierarchy}]
+    questions:
+        Derive six answers from the request, the specification, the data and the
+        current product before you arrange anything. Do not send the user a
+        questionnaire. Ask one question only when its answer would change the
+        composition and no evidence settles it.
+
+        - Who uses it. An operator in the eighth hour of a shift and a visitor
+            who comes once need different screens. Look at the names in the
+            specification, the existing navigation and who creates the data.
+        - The primary task. Name it with one verb: triage, compare, edit, buy,
+            monitor, configure. One verb per screen; the other tasks get
+            secondary places.
+        - What users compare. Prices across rows, two versions of a document, a
+            value against its limit, today against yesterday. Values that users
+            compare must sit on a shared edge, in the same units and the same
+            format.
+        - How often they return. Daily users learn positions, so stable
+            placement and density beat explanation. A yearly flow needs
+            explanation and one obvious next step.
+        - What can go wrong, and its cost. Stale data, an action on the wrong
+            item, a partial failure that looks like success. The cost decides
+            what gets prominence, confirmation or undo.
+        - What must be visible without interaction. The current selection,
+            unsaved changes, the connection state, the total. Everything else
+            can sit one action away.
+    grounds:
+        Read the cardinality of the data: three items and thirty thousand items
+        need different screens. Read the error paths in the code, since they
+        name what can go wrong. In an existing screen, the controls that users
+        already reach for are evidence of the primary task.
+    failureExample:
+        A preferences screen arrives with a hero heading, a subtitle and three
+        feature cards, because the template had them. Users come to it to change
+        one value and leave. The better screen is the list of settings with
+        their current values visible and a filter, because the task is to find
+        and change, not to be persuaded.
+    implementer:
+        Rank the regions of the screen by these answers before you choose sizes
+        or colours.
+    reviewer:
+        Check that the first read of the rendered screen serves the primary
+        task.
+    author:
+        Derive the answers from the request and the data. Ask only when an
+        answer would change the whole screen.
+
+        - Who uses it, and how often they return. Daily users need stable places
+            and more on the screen. A person who comes once needs one clear next
+            step.
+        - The primary task, as one verb, such as compare, edit or choose. Give
+            that task the largest region.
+        - What users compare. Put it side by side, in the same units.
+        - What can go wrong at what cost. That decides what needs a warning or
+            an undo.
+        - What must be in view without a click, such as unsaved changes, the
+            total or the connection.
+
+        Write each answer that matters as a statement about the screen.
+
+export practice CompositionPatterns:
+    discipline: VisualDesign
+    summary:
+        Choosing a screen composition: workstation, directory, first-run flow,
+        editor, admin tool, public site, mobile or small utility, and when each
+        is the wrong choice.
+    brief:
+        Choose the composition per screen from its primary task, among
+        workstation, directory, first-run flow, editor, admin tool, public site,
+        mobile and small utility, and know when each is wrong. A cockpit hides
+        the one answer from an occasional user, a card grid wastes space on
+        three items, a wizard hides choices users must compare, and a hero does
+        not belong above a work surface. The region of the primary task must be
+        the largest or the first read.
+    roles: [author, implementer, reviewer]
+    words: [workstation, onboarding, wizard, landing, backoffice]
+    see: [@{ScreenPurpose}, @{DenseVsExpressive}]
+    patterns:
+        - Workstation. Persistent panes, stable controls, a keyboard path for
+            each frequent action, and most of the space for the work. It suits
+            daily expert use with many objects. It is wrong for an occasional
+            user with one question: a cockpit hides the one answer.
+        - Directory or catalogue. Items of one shape, comparable attributes on
+            shared edges, visible filters and sort. It suits scanning and
+            choosing. It is wrong when the items are few, not comparable, or
+            edited in depth; three items in a grid of cards waste the space that
+            a short list would use well.
+        - First-run flow. One clear next action, visible progress, and a way to
+            leave and come back. It is wrong for returning users and for choices
+            that the user must compare, because a wizard hides one step while
+            the user decides the next.
+        - Editor. A central work surface that stays put, tools that do not move,
+            and inspectors that follow the selection. It is wrong when the
+            "document" is a handful of fields; a form is clearer.
+        - Admin tool. Tables, bulk actions, an audit trail and safe destructive
+            operations. Plain beats expressive. It is wrong to give it marketing
+            composition, and wrong to expose its density to customers.
+        - Public site. Narrative order, persuasive hierarchy, imagery, readable
+            measures and a fast first paint. Its tall hero and generous space
+            are wrong above a work surface.
+        - Mobile. One primary column, primary actions within reach, platform
+            navigation conventions, and secondary detail one step away. A
+            shrunken desktop layout is wrong, and so is hiding the comparison
+            that the task needs.
+        - Small utility. One window, few controls, an immediate result. It needs
+            no navigation chrome, dashboard or onboarding.
+    mixing:
+        A product holds several patterns: an admin tool has a dashboard, an
+        editor has a first-run state. Choose per screen and keep the shared
+        navigation consistent.
+    check:
+        Say the primary task of the screen in one sentence and point at the
+        region where it happens. If that region is not the largest or the first
+        read, the composition does not fit the task.
+    author:
+        Choose the kind of each screen and name it in the specification.
+
+        - A workstation has fixed panes and many controls in view. It suits
+            daily expert work.
+        - A directory has items of one shape with filters and sort. It is wrong
+            for three items.
+        - An editor has a central surface that stays in place, with tools around
+            it.
+        - A first-run flow has one next step at a time. It is wrong when the
+            user must compare choices.
+        - An administration tool has plain tables, actions on many items and a
+            history.
+        - A public site has a story, large pictures and much space. It is wrong
+            above a work surface.
+        - A small utility has one window, few controls and an instant result. It
+            needs no navigation.
+
+        Say which region is the largest, what stays in view, and what a narrow
+        window does.
+
+export practice RedesignExisting:
+    discipline: VisualDesign
+    summary:
+        Redesigning or restyling an existing product: audit screens and tokens
+        first, keep navigation and muscle memory, translate references into
+        relationships, respect asset licences.
+    brief:
+        Audit before restyling. List the colour, type, spacing and radius tokens
+        and find literal values outside them, since those inconsistencies often
+        cause the dated look; consolidate them and fix hierarchy and grouping
+        first. Keep navigation, positions of frequent controls, shortcuts and
+        terms, because moving them costs every returning user. Extract
+        relationships from references instead of copying layouts, and check the
+        licence of every font, icon set and image.
+    roles: [author, implementer, reviewer]
+    words: [redesign, restyle, rebrand, revamp, facelift, modernize]
+    see: [@{VisualDirection}, @{GroupingAndClutter}]
+    audit:
+        Before you add a visual language, list what exists: the colour, type,
+        spacing and radius tokens, the components and their variants, and the
+        literal colours and sizes in the code outside those tokens. The literals
+        are the inconsistencies, and they are often the real cause of a "dated"
+        or "messy" impression. Consolidate the tokens and fix hierarchy and
+        grouping first; then decide whether a new language is still needed.
+    keep:
+        Navigation structure, the positions of frequent controls, shortcuts,
+        terminology and the one or two traits that users recognize as the
+        product. Muscle memory is a feature: a frequent control that moves costs
+        every returning user. Move one only when the audit shows a task problem,
+        and say why in the report.
+    references:
+        A reference ("like this site", a screenshot, a well-known product)
+        describes relationships, not a layout to copy. Extract them: the
+        contrast between surfaces, the spacing rhythm, the proportions of panes,
+        the type scale and pairing, the density, the feel of feedback and
+        motion. Apply them to your own content in an original composition. Do
+        not reproduce its layout, illustrations, copy or logos.
+    assets:
+        Use the assets that the user provided. Check the licence of each font,
+        icon set and image before it ships: some fonts forbid web embedding,
+        some icon sets require attribution. Never take images from search
+        results into the product. When the licence is unknown, use a placeholder
+        and say so.
+    implementer:
+        Migrate tokens in steps and keep each screen working between steps.
+    reviewer:
+        Compare the same screens with the same data before and after, and walk
+        the frequent tasks by their old paths.
+    author:
+        Write two things apart. First what must stay, such as the navigation,
+        the places of frequent controls, shortcuts, terms and the traits that
+        people recognize. Then what changes, as a new theme and as changes of
+        the screens that the user named.
+
+        When the user gives a reference, write the relations that make it work,
+        such as contrast, rhythm, density and type, and not its layout. Say
+        where each font, icon set and picture comes from and that its licence
+        permits the use.
+
+export practice VisualDirection:
+    discipline: VisualDesign
+    summary:
+        Choosing a visual direction: what feels dominant, quiet, playful,
+        precise or tactile, turning adjectives into concrete choices, deciding
+        when the user delegates.
+    brief:
+        Pick one or two qualities and turn each into concrete properties; an
+        adjective that changes no property did nothing. Dominant means one
+        element outranks the rest in scale or contrast, quiet means few type
+        sizes and colour kept for state, precise means a strict grid and tabular
+        figures. When the user gives no direction, derive it from the purpose,
+        state it in one sentence and build it instead of offering a list of
+        styles.
+    roles: [author, implementer, reviewer]
+    words: [vibe, moodboard, playful, minimalist, elegant, sleek, personality]
+    see: [@{DenseVsExpressive}, @{RedesignExisting}]
+    adjectives:
+        Choose one or two qualities and give each a concrete job. An adjective
+        that changed no property did nothing.
+
+        - Dominant means one element has a scale, contrast or saturation that
+            nothing else has, and everything else steps down.
+        - Quiet or restrained means few type sizes, neutral surfaces, colour
+            kept for state, and grouping done by space.
+        - Precise means a strict grid, tabular figures, thin rules, consistent
+            small radii, and short, functional motion.
+        - Playful means varied rhythm, rounder shapes, illustration, and
+            expressive motion at chosen moments, kept away from repeated tasks.
+        - Tactile means visible depth, clear pressed states, materials, and
+            sound or haptics where the platform offers them.
+    delegation:
+        When the user says "make it look good" or gives no direction, decide.
+        Derive the direction from the purpose: a workstation leans precise and
+        quiet, a consumer first impression can be playful. State the direction
+        in one sentence and the choices it implies, build it, and show it. Do
+        not ask the user to choose a style from a list.
+    author:
+        Turn each adjective of the user into things that a person can see, and
+        write these.
+
+        - Calm means few sizes of text, neutral surfaces, colour kept for state,
+            and much space.
+        - Precise means a strict grid, thin lines, small equal corners, figures
+            of one width and short motion.
+        - Playful means varied shapes, strong colours, pictures, and motion at
+            chosen moments.
+        - Tactile means depth with one light, clear pressed states and real
+            materials.
+        - Bold means one element with a size or a contrast that nothing else
+            has.
+
+        Choose one or two. An adjective that changes no value in the theme has
+        done nothing.
+
+export practice DenseVsExpressive:
+    discipline: VisualDesign
+    summary:
+        Dense professional tools versus expressive consumer surfaces: density,
+        decoration, motion, and the test of removing the accent colour.
+    brief:
+        Choose density per region, not per product. Professional tools for daily
+        users favour more rows, small legible type, stable controls and short
+        functional motion; expressive consumer surfaces favour larger type,
+        imagery and generous space. Density works only when alignment and
+        typography carry the structure. Render in greyscale or replace the
+        accent with grey, and if hierarchy, selection or status collapse, fix
+        the structure before using colour for brand.
+    roles: [author, implementer, reviewer]
+    words: [dense, density, expressive, compact]
+    see: [@{CompositionPatterns}, @{VisualDirection}]
+    difference:
+        A professional tool serves users who return daily, compare many values
+        and learn shortcuts. Density is a feature there: more rows in view,
+        small but legible type, controls that stay put, little decoration and
+        short functional motion. An expressive consumer surface serves fewer
+        tasks and a first impression: larger type, imagery, generous space and
+        motion at chosen moments.
+
+        Choose per region, not per product. An expressive product still has
+        dense screens such as order history, and a dense tool can have an
+        expressive empty state.
+    density:
+        Density works only when alignment and typography carry the structure.
+        Dense content with irregular spacing reads as clutter, not as power. A
+        density setting is a product decision for the author; it suits a product
+        whose users differ in need, not a way to avoid a choice.
+    accentTest:
+        Render the screen in greyscale, or replace the accent with a neutral
+        grey. Hierarchy, grouping, selection and status must survive through
+        weight, size, position, shape and text. If the design collapses, the
+        colour carried the structure; fix the structure, and the accent is then
+        free to express the brand.
+    author:
+        Say for each screen how dense it is, because an application can have
+        both. A tool for daily work shows many rows, small clear text and little
+        decoration. A first impression uses large type, pictures and space. Give
+        the theme the size of text and the height of a row that follow from it.
+        Add a setting for density only when the user asks for one.

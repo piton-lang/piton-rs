@@ -1,0 +1,35 @@
+use @piton/guidance
+
+
+export practice MagicCap:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Magic Cap from General Magic: a drawn desk in a room, with
+        real objects and a row of tools at the bottom.
+    brief:
+        Show a place, not a list. Draw a desk with a telephone, a card file, a
+        notebook and letters, and let a touch on an object open it. Keep a fixed
+        row of tools at the bottom.
+    roles: [author, implementer, reviewer]
+    words: [magic cap, general magic, sony magic link]
+    structure:
+        - The top bar has the name of the place at the left, the date at the
+            centre and the way back at the right with a hand that points.
+        - Rooms are along a hallway, and buildings are along a street. The user
+            goes between them to change the subject.
+        - Seven large tool buttons are in one row at the bottom, such as a
+            stamp, a lamp, a bag and a keyboard.
+    controls:
+        - The objects are the controls. Text labels are only on small plates or
+            on the objects.
+    palette:
+        - The first devices had only greys. The colour version has #C0C0C0 for
+            the tools, #808000 for the desk and a pale cyan wall.
+        - The colour #000000 is for the outlines of all objects.
+    type:
+        - A bold bitmap sans serif is for names and labels, and a serif for the
+            date.
+    icons:
+        - Objects are drawn with a black outline and a friendly oblique view,
+            and all have the same light.

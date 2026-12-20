@@ -199,7 +199,7 @@ fn rendered_files(compilation: &Compilation, renderer: Adapter) -> Vec<OutputFil
 fn emitted_modules(compilation: &Compilation) -> Vec<ModuleId> {
     let reachability = reach::from_entry(compilation);
     let mut modules: BTreeSet<ModuleId> = BTreeSet::new();
-    modules.insert(compilation.resolution.entry);
+    modules.extend(compilation.entry());
     for reached in &reachability.reached {
         modules.insert(compilation.store().anchor(reached.anchor).module);
     }

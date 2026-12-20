@@ -1,0 +1,14 @@
+use @piton/config
+use @piton/packaging
+
+// The guidance package egui. Install it with piton tether guidance:egui.
+export piton-config Config:
+    root: ./lib
+    packages:
+        - {Package}
+
+piton-package Package:
+    name: guidance-egui
+    root: ./lib
+    dependencies:
+        - guidance:desktop

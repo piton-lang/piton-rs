@@ -1,0 +1,16 @@
+[package]
+name = "piton-query"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Deterministic semantic queries over a compiled Piton project: declarations, provenance, dependencies, fingerprints, structural differences and impact"
+
+[dependencies]
+piton-core.workspace = true
+piton-syntax.workspace = true
+piton-compile.workspace = true
+piton-emit.workspace = true
+indexmap.workspace = true
+serde.workspace = true
+serde_json.workspace = true

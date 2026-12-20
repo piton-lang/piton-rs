@@ -1,0 +1,526 @@
+use @piton/guidance
+
+from guidance-desktop import
+    CustomControlAccess,
+    DesktopUi,
+    PixelsAndScale,
+    UiThreadWork
+
+// The entry point of egui work. The dependencies egui and eframe select it.
+export domain-guidance Egui:
+    discipline: EguiDevelopment
+    verifiedBy: [InterfaceVerification]
+    companions: [EguiIds, EguiInputOwnership, EguiPaintAndText, EguiRepaintAndIdle, EguiFrameCost, EguiTheme]
+    summary:
+        egui and eframe: immediate-mode ids, input ownership, painting, repaint
+        and idle CPU, and per-frame cost.
+    brief:
+        egui rebuilds the interface every frame and keys its small widget state
+        by Id, so give looped widgets stable ids from the record key, decide who
+        consumes each input before another reader sees it, request a repaint
+        when a worker finishes instead of repainting every frame, and keep
+        per-frame work proportional to what is visible. Read the egui version in
+        Cargo.lock and check that version's docs before writing a call from
+        memory, since APIs are renamed between releases.
+    roles: [author, implementer, reviewer]
+    dependencies: [egui, eframe, egui_extras, egui-winit, egui-wgpu]
+    words: [egui, eframe, immediate mode]
+    see: [@{EguiIds}, @{EguiInputOwnership}, @{EguiTheme}, @{EguiDrawnSurfaces}, @{EguiPaintAndText}, @{EguiRepaintAndIdle}, @{EguiFrameCost}, @{DesktopUi}]
+    orientation:
+        egui rebuilds the whole interface from your app state on every frame and
+        keeps only small widget state, keyed by Id. Four consequences cause most
+        egui bugs: widget state follows the Id, not the item; input goes to
+        whoever reads or consumes it first in the frame; nothing repaints
+        without input or a repaint request; and everything in the frame function
+        runs every frame.
+    author:
+        Because egui draws again only after input or a repaint request, state
+        motion, live data and idle behaviour as requirements when the user cares
+        about them: what moves, when it stops, and what the window does while
+        nothing changes.
+    practice:
+        egui renames APIs between releases. Read the egui version in Cargo.lock
+        and check that version's docs before you write a call from memory.
+
+export practice EguiIds:
+    discipline: EguiDevelopment
+    verifiedBy: [DefectVerification]
+    companions: [StableRowIdentity, KeyboardFocus]
+    summary:
+        egui state jumps to the wrong row after insert, delete or sort, or an
+        "ID clash" warning appears: stable ids with push_id and id_salt.
+    brief:
+        Positional ids follow the loop index, so after an insert, delete or sort
+        a header's open state, a scroll offset, a drag or text focus lands on
+        another row. Wrap each item in ui.push_id with the record's stable key,
+        never the index or the display label, and give stateful containers
+        distinct id_salt values. Treat the red id clash warning as a defect.
+        Keep drafts and selection in the app struct keyed by record key, not in
+        egui memory.
+    roles: [implementer, reviewer]
+    words: [clash, reorder, reorders, wrong row, sort, sorting, focus jumps, id clash, stable id]
+    see: [@{EguiInputOwnership}, @{Egui}]
+    cause:
+        A widget without an explicit Id gets one from its parent scope and its
+        position in the call order. Inside a loop, that position is the loop
+        index. When an item is inserted, removed or sorted, the open state of a
+        collapsing header, a scroll offset, a text cursor or a drag in progress
+        stays with the index and appears on a different item. Text edit focus
+        moves the same way, so the user keeps typing into another row.
+    remedy:
+        Wrap each item in a scope salted with the record's stable key. Do not
+        salt with the loop index or the display label; labels repeat.
+
+        ```rust
+        \\\
+        // Fragment: each row's widget state follows row.key, not its index.
+        for row in &mut self.rows {
+            ui.push_id(row.key, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(&row.name);
+                    ui.text_edit_singleline(&mut row.draft);
+                });
+            });
+        }
+        \\\
+        ```
+
+        Containers that keep state take an explicit salt: ScrollArea and
+        CollapsingHeader have id_salt, ComboBox has from_id_salt, and Grid takes
+        its salt in new. Two of them with the same salt under one parent share
+        state. Older releases spelled these id_source.
+    idClashes:
+        Debug builds draw a red warning on screen when two widgets claim one Id
+        in the same pass (Options::warn_on_id_clash). Treat it as a defect and
+        give the widgets distinct salts; do not switch the warning off.
+    ownState:
+        State that matters (drafts, selection, anything saved) belongs in your
+        app struct, keyed by record key. egui's memory store suits small view
+        state such as a popup's open flag; key it with an Id built from the
+        record key.
+    versionNotes:
+        Names move between releases. In egui 0.38, Ui::id is deprecated in
+        favour of scope_id, and eframe apps implement App::ui where older
+        releases implemented update. Check the installed version.
+    checks:
+        Open a header or focus a text edit in the middle row, then sort, insert
+        above it and delete a neighbour. Use two rows with the same label. The
+        open or focused state must stay with the same record.
+
+export practice EguiInputOwnership:
+    discipline: EguiDevelopment
+    summary:
+        egui shortcuts fire while typing in a text field, drags stop at the
+        widget edge, wheel scroll fights canvas zoom: who consumes input.
+    brief:
+        Every reader sees the frame's input until someone consumes it, so skip
+        plain-key shortcuts while egui wants keyboard input and read modified
+        shortcuts with consume_shortcut, minding the order relative to panels.
+        Commit fields on lost_focus together with Enter pressed. Capture the
+        start value on drag_started, commit on drag_stopped, restore it on
+        Escape, and hit-test drop targets against recorded rects rather than
+        hovered. Inside a ScrollArea, let the wheel scroll and a modifier wheel
+        or pinch zoom.
+    roles: [implementer, reviewer]
+    words: [shortcut, shortcuts, drag, dragging, zoom, pinch]
+    see: [@{EguiIds}, @{CustomControlAccess}]
+    shortcuts:
+        In egui every reader sees the frame's input until someone consumes it. A
+        global shortcut read with key_pressed fires while a text edit has focus,
+        so Delete removes the selected record while the user meant to delete a
+        character. Decide each shortcut's owner. Skip plain-key app shortcuts
+        while egui wants keyboard input (egui_wants_keyboard_input on Context in
+        0.38; older releases call it wants_keyboard_input). Read modified
+        shortcuts with consume_shortcut on the input, so that a widget later in
+        the frame does not also act on them. Order matters: consuming before the
+        panels run takes the key from text fields; reading after them sees keys
+        that a text edit has already used.
+    commitOnEnter:
+        For a field that commits on Enter, check lost_focus on the response
+        together with Enter pressed in the input. lost_focus alone also fires
+        when the user clicks elsewhere, which may be a commit or a cancel by
+        your product's rules.
+    drags:
+        A drag belongs to the widget where it started, even when the pointer
+        leaves its rect. Capture the model's starting value on drag_started,
+        commit on drag_stopped, and on Escape restore the captured value.
+        drag_delta is the movement since the previous frame, not since the
+        start: add it each frame to a running value, or set the value from the
+        captured start plus the total movement. Never add a per-frame delta to
+        the captured start value. Recent egui releases have total_drag_delta for
+        the total; in older releases, take it from press_origin of the pointer.
+        Check which one the locked version has. Do not use hovered to find a
+        drop target during a drag; hit-test the pointer position against target
+        rects that you recorded.
+    overlaps:
+        When interactive rects overlap, egui decides which one gets the pointer
+        from the widget rects it knows. A canvas that senses clicks over its
+        child widgets can swallow their clicks. Give the background its sense
+        first and the children after it, and check which one wins in the running
+        app.
+    scrollAndZoom:
+        A ScrollArea consumes the scroll delta. A zoomable canvas inside it
+        must decide: the wheel scrolls, and a modifier plus wheel or a pinch
+        zooms (zoom_delta on the input already reports both). By default,
+        command plus and minus zoom the whole UI (Options::zoom_with_keyboard);
+        turn it off if the canvas uses those keys.
+    checks:
+        Type each app shortcut key into a focused text field. Drag out of the
+        window and release. Press Escape in the middle of a drag. Scroll and
+        pinch over a canvas inside a scroll area.
+
+export practice EguiPaintAndText:
+    discipline: EguiDevelopment
+    summary:
+        egui custom painting: shapes in the wrong order or bleeding into
+        neighbours, popups under panels, text measurement with galleys, wrapping
+        and truncation.
+    brief:
+        Allocate space with allocate_painter or allocate_exact_size before
+        painting, and use painter_at for a clipped canvas. Shapes draw in
+        insertion order, so reserve a Noop shape slot and set it after laying
+        out content of unknown size. Paint popups and drag previews in a higher
+        layer order, not the panel's layer. Measure text with galleys and
+        rebuild them when colour or scale changes, and choose wrap, truncate or
+        extend per label in horizontal layouts.
+    roles: [implementer, reviewer]
+    words: [painter, galley, clip, wrapping, truncate]
+    see: [@{PixelsAndScale}, @{EguiFrameCost}]
+    allocateFirst:
+        Allocate the space before you paint in it (allocate_painter or
+        allocate_exact_size). Painting outside the allocated rect draws over
+        neighbours and leaves layout unaware of the size. painter_at gives a
+        painter clipped to the intersection of a rect and the current clip rect;
+        use it for a custom canvas.
+    paintOrder:
+        Within a layer, shapes appear in the order you add them. A row
+        background must be behind the row's content, but its size is known only
+        after the content is laid out. Reserve a slot first and fill it
+        afterwards.
+
+        ```rust
+        \\\
+        // Fragment: paint a background behind content of unknown height.
+        let slot = ui.painter().add(egui::Shape::Noop);
+        let inner = ui.vertical(|ui| self.row_contents(ui));
+        let rect = inner.response.rect;
+        ui.painter().set(slot, egui::Shape::rect_filled(rect, 4.0, fill));
+        \\\
+        ```
+
+        Popups, drag previews and overlays belong in a higher layer, painted
+        with a painter from Context::layer_painter and a LayerId of a higher
+        Order (for example Foreground or Tooltip). In the panel's own layer,
+        they are clipped by the panel and covered by later panels.
+    measuringText:
+        Measure text with a galley: Painter::layout_no_wrap or layout returns an
+        Arc of Galley whose size you can use for placement, and Painter::galley
+        paints it. Layout is memoized, so asking again for the same text, font
+        and width in the next frame is cheap. A galley has colour and scale
+        built in; do not keep one across frames unless you rebuild it when those
+        change.
+    wrapping:
+        Labels in a horizontal layout do not wrap by default and push the layout
+        wider. Choose per label: Label::wrap for prose, Label::truncate for
+        names in a fixed column (it shows the full text on hover by default),
+        extend only where the parent may grow. The default fonts cover few
+        scripts; text in other scripts shows boxes until you add fonts. Check
+        what your egui version does for right-to-left and complex scripts before
+        you promise them.
+    pixelSnapping:
+        For one-pixel separators, Painter::round_to_pixel_center places a
+        coordinate on a physical pixel centre. PixelsAndScale explains why.
+    checks:
+        Look at the result with long names, an empty value, a narrow window and
+        a fractional scale. Open a popup near a panel edge.
+
+export practice EguiRepaintAndIdle:
+    discipline: EguiDevelopment
+    summary:
+        egui results from a thread appear only after the mouse moves, an
+        animation stalls, or the app uses CPU while idle: request_repaint.
+    brief:
+        eframe runs a frame only on input or a repaint request. Give a worker a
+        cloned Context and call request_repaint after it sends, and drain
+        results with try_recv, never a blocking recv. Never request a repaint on
+        every frame, which keeps a CPU core and the GPU busy while idle. Request
+        frames for your own animation only while it runs, use
+        request_repaint_after for clocks and countdowns, and draw a Spinner only
+        while work actually runs.
+    roles: [implementer, reviewer]
+    words: [repaint, repaints, idle, spinner, animation]
+    see: [@{UiThreadWork}, @{EguiFrameCost}]
+    model:
+        eframe runs the frame function when input arrives or a repaint was
+        requested, and otherwise sleeps. Three defects follow. A worker sends a
+        result and nothing shows until the user moves the mouse, because no one
+        requested a repaint. An animation advances only while the mouse moves. A
+        request_repaint at the top of every frame keeps a CPU core and the GPU
+        busy at the display rate while nothing changes.
+    workers:
+        The Context is cheap to clone and can be used from another thread. Give
+        the worker a clone, and let it request a repaint after it sends.
+
+        ```rust
+        \\\
+        // Fragment: the worker wakes the UI after it sends its result.
+        let ctx = ui.ctx().clone();
+        let tx = self.results_tx.clone();
+        let generation = self.generation;
+        std::thread::spawn(move || {
+            let result = load(&path);
+            let _ = tx.send((generation, result));
+            ctx.request_repaint();
+        });
+
+        // In the frame function: drain without blocking, drop stale results.
+        while let Ok((generation, result)) = self.results_rx.try_recv() {
+            if generation == self.generation {
+                self.apply(result);
+            }
+        }
+        \\\
+        ```
+
+        Never call a blocking recv in the frame function. UiThreadWork covers
+        generations and cancellation.
+    animation:
+        egui's own animation helpers (animate_bool and its relatives) request
+        frames while they run. For your own animation, request a repaint only
+        while it is in progress and stop when it reaches its end. For a clock or
+        a countdown, call request_repaint_after with the time until the next
+        visible change instead of repainting continuously. A Spinner keeps
+        requesting frames while it is drawn, so draw it only while work actually
+        runs. With several viewports, request_repaint_of wakes a specific one.
+    checks:
+        Leave the app idle with a document open and watch CPU use in a process
+        monitor. Start background work, keep the mouse still, and confirm the
+        result appears. Finish an animation and confirm repaints stop.
+
+export practice EguiFrameCost:
+    discipline: EguiDevelopment
+    summary:
+        A large egui list or table makes every frame slow: reduce per-frame work
+        and allocation without showing stale text after a theme, scale, locale
+        or data change.
+    brief:
+        Build only the visible rows with ScrollArea show_rows or the egui_extras
+        table rows call, and measure before adding a cache. Do not format every
+        string or keep galleys at load, since they go stale on edits and on
+        locale, theme, font or scale changes. Key any cache on exactly its
+        inputs, such as a data revision owned by the model plus the locale,
+        leave text layout to egui's galley cache, and read colours from the
+        visuals each frame.
+    roles: [implementer, reviewer]
+    words: [jank, laggy, virtualize, virtualise, invalidation, drag, dragging, sluggish, slow, frame time, responsive]
+    see: [@{EguiPaintAndText}, @{EguiRepaintAndIdle}, @{EguiIds}]
+    intent:
+        A ledger view shows thousands of entries with formatted amounts and
+        dates. Every frame formats every entry and lays out every label, so
+        scrolling and typing lag. The goal is less work per frame with the same
+        output, not zero allocations: egui itself allocates per widget.
+    firstStep:
+        Build only the visible rows. ScrollArea::show_rows takes a row height
+        and a row count and calls you with the visible range; egui_extras tables
+        have a similar rows call. This alone usually removes most of the cost.
+        Measure before you add a cache.
+    temptingMistake:
+        The tempting second step is to format all strings once at load, or to
+        keep the galleys. Formatted strings go stale when the user edits an
+        entry or switches locale. Galleys go stale on a theme change, a font
+        change or a new scale factor, because colour and pixel size are built
+        into them. Both show the old value until something unrelated rebuilds
+        it, and a quick visual check misses them.
+    betterChoice:
+        Cache only what is costly, and key the cache with exactly what the
+        cached value depends on. Formatted text depends on the data and the
+        locale, not on the theme or scale, so its key holds a data revision and
+        the locale. Leave text layout to egui's memoized galley cache and read
+        colours from the visuals each frame.
+
+        ```rust
+        \\\
+        // Fragment: derived row text that rebuilds when its inputs change.
+        #[derive(Clone, PartialEq)]
+        struct TextKey {
+            revision: u64, // Ledger increments it at each mutation.
+            locale: Locale,
+        }
+
+        #[derive(Default)]
+        struct RowTextCache {
+            key: Option<TextKey>,
+            rows: Vec<RowText>,
+        }
+
+        impl RowTextCache {
+            fn get(&mut self, key: TextKey, ledger: &Ledger) -> &[RowText] {
+                if self.key.as_ref() != Some(&key) {
+                    self.rows.clear();
+                    self.rows.extend(ledger.entries().iter().map(|e| RowText::new(e, &key.locale)));
+                    self.key = Some(key);
+                }
+                &self.rows
+            }
+        }
+
+        // In the frame function.
+        let key = TextKey { revision: self.ledger.revision(), locale: self.locale.clone() };
+        let rows = self.row_text.get(key, &self.ledger);
+        let row_height = ui.text_style_height(&egui::TextStyle::Body);
+        egui::ScrollArea::vertical().show_rows(ui, row_height, rows.len(), |ui, range| {
+            for text in &rows[range] {
+                ui.push_id(text.entry_key, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(text.date.as_str());
+                        ui.label(text.amount.as_str());
+                    });
+                });
+            }
+        });
+        \\\
+        ```
+    whatDistinguishesSuccess:
+        The revision has one owner: every mutation goes through Ledger, which
+        increments it. A cache keyed by entry count or a dirty flag set by hand
+        misses edits that keep the count. Rebuilding all rows on each edit is
+        linear in the list; if that shows up in a profile, rebuild only the
+        visible range and the changed entries. RustHotPaths in the rust package
+        covers allocation and measurement in general.
+    checks:
+        Compare frame time before and after with the same list, using a profiler
+        or a timer around the frame function. Then edit an entry, switch the
+        locale, switch the theme and change the zoom: each must show the new
+        value in the next frame.
+
+export practice EguiTheme:
+    discipline: EguiDevelopment
+    summary:
+        A theme of the specification as egui styles: colours by role, fonts,
+        text sizes, spacing and the states of the widgets, in one place.
+    brief:
+        Put the whole theme in one module that sets the style and the fonts one
+        time at the start. Set both the dark and the light style, or fix one
+        theme, because egui follows the system. Map each role to its fields:
+        panel_fill and window_fill for surfaces, extreme_bg_color for fields,
+        selection, and the five widget states with weak_bg_fill for the face of
+        a button. Give every text style a size, and bundle the font files that
+        the theme names. Views name roles and never a colour or a number.
+    roles: [implementer, reviewer]
+    words: [theme, styling, palette, font, fonts, dark mode, beautiful, hardware look, skeuomorphic]
+    see: [@{EguiDrawnSurfaces}, @{EguiPaintAndText}]
+    why:
+        An egui application that sets a few colours in its views still looks
+        like egui. The default shows in the parts that nobody set: the hover
+        state, the field background, the menu, the scroll bar, the spacing and
+        the font.
+    mapping:
+        - Surfaces are panel_fill, window_fill, faint_bg_color for striped rows
+            and extreme_bg_color for text fields and scroll tracks.
+        - A widget has the states noninteractive, inactive, hovered, active and
+            open. Each has bg_fill, weak_bg_fill, bg_stroke, corner_radius,
+            fg_stroke and expansion. A button paints weak_bg_fill, and a
+            checkbox or a slider paints bg_fill. Set all five.
+        - Text takes its colour from fg_stroke of its state.
+            noninteractive.fg_stroke is the colour of ordinary labels.
+        - Selection, hyperlink, warning and error have fields of their own.
+        - Sizes are in text_styles, one for each TextStyle. Add a named style
+            for a display size, instead of a number in a view.
+        - Density is in spacing, with item_spacing, button_padding,
+            interact_size, window_margin and menu_margin.
+    example:
+        ```rust
+        \\\
+        // Fragment: one place turns the theme of the specification into egui.
+        pub fn apply(ctx: &egui::Context, theme: &Theme) {
+            ctx.add_font(egui::epaint::text::FontInsert::new(
+                "body",
+                egui::FontData::from_static(include_bytes!("../assets/Body.ttf")),
+                vec![egui::epaint::text::InsertFontFamily {
+                    family: egui::FontFamily::Proportional,
+                    priority: egui::epaint::text::FontPriority::Highest,
+                }],
+            ));
+            ctx.all_styles_mut(|style| {
+                let v = &mut style.visuals;
+                v.panel_fill = theme.paper;
+                v.extreme_bg_color = theme.field;
+                v.widgets.noninteractive.fg_stroke.color = theme.ink;
+                v.widgets.inactive.weak_bg_fill = theme.button;
+                v.widgets.hovered.weak_bg_fill = theme.button_hover;
+                v.widgets.hovered.expansion = 0.0; // No growth under the pointer.
+                style.spacing.item_spacing = egui::vec2(theme.unit, theme.unit);
+            });
+        }
+        \\\
+        ```
+    versionNotes:
+        all_styles_mut, style_mut_of and global_style_mut are the names in 0.36
+        and 0.37. Older releases have style_mut and set_style. Read the source
+        of the locked version in ~/.cargo/registry before you write the calls.
+    fonts:
+        Bundle a font only under a licence that permits it, and keep the licence
+        file with it. A weight is a separate font file or a variable font. egui
+        does not make a bold face from a regular one, so strong text only
+        changes its colour. Give icons one source, either an icon font or images
+        of one set, and centre them by their visible shape.
+    checks:
+        - Search the views for Color32 and for numbers in size calls. What you
+            find belongs in the theme.
+        - Look at hover, pressed, focused and disabled, an open menu, a tooltip,
+            a text field with a selection and a scroll bar.
+        - Start the application with the system in the other colour mode.
+
+export practice EguiDrawnSurfaces:
+    discipline: EguiDevelopment
+    companions: [EguiTheme]
+    summary:
+        Depth, texture and hardware looks in egui: gradients, bevels, inner
+        shadows, glows, grain, and controls that the application draws.
+    brief:
+        Build a surface from layers in a fixed order: outer shadow, body, light
+        edge, dark edge, texture, then content, with one direction of light for
+        the whole window. Use Shadow::as_shape for soft shadows and blur_width
+        for glows, Shape::gradient_rect or a mesh with a colour at each vertex
+        for gradients, and a tiled texture for grain. Put each material in one
+        function that takes a rect and a state. Draw edges on whole pixels.
+    roles: [implementer, reviewer]
+    words: [gradient, bevel, shadow, glow, texture, grain, skeuomorphic, hardware look, knob, knobs, led, metal, plastic, wood, paper, glossy, realistic, 3d look, vintage, custom widget]
+    see: [@{EguiPaintAndText}, @{EguiTheme}, @{CustomControlAccess}]
+    materials:
+        - A raised part has a light line at its upper edge, a dark line at its
+            lower edge and a shadow below it. A sunken part has the opposite: a
+            dark inner edge above and a light line below.
+        - A pressed button loses its outer shadow, gets darker and moves its
+            label by one point. Change all of them together.
+        - Real plastic and metal change in brightness by a small amount. Keep a
+            gradient of a surface to a few percent, and let the edges carry the
+            depth.
+        - A lit lamp has a nearly white centre, its colour around it and a wide
+            faint glow on the surface near it. An unlit lamp still has its dark
+            colour.
+        - Grain and brushed metal come from a small texture that you generate
+            one time and tile with a low alpha. Without it, large surfaces look
+            flat and gradients show bands.
+    techniques:
+        - Shape::gradient_rect fills a rect without round corners. For a round
+            or rounded gradient, build a Mesh with colored_vertex and
+            add_triangle, or draw a texture with RectShape and its corner
+            radius.
+        - A colour of a Mesh is interpolated between vertices, so a ring of
+            vertices gives a radial gradient. Give the outer ring alpha zero
+            over half a pixel, because a mesh has no smooth edge of its own.
+        - with_blur_width on RectShape blurs the edge of a filled rect. Shadow
+            uses it.
+        - rect_stroke takes a StrokeKind. Inside keeps the line in the rect.
+        - Keep a static face as a texture at the current scale, and draw only
+            the moving mark over it. Build the texture again when
+            pixels_per_point changes.
+    control:
+        Draw the control from one function with the rect, the value and the
+        response. Use the response for hover, press, drag and focus, so the look
+        and the behaviour cannot disagree. Report the value with widget_info for
+        screen readers, and draw a focus ring.
+    checks:
+        Compare a screenshot at scale 1 and 2. Edges stay sharp, the light comes
+        from one side everywhere, and text on the surface has enough contrast.

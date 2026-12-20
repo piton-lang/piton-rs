@@ -23,3 +23,7 @@ similar.workspace = true
 globset.workspace = true
 serde_json.workspace = true
 piton-plugin.workspace = true
+piton-query.workspace = true
+piton-dev.workspace = true
+piton-source.workspace = true
+piton-chat.workspace = true

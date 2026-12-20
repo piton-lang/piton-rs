@@ -1,0 +1,154 @@
+use @piton/guidance
+
+// The disciplines of interface design. Their words are the language that
+// users use about interfaces, also when they never name a discipline.
+
+export discipline VisualDesign:
+    within: InterfaceWork
+    summary:
+        Visual design of interfaces: purpose, hierarchy, composition, layout,
+        spacing, typography, colour, density and restraint.
+    words:
+        - visual design
+        - polished
+        - polish
+        - beautiful
+        - professional
+        - look professional
+        - aesthetic
+        - visually
+        - hierarchy
+        - layout
+        - spacing
+        - typography
+        - cluttered
+        - busy
+        - chaotic
+        - minimal
+        - minimalist
+        - elegant
+        - ugly
+        - redesign
+        - restyle
+        - look and feel
+        - styling
+        - user interface
+        - ui
+    synonyms:
+        - [cluttered, busy, too busy, chaotic, visually chaotic, noisy, crowded, messy, overwhelming, too much going on, clutter]
+        - [professional, look professional, polished, refined, premium, beautiful, elegant, sleek, high quality, pro]
+        - [simplify, simplified, simpler, declutter, minimal, minimalist, less busy, calmer, calm]
+        - [hierarchy, emphasis, prominence, stands out, what matters]
+        - [color, colour, colors, colours]
+        - [spacing, padding, margins, gaps, alignment]
+        - [ugly, looks bad, amateurish, unprofessional, dated, bland]
+    implies: [InterfaceEvidence]
+    entries: [VisualSpecification, InterfaceDesign, VisualHierarchy, GroupingAndClutter]
+    package: guidance-interface
+
+export discipline InteractionDesign:
+    within: InterfaceWork
+    summary:
+        Knowledge of interaction: commands, keyboard and pointer input, focus,
+        forms, lists and editing, states and feedback, undo and destructive
+        actions.
+    words:
+        - interaction
+        - interactive
+        - keyboard
+        - keyboard navigation
+        - shortcut
+        - shortcuts
+        - pointer
+        - mouse
+        - drag
+        - dragging
+        - focus
+        - navigation
+        - controls
+        - awkward
+        - usability
+        - ux
+        - editing
+        - editable
+        - editor
+        - dialog
+        - preferences
+        - settings dialog
+        - undo
+        - selection
+        - sort
+        - hover
+        - knob
+        - knobs
+        - fader
+        - dial
+        - feedback
+    synonyms:
+        - [awkward, clunky, fiddly, unintuitive, confusing, hard to use, feel awkward, frustrating]
+        - [keyboard navigation, keyboard support, arrow keys, tabbing, tab order]
+        - [drag, dragging, drags, pointer, mouse]
+        - [sort, sorting, sorted, reorder, reordering]
+        - [focus, focused, focus jumps, caret, cursor]
+    implies: [InterfaceEvidence]
+    entries: [KeyboardFocus, StateCatalogue, CommandsAndMenus]
+    package: guidance-interface
+
+export discipline Accessibility:
+    within: InterfaceWork
+    summary:
+        Knowledge of accessibility: names and roles, keyboard access, focus,
+        contrast, motion and text size.
+    words:
+        - accessibility
+        - accessible
+        - a11y
+        - screen reader
+        - contrast
+        - wcag
+        - keyboard navigation
+    entries: [AccessibilityBasics]
+    package: guidance-interface
+
+export discipline Animation:
+    within: InterfaceWork
+    summary:
+        Knowledge of motion: purposeful animation, timing and easing, reduced
+        motion and evidence of motion.
+    words:
+        - animation
+        - animated
+        - animate
+        - transition
+        - transitions
+        - motion
+        - easing
+    entries: [MotionDesign, MotionEvidence]
+    package: guidance-interface
+
+export discipline CanvasesAndEditors:
+    within: InterfaceWork
+    summary:
+        Tools where a person makes something: canvases, diagrams, timelines,
+        node graphs and text editors, with pan, zoom, selection, snapping and
+        undo.
+    words:
+        - canvas
+        - infinite canvas
+        - whiteboard
+        - drawing app
+        - drawing application
+        - diagram editor
+        - node editor
+        - node graph
+        - vector editor
+        - image editor
+        - text editor
+        - timeline editor
+        - level editor
+        - snapping
+        - pan and zoom
+        - creative tool
+    implies: [InteractionDesign]
+    entries: [CanvasNavigation, SelectionAndSnapping]
+    package: guidance-interface

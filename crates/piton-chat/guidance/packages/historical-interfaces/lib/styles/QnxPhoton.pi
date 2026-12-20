@@ -1,0 +1,38 @@
+use @piton/guidance
+
+
+export practice QnxPhoton:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of QNX Neutrino with the Photon desktop: pale grey windows, a
+        cool blue title and a shelf of tools at the right.
+    brief:
+        Use pale grey surfaces with very fine, soft bevels. Put a narrow shelf
+        with grouped launchers and live monitors at the right edge, and a thin
+        taskbar at the bottom.
+    roles: [author, implementer, reviewer]
+    words: [qnx, photon microgui, qnx photon, qnx neutrino]
+    structure:
+        - The shelf at the right has groups that fold, such as applications,
+            configuration, system monitor and a small map of the workspaces.
+        - The taskbar has a Launch button at the left, one button for each
+            window and the date at the right.
+        - The title is centred in a thin blue bar, with small outlined buttons
+            at the right.
+    controls:
+        - Buttons have slightly round corners, a thin dark outline and a pale
+            face. Check boxes have an X, and a drop-down has a small black
+            arrow. Sliders have a thin track and a small square thumb.
+        - Radio marks have a coloured centre. Fields are white with a thin
+            blue-grey outline.
+    palette:
+        - The colour #D8D8D8 is for panels, with #C0C0C0 and #F4F4F4 as their
+            edges.
+        - The colour #FFFFFF is for fields, and #000000 for terminals and
+            displays.
+        - The active title is medium blue. An inactive title is light grey. The
+            backdrop is a soft periwinkle gradient.
+    type:
+        - A clean sans serif in a small size is for all text, and bold for the
+            group names of the shelf.

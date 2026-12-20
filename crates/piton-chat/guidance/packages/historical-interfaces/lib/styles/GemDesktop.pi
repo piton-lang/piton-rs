@@ -1,0 +1,34 @@
+use @piton/guidance
+
+
+export practice GemDesktop:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of GEM on the PC and TOS on the Atari ST: a line-drawn desktop
+        with a full-width menu bar and capitals below the icons.
+    brief:
+        Use black lines on white, a flat menu bar at the top and simple icons
+        with a white label in capitals. The ground is one flat colour or a dot
+        pattern.
+    roles: [author, implementer, reviewer]
+    words: [gem desktop, atari st, atari tos, digital research gem]
+    structure:
+        - The menu bar goes across the full top of the screen, and starts with
+            the Desk menu. Disks are icons on the desktop, with the Trash below
+            them.
+    controls:
+        - Dialogs are white boxes with a double outline and no title bar.
+            Buttons are plain rectangles, and the default button has a thicker
+            outline.
+        - The open menu title inverts to white on black.
+    palette:
+        - The colours #FFFFFF and #000000 are for all controls.
+        - The ground is a dot pattern of black and white on a monochrome Atari
+            screen. On the PC it is a pattern of blue and white.
+    type:
+        - A fixed-width system bitmap font is for all text, and a small one in
+            capitals for icon names.
+    icons:
+        - Icons are outlines with few details, such as a file drawer for a disk
+            and a bin.

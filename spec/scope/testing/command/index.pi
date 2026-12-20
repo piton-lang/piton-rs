@@ -1,3 +1,5 @@
+use @piton/test
+
 use ../../tooling/cli
 
 from .. import Testing
@@ -5,6 +7,7 @@ from ./Colour import TestColour
 from ./Concurrency import TestConcurrency
 from ./Discovery import TestDiscovery
 from ./Errors import TestErrors
+from ./Events import TestEvents
 from ./Explanation import TestExplanation
 from ./Fix import TestFix
 from ./FixPrompt import TestFixPrompt
@@ -44,12 +47,15 @@ export cli-command TestCommand:
             models of the agent and runs nothing; given a value that is not one
             of the models, it lists the models that contain it, else all of
             them, and runs nothing
-        against: What every test is judged against [ spec | code | both ]
+        against:
+            What every test is judged against instead of what it says [ spec |
+            code | both ]
         jobs: How many tests run at once
         serial: Run one test at a time, the same as `--jobs 1`
         list:
             Print the tests that would run, grouped by file, without running
             them
+        json: Print each event as one JSON line
         tags:
             Only run tests whose tags match an expression, like `--tags "((save
             and editor) not slow) or smoke"`
@@ -78,6 +84,7 @@ export cli-command TestCommand:
     output: @{TestOutput}
     recap: @{TestRecap}
     list: @{TestListing}
+    events: @{TestEvents}
     colour: @{TestColour}
     errors: @{TestErrors}
 
@@ -85,3 +92,8 @@ export cli-command TestCommand:
         success: 0
         failures: 1
         errors: 1
+
+export test TestsRunPitonTest:
+    expects:
+        Tests are run with piton test
+    against: both

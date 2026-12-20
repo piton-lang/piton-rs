@@ -18,6 +18,7 @@ target: Optional file, glob, or anchor. Defaults to the project.
 
 ```
 include-tethers: Also examine the installed packages under tethers/. Without it, reach leaves them out.
+json: Print only the unreachable parts, as one JSON object for a program: unreachable, a list with the file and the name of each anchor of a loaded file; and neverImported, a list with each file and the number of its anchors.
 ```
 
 ## Emit

@@ -1,0 +1,76 @@
+use @piton/guidance
+
+from guidance-interface import VisualVerification
+
+// Screenshot comparison in a browser with Playwright.
+export practice WebVisualTesting:
+    discipline: WebInterfaces
+    summary:
+        Playwright screenshot tests (toHaveScreenshot) that are flaky or that
+        prove nothing. Control fonts, viewport, scale, motion and data, read
+        the diff for its cause, and know what a pixel match cannot show.
+    roles: [implementer, reviewer]
+    words: [playwright, screenshot, screenshots, tohavescreenshot, baseline, baselines, flaky, pixel]
+    see: [@{VisualVerification}]
+    purpose:
+        A screenshot comparison shows that pixels changed against a baseline
+        that someone accepted earlier. It says nothing about whether the
+        baseline was right. Look at a new baseline before you accept it, and
+        say whether you actually saw the image or only produced the file; the
+        interface package's VisualVerification covers that difference.
+    determinism:
+        Baselines are per browser and platform: Playwright adds both to the
+        file name, and fonts and anti-aliasing differ between operating
+        systems, versions and even headless and headed runs. Create and
+        compare baselines in the same environment, such as the CI image; do
+        not update Linux CI baselines from a laptop. Fix the inputs in the
+        test configuration: viewport, deviceScaleFactor, locale, timezoneId,
+        colorScheme and reducedMotion. Serve fixed data with page.route
+        instead of a live backend, and freeze time when the page shows it.
+        Use self-hosted fonts and wait for document.fonts.ready.
+
+        toHaveScreenshot finishes CSS animations and transitions and hides the
+        caret by default, and waits until two consecutive captures match.
+        Animations driven by script (requestAnimationFrame, canvas, a
+        library's own timer) keep running; turn them off through reduced
+        motion or an application setting. Move the mouse away so that a hover
+        state does not appear.
+    fragment:
+        ```ts
+        \\\
+        // Fragment: a component screenshot with fixed data, size and motion.
+        test("invoice table with long names", async ({ page }) => {
+          await page.route("**/api/invoices", (route) =>
+            route.fulfill({ json: longNameInvoices }));
+          await page.setViewportSize({ width: 390, height: 844 });
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          await page.goto("/invoices");
+          await page.evaluate(async () => { await document.fonts.ready; });
+          await expect(page.getByRole("table", { name: "Invoices" }))
+            .toHaveScreenshot("invoices-narrow.png");
+        });
+        \\\
+        ```
+    tolerance:
+        threshold (per pixel colour difference) and maxDiffPixels or
+        maxDiffPixelRatio decide how much change passes. Raising them to calm
+        a flaky test also hides a moved border or a lost icon. Remove the
+        source of variation first. mask covers dynamic regions such as
+        avatars and timestamps, and stylePath can hide them with CSS, but a
+        regression inside a mask is invisible; prefer fixed data. A
+        screenshot of one element points at the component that changed and
+        breaks less often than a full page.
+    readingDiffs:
+        Open the report and compare expected, actual and diff. A shift of
+        everything below some point means something above it changed size:
+        font metrics, a new element, a wrap. Faint noise along the edges of
+        text suggests a different environment. A local change is the real
+        result. Find the cause in the DOM and CSS before you run
+        --update-snapshots, and name the snapshots you updated in your report.
+    cannotProve:
+        A match cannot show behaviour over time (motion, focus order, the
+        keyboard path), accessibility, other browsers, fonts and sizes than
+        the ones captured, or that the captured state is the one most likely
+        to break. Pair screenshots with assertions by role and text for
+        content and behaviour, and capture the risky state (long text, an
+        error, the narrow layout) rather than only the happy path.

@@ -1,0 +1,27 @@
+use @piton/guidance
+
+
+export practice ApolloDomain:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Apollo Domain/OS workstations: white-on-black text pads with
+        a thin white title strip.
+    brief:
+        Use black pads with white text and white lines. Give each pad a thin
+        title strip, and keep one command line at the bottom of the screen.
+    roles: [author, implementer, reviewer]
+    words: [apollo domain, domain/os, apollo workstation]
+    structure:
+        - Pads overlap as plain rectangles with a thin outline. A pad has its
+            output above and its own input line below.
+        - One command line for the whole screen is at the bottom. The keyboard
+            does most of the work.
+    controls:
+        - There are almost no visible controls. Small letters in the title strip
+            show the state of the pad.
+    palette:
+        - The colour #FFFFFF is for text, lines and title strips, and #000000
+            for pads. The ground is dark grey.
+    type:
+        - A small fixed-width font is for all text.

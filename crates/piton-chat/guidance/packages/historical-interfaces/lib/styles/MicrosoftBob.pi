@@ -1,0 +1,33 @@
+use @piton/guidance
+
+
+export practice MicrosoftBob:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Microsoft Bob: a cartoon house with a guide that speaks in
+        balloons.
+    brief:
+        Replace the desktop with an illustrated place. A cartoon guide stands in
+        a corner and speaks in a pale yellow balloon that holds the choices as
+        large buttons.
+    roles: [author, implementer, reviewer]
+    words: [microsoft bob, ms bob, rover retriever]
+    structure:
+        - Each screen is a full picture of a place, such as a front door or a
+            room. The objects in the picture start the programs.
+        - The guide leads one step at a time. The text is in the first person,
+            short and friendly, and one exit is always visible.
+    controls:
+        - Balloons have round corners, a dark outline and a tail that points to
+            the guide. Buttons are pale yellow pills with a small coloured mark
+            at the right.
+    palette:
+        - The colour #FFFFCC is for balloons and buttons.
+        - Strong and warm cartoon colours fill the picture, such as #CC0033,
+            #CC3300 and #FFCC33.
+    type:
+        - A bookish serif is for the balloons, with a bold heading.
+    icons:
+        - Objects are drawn by hand with thick outlines, flat planes of colour
+            and distorted perspective.

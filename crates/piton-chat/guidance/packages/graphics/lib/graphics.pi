@@ -1,0 +1,87 @@
+use @piton/guidance
+
+from ./materials import BackdropMaterial
+
+export domain-guidance Graphics:
+    discipline: Rendering
+    summary:
+        Real-time graphics: frame budgets, GPU resources, colour spaces and
+        visual correctness.
+    brief:
+        Stay within the frame budget by creating resources and pipelines once
+        and updating them, with no per-frame allocation, resource creation or
+        pipeline changes. Keep colour spaces explicit, with textures and render
+        targets in the right space and blending in linear space. Separate scene
+        data, render passes and presentation so one pass can change alone.
+        Authors keep the visual or physical requirement at full strength and
+        leave the technique open unless the user chose it.
+    roles: [author, implementer, reviewer]
+    dependencies: [wgpu, glium, glow, ash, vulkano, bevy, three, @react-three/fiber, babylonjs, pixi.js, regl, moderngl, pyglet]
+    words: [rendering, shader, gpu, webgl, webgpu, vulkan, opengl, refraction, lighting, mesh, texture, vector, bezier, bézier, canvas, drawing]
+    includes: [@{GraphicsVerification}]
+    companions: [@{BackdropMaterial}]
+    see: [@{BackdropMaterial}]
+    practice:
+        - Work within the frame budget. Avoid allocation, resource creation and
+            pipeline changes per frame; create resources once and update them.
+        - Keep colour spaces explicit: textures and render targets in the right
+            space, blending in linear space.
+        - Separate scene data, render passes and presentation, so that one pass
+            can change without the others.
+    author:
+        Keep the visual and physical requirement at full strength, and leave the
+        technique open unless the user chose it. State each optical quality by
+        what a person sees, so that a check can tell it apart from a cheaper
+        effect that looks similar in a still image.
+
+export verification-guidance GraphicsVerification:
+    discipline: Rendering
+    summary:
+        Verifying rendering and drawing: observe real output, not state.
+    brief:
+        A state test shows that something is active, not what it looks like, so
+        capture the production painter's drawing operations or render a frame
+        and compare, or report the appearance as unobserved. A compiling shader
+        is not a correct effect. Look for seams, banding, aliasing, distant
+        precision errors and wrong blending or colour space at view edges and
+        grazing angles, and compare with the specified requirement.
+    roles: [implementer]
+    words: [render, rendering, shader, graphics, gpu, scene, camera, mesh, texture, lighting, refraction, frame, pixel, draw, drawn, paint, painter, stroke, stroked, fill, filled, ring, disc, circle, outline, transparent, opacity]
+    dependencies: [wgpu, glium, glow, ash, vulkano, bevy, three, @react-three/fiber, babylonjs, pixi.js, regl, moderngl, pyglet]
+    checks:
+        - A test of state shows that something is active, not what it looks
+            like. Observe the appearance: capture the drawing operations of the
+            production painter, or render a frame and compare it.
+        - To see a window, look for a capture tool: olo-screen when OLO_SCREEN
+            is set, grim on Wayland, import or scrot on X11, or a frame that the
+            program writes to a file. Without one, say that the appearance is
+            unobserved; that does not invalidate the work.
+        - Inspect the actual rendered result. A shader that compiles is not a
+            correct effect.
+        - Look for artifacts: seams, discontinuities, banding, aliasing,
+            precision errors at a distance, and wrong blending or colour space.
+        - Exercise relevant camera positions and scene configurations, including
+            the edges of the view and grazing angles.
+        - Compare the result with the physical or visual requirement of the
+            specification, not with a plausible picture.
+        - Measure performance on a representative scene when the specification
+            states a performance goal.
+
+export verification-guidance VisualReview:
+    discipline: Rendering
+    summary: Reviewing a visual change: what the evidence observes.
+    brief:
+        Read the drawing code that production runs, not only the state it reads.
+        For each check, name what it observes, whether state, drawing operations
+        or a rendered frame, and do not accept a state test as visual evidence.
+        Report a defect of appearance that no check covers as a verification
+        finding, separate from defects in the code.
+    roles: [reviewer]
+    words: [render, rendering, shader, graphics, frame, pixel, draw, drawn, paint, painter, stroke, stroked, fill, filled, ring, disc, circle, outline, transparent, opacity]
+    review:
+        - Read the drawing code that production runs, not only the state that it
+            reads.
+        - Name what each check observes: state, drawing operations or a rendered
+            frame. A state test is not visual evidence.
+        - A defect of appearance that no check covers is a verification finding,
+            apart from defects in the code.

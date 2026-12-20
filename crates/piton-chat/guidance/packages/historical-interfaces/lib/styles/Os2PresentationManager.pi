@@ -1,0 +1,38 @@
+use @piton/guidance
+
+
+export practice Os2PresentationManager:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of OS/2 1.x Presentation Manager: white windows, dark blue
+        labels and a yellow border on the active window.
+    brief:
+        Use white windows with flat content and dark blue labels. Give the
+        active window a yellow border and a blue title. Keep bevels for push
+        buttons and scroll bars only.
+    roles: [author, implementer, reviewer]
+    words: [os/2, os2, presentation manager, os/2 1.3]
+    structure:
+        - The title bar has a system menu box at the left, a centred title, and
+            one joined pair of arrow buttons at the right.
+        - Minimized programs are icons in a row at the bottom of the screen.
+        - Dialogs are white with the buttons in one row at the bottom, and Help
+            is last.
+    controls:
+        - Buttons are light grey with a thin bevel and bold text. The default
+            button has a thick black outline.
+        - Lists are flat boxes with a thin outline. A selected row is black with
+            white text. Group boxes have thin lines with a label in the top
+            edge.
+        - Scroll bars have a dotted trough and grey boxes for arrows and thumbs.
+    palette:
+        - The colour #FFFFFF is for windows and #CCCCCC for the screen and
+            buttons.
+        - The colour #000080 is for static labels and a blue that tends to teal
+            is for the active title.
+        - The colour #FFFF00 is for the border of the active window.
+        - The colour #808080 is for outlines and shade, and #000000 for text
+            that the user can change.
+    type:
+        - A bold bitmap sans serif is for almost all text.

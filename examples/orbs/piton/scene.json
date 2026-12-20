@@ -1,0 +1,50 @@
+{
+  "generated": "by piton-build. Commit this file. Do not edit it.",
+  "source": "spec/scene.pi",
+  "dependencies": [
+    {
+      "path": "spec/design/motion.pi",
+      "fingerprint": "fnv1a64:29b931ef302d3efd"
+    },
+    {
+      "path": "spec/design/palette.pi",
+      "fingerprint": "fnv1a64:7817638a8be29892"
+    },
+    {
+      "path": "spec/scene.pi",
+      "fingerprint": "fnv1a64:2964bc5df0bc51cf"
+    }
+  ],
+  "value": {
+    "OpeningScene": {
+      "description": "The first screen of the application. Its orbs drift slowly and pulse, and the screen feels calm.",
+      "orbs": [
+        {
+          "description": "A soft glowing sphere that drifts across the opening screen.",
+          "colour": "#2F6BFF",
+          "radius": 64,
+          "glow": 0.6
+        },
+        {
+          "description": "A soft glowing sphere that drifts across the opening screen.",
+          "colour": "#E0409A",
+          "radius": 48,
+          "glow": 0.6
+        },
+        {
+          "description": "A soft glowing sphere that drifts across the opening screen.",
+          "colour": "#14C8B2",
+          "radius": 48,
+          "glow": 0.8
+        }
+      ],
+      "background": "#10131A",
+      "motion": [
+        "Each orb pulses with a period of 4200 ms, with ease-in-out easing.",
+        "Orbs drift at 12 pixels per second and stay inside the window."
+      ],
+      "buttons": "The primary button has the colour #2F6BFF.",
+      "implementation": "src/main.rs, build.rs"
+    }
+  }
+}

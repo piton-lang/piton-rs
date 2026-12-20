@@ -1,0 +1,26 @@
+use @piton/guidance
+
+from ./promises import PromiseOwnership
+from ./types import UnionsAndNarrowing, UnknownAtBoundaries
+
+// The entry point of the TypeScript package. Every request of a TypeScript project carries it.
+export language-guidance TypeScript:
+    discipline: TypeScriptEngineering
+    roles: [implementer, reviewer]
+    summary:
+        Idiomatic TypeScript and JavaScript in this project: strict types,
+        checked boundaries, explicit states and owned promises.
+    languages: [typescript, javascript]
+    see:
+        - @{UnknownAtBoundaries}
+        - @{UnionsAndNarrowing}
+        - @{PromiseOwnership}
+    typescript:
+        Types are erased at run time. Data from the network, storage, workers or
+        the user is unknown until a parser checks it, so do not quiet the
+        compiler with any, a non-null assertion or an as cast. Model states as
+        discriminated unions and let an exhaustive switch find every site that a
+        new variant touches. Give every promise an owner that awaits it or
+        handles its rejection. Follow the tsconfig, module system, package
+        manager and lint rules that the project already has, and check with its
+        type-check script (often tsc --noEmit) and the focused tests.

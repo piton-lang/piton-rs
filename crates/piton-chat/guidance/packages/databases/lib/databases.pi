@@ -1,0 +1,32 @@
+use @piton/guidance
+from ./concurrency import ConcurrentUpdates
+from ./integrity import ConstraintsAndTransactions
+from ./migrations import MigrationOrder
+from ./plans import QueryPlans
+from ./shapes import QueryShapes
+
+export domain-guidance Databases:
+    discipline: DataStorage
+    summary:
+        SQL, PostgreSQL and SQLite: constraints, transactions, concurrent
+        updates, query plans and migrations.
+    roles: [author, implementer, reviewer]
+    dependencies: [sqlx, diesel, rusqlite, sea-orm, postgres, tokio-postgres, prisma, typeorm, drizzle-orm, knex, sqlalchemy, alembic, django, psycopg, psycopg2, asyncpg, better-sqlite3, pgx]
+    words: [database, sql, postgres, postgresql, sqlite, migration, migrations]
+    see: [@{ConstraintsAndTransactions}, @{ConcurrentUpdates}, @{QueryPlans}, @{MigrationOrder}, @{QueryShapes}]
+    orientation:
+        Put each invariant that the data must keep into the schema, and keep
+        each unit of work that must succeed or fail as a whole in one
+        transaction. Bind every value as a parameter. PostgreSQL and SQLite give
+        different guarantees for isolation, locking, schema changes and foreign
+        keys, so name the engine before you rely on one. Read the engine and
+        version from the project, its driver and its migration tool, or ask the
+        database with SELECT version() or SELECT sqlite_version(). Treat data
+        you did not create as the user's: a destructive statement against it
+        needs their agreement.
+    author:
+        Say what is stored, for how long, and what must always be true of it,
+        such as a number that is unique. Say what happens to related records
+        when one is deleted, and what two changes of one record at the same time
+        do. Name the engine only when the user chose it or a requirement decides
+        it. Leave tables, indexes and queries to the implementer.

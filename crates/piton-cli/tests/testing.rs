@@ -173,6 +173,26 @@ fn exported_tests_are_judged_and_failures_fail_the_run() {
 }
 
 #[test]
+fn json_gives_each_event_on_one_line() {
+    let fixture = project("json", "", TESTS);
+    let (stdout, _, code) = fixture.run(&["test", "--json"]);
+    assert_eq!(code, 1, "{stdout}");
+    let events: Vec<serde_json::Value> = stdout.lines().map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{e}: {l}"))).collect();
+    let kinds = |kind: &str| events.iter().filter(|e| e["type"] == kind).collect::<Vec<_>>();
+    assert_eq!(kinds("tests")[0]["tests"].as_array().unwrap().len(), 2);
+    assert_eq!((kinds("started").len(), kinds("result").len()), (2, 2));
+    let failed = kinds("result").into_iter().find(|e| e["status"] == "fail").unwrap();
+    assert_eq!(failed["name"], "SaveWorks");
+    assert_eq!(failed["sides"]["code"]["pass"], false);
+    assert!(failed["fixPrompt"].as_str().unwrap().starts_with("Fix the Piton specification and the code"));
+    assert_eq!(events.last().unwrap()["failed"], 1);
+    // A list runs nothing.
+    let (stdout, _, code) = fixture.run(&["test", "--json", "--list", "--", "AppHasName"]);
+    assert_eq!((code, stdout.lines().count()), (0, 1), "{stdout}");
+    assert_eq!(fixture.calls().len(), 2);
+}
+
+#[test]
 fn the_tool_runs_headless_and_read_only() {
     let fixture = project("headless", "", TESTS);
     fixture.run(&["test", "AppHasName"]);

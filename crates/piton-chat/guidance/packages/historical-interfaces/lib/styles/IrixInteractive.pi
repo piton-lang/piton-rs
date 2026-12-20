@@ -1,0 +1,45 @@
+use @piton/guidance
+
+
+export practice IrixInteractive:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of the IRIX Interactive Desktop on Silicon Graphics machines: a
+        refined Motif with khaki frames, italic menus and muted field colours.
+    brief:
+        Start from Motif bevels, then make them softer. Use khaki window frames,
+        light grey panels, bold italic titles and menus, and dusty rose text
+        fields. Put the toolchest at the top left of the screen.
+    roles: [author, implementer, reviewer]
+    words: [irix, sgi, silicon graphics, indigo magic, 4dwm]
+    structure:
+        - The toolchest is a small column of menu buttons in the top left corner
+            of the screen. There is no taskbar.
+        - Window frames have the Motif layout, with a menu box at the left and
+            two boxes at the right. Desktop icons stand in a column at the
+            right.
+        - A file window has a path field across the top, a folder icon beside
+            it, and a narrow column of view controls with a thumbwheel at the
+            left.
+    controls:
+        - Buttons are grey slabs with a soft bevel. The default button is inside
+            a thin frame.
+        - The scroll slider has three short grip lines. Radio marks are
+            diamonds, and check marks are red and can go past their box.
+        - A thumbwheel is a ribbed strip for a value without fixed ends, such as
+            zoom or rotation.
+    palette:
+        - The colour #C1C1C1 is for panels, and #808080 for their dark edges.
+        - The colour #A59F80 is for window frames, with #DAD7CA and #5B5746 as
+            their edges.
+        - The colour #B98E8E is for editable text fields.
+        - The colour #999999 is for lists, and #729C9C for the ground of the
+            file view.
+        - The colour #4C719E is the ground of the screen.
+    type:
+        - Helvetica in bold italic is used for window titles and menus. Labels
+            are bold and upright, and list text is regular.
+    icons:
+        - Icons look like small plastic 3D models with an oblique view and a
+            shadow on the ground.

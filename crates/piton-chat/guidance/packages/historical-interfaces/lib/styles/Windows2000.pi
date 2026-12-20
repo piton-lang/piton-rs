@@ -1,0 +1,35 @@
+use @piton/guidance
+
+
+export practice Windows2000:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Windows 2000 and Me: the Windows 95 design in warm grey,
+        with a gradient title and flat toolbars.
+    brief:
+        Start from the layout and bevels of Windows 95. Change the silver to a
+        warm grey, the title to a gradient from navy to light blue, and the
+        desktop to medium blue. Toolbars stay flat until the pointer is on them.
+    roles: [author, implementer, reviewer]
+    words: [windows 2000, windows me, win2k, windows classic theme, windows classic]
+    structure:
+        - The structure is that of Windows 95, with a row of small quick launch
+            icons beside the Start button.
+        - File windows have a toolbar with large flat icons, an address field
+            and an information panel at the left.
+    controls:
+        - The double bevels stay, but they are softer. A toolbar button has no
+            edge until the pointer is on it.
+        - Tooltips are pale yellow with a thin black outline.
+    palette:
+        - The colour #D4D0C8 is for all surfaces, with #FFFFFF, #808080 and
+            #404040 as the edges.
+        - The colour #0A246A is for the start of the active title and for
+            selection.
+        - The colour #3A6EA5 is the ground of the screen, and #FFFFE1 is for
+            tooltips.
+    type:
+        - Tahoma in 8 points is for all text.
+    icons:
+        - Icons have more colours and smoother shade than those of Windows 95.

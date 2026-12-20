@@ -1,0 +1,298 @@
+use @piton/guidance
+
+from ./design import AuthoritativeState, CacheDesign
+from ./worked import WorkedPartialSave, WorkedStaleSearch
+
+// Errors across the layers of a program.
+export practice ErrorBoundaries:
+    discipline: SoftwareArchitecture
+    summary:
+        Error handling across layers: translate at meaningful boundaries, keep
+        the cause, tell retryable from terminal, log once, clean up, and give
+        actionable messages.
+    brief:
+        Translate errors where their meaning changes rather than at every layer,
+        never let low-level errors cross a public boundary unchanged, and keep
+        the cause chain. Retry only transient failures of idempotent operations,
+        with backoff and a limit, and carry retryable versus terminal in the
+        type, because retrying a rejected credential can lock an account. Log
+        once where the error is handled. Tie cleanup to scope, and write
+        messages naming what failed, on what, and the next step, without
+        secrets.
+    roles: [implementer, reviewer]
+    words: [exception, exceptions, retryable, rethrow, swallowed, propagate, propagation]
+    see: [@{ResourceOwnership}, @{WorkedPartialSave}]
+    translate:
+        Translate an error where its meaning changes. A file-not-found in the
+        settings loader becomes "no settings yet, use the defaults" when that is
+        expected, or "cannot read the settings at this path" when it is not. Do
+        not wrap at every layer, which buries the message, and do not let a
+        low-level error cross a public boundary unchanged, because callers start
+        to match on the codes of your database driver.
+
+        Keep the cause: the error chain of Rust, `raise ... from` in Python, the
+        cause option of the JavaScript Error constructor, wrapping with `%w` in
+        Go. The person who reads the log needs both layers.
+    retryableOrTerminal:
+        Timeouts, unavailable services, reset connections and lock contention
+        may succeed later: retry them with backoff and a limit, and only when
+        the operation is idempotent. Invalid input, refused permission, a
+        missing resource and a conflict will not: a retry wastes time and can
+        repeat a side effect. Carry the distinction in the type, so that callers
+        do not parse message strings.
+
+        For example, a sync client that retries every failure five times also
+        retries a rejected credential, and the server locks the account. The
+        correction classifies the error before the retry loop.
+    logOnce:
+        Log where the error is handled, that is, where the code decides what
+        happens next. Code that logs and rethrows produces the same failure two
+        or three times in the log; code that catches and ignores hides it.
+        Libraries return errors; the application logs them.
+    earlyExit:
+        An early return or a thrown error skips the lines after it. Tie cleanup
+        to scope (drop, `finally`, `defer`, a context manager), and restore the
+        invariants of half-done work (see ResourceOwnership).
+    messages:
+        Say what failed, on which object, and what the person can do next. Keep
+        stack traces and internal identifiers in the log. Never put secrets,
+        tokens, whole request bodies or personal data in messages or logs. Do
+        not convert all failures into "something went wrong", and do not panic
+        on an expected condition.
+
+// Who releases each resource.
+export practice ResourceOwnership:
+    discipline: SoftwareArchitecture
+    summary:
+        Leaked files, orphaned child processes, forgotten subscriptions, stale
+        temp files, held locks and open transactions, including on cancel,
+        shutdown and partial failure.
+    brief:
+        Give every acquired resource one owner whose end releases it, tied to
+        scope rather than the success path. Signal a child's process group, wait
+        for it and drain its pipes. Remove listeners with their view, write
+        output beside its destination and rename it into place, set socket
+        timeouts, never hold locks across network calls or awaits, and end every
+        transaction. Make cleanup run on cancel and shutdown, then run failure
+        and cancel paths and look for leftovers.
+    roles: [implementer, reviewer]
+    words: [leak, leaks, leaked, zombie, orphan, orphaned, unsubscribe, tempfile, lockfile]
+    see: [@{ErrorBoundaries}, @{BoundedConcurrency}]
+    principle:
+        Each acquired resource has one owner, and the end of that owner releases
+        it. Tie the release to scope, not to the last line of the successful
+        path.
+    resources:
+        - Child processes: killing the direct child can leave its children
+            running, such as the compiler under a shell. Start the child in its
+            own process group and signal the group. Wait for it, so that it does
+            not remain a zombie, and drain or close its pipes, because a full
+            pipe blocks the child.
+        - Subscriptions, listeners and timers: remove them when their view or
+            object ends. A callback that outlives its view writes into a dead
+            object or keeps it in memory.
+        - Temporary artifacts: write the output next to its destination and
+            rename it into place, so a failure leaves the old file. Delete
+            temporary files on failure. A half-written file at the final path
+            looks valid to the next run.
+        - Sockets and connections: set timeouts for connect and read, and return
+            a pooled connection on the error path too.
+        - Locks: hold them briefly, never across a network call or a callback
+            into unknown code, and hold a blocking mutex never across an await.
+            A lock file survives a crash; record the owner so that a stale lock
+            can be detected.
+        - Transactions: commit or roll back on every exit. Do not wait on the
+            network inside one.
+    cancellationAndShutdown:
+        Cancellation is an early exit at an arbitrary await point or check, so
+        cleanup must run there too, or be idempotent and run later. Decide what
+        partial work means: discard it (temporary file and rename), keep it (a
+        checkpoint that a later run resumes), or report it.
+
+        Shut down in order: stop accepting work, cancel or drain the work in
+        flight within a deadline, flush, then release. A background task that
+        was started without a handle cannot be shut down.
+    check:
+        Run the cancel path and a failure path, then look for leftovers: the
+        temporary directory, the process list, open file descriptors (`lsof` on
+        Linux), lock files. A test of the successful path proves nothing here.
+
+// Concurrency with limits and owners.
+export practice BoundedConcurrency:
+    discipline: SoftwareArchitecture
+    summary:
+        Concurrent work that races, deadlocks, overwrites newer data or floods
+        a queue: ownership, bounded queues, admission, ordering, lock order,
+        cancellation and backpressure.
+    brief:
+        Prefer one owner receiving messages over many writers sharing state
+        under a lock. Bound every queue and decide whether a full queue blocks,
+        errors or drops superseded data, and limit work in flight to the scarce
+        resource. Guard against out-of-order completion, stale overwrites with
+        compare-and-set on a version, check-then-act races with atomic
+        operations, and deadlocks with a fixed lock order. Give each task a
+        cancelling owner. Force the risky interleaving deliberately, since one
+        passing run proves little.
+    roles: [implementer, reviewer]
+    words: [race, deadlock, concurrency, backpressure, queue, mutex, contention, throttle]
+    see: [@{StaleResults}, @{ParallelWork}, @{ResourceOwnership}]
+    ownership:
+        When many parties write one piece of state, prefer a single owner (a
+        task, thread or actor) that receives messages to shared state under a
+        lock. A lock is fine for a small, short critical section.
+    bounds:
+        - An unbounded queue turns overload into memory growth and latency.
+            Bound it and choose what happens when it is full: the sender waits
+            (backpressure), the sender gets an error it can act on, or the
+            oldest item is dropped, which suits only superseded data such as
+            progress updates.
+        - Admission: limit the jobs in flight to what the scarce resource
+            supports, such as database connections, file descriptors, the rate
+            limit of a remote service or the cores of the machine.
+    correctness:
+        - Ordering: workers finish out of order. Decide whether results apply in
+            request order; for an order per key, route each key to one worker.
+        - Stale writes: a slow task must not overwrite a newer result (see
+            StaleResults). A compare-and-set on a version prevents it.
+        - Check-then-act races ("create it if it does not exist") need an
+            atomic operation: exclusive create, a unique constraint, a
+            compare-and-set.
+        - Lock order: take several locks in one fixed order everywhere, and do
+            not call unknown code while you hold one.
+        - Cancellation: each spawned task has an owner that can cancel it and
+            wait for it. Work that must not stop halfway, such as a write and a
+            rename, protects itself or is idempotent.
+    check:
+        Force the interleaving that matters with barriers, a controllable fake
+        executor or an injected delay, and repeat the run. One passing run is
+        weak evidence. Use the race detector of the toolchain, such as `go test
+        -race` or ThreadSanitizer, where the project already has it.
+
+// Fan-out and the resources it shares.
+export practice ParallelWork:
+    discipline: SoftwareArchitecture
+    summary:
+        Parallelizing work, including agent subtasks: when fan-out pays, and the
+        shared compiles, caches, state and verification it contends for.
+    brief:
+        Fan out only independent parts that are large compared with the cost of
+        starting and merging them. Watch shared resources, since builds in one
+        target directory wait on its lock while separate directories rebuild
+        from scratch, shared fixtures, ports and temp paths cause random
+        failures, and parallel requests share one rate limit. Partition so no
+        two workers write the same file. Verify the merged result once, collect
+        every failure, and sort parallel output before comparing.
+    roles: [implementer, reviewer]
+    words: [parallel, parallelize, parallelise, fanout, workers, subagents, subtasks]
+    see: [@{BoundedConcurrency}, @{CacheDesign}]
+    whenItPays:
+        Fan-out pays when the parts are independent and each is large compared
+        with the cost of starting and merging it. Its costs are startup per
+        worker, contention for shared resources, the merge, and partial failure.
+    sharedResources:
+        - Builds: two builds in one target directory wait for each other's lock;
+            builds in separate directories each compile from scratch and
+            multiply CPU time and disk use. Build once, then run several checks
+            against the result.
+        - Caches and state: parallel tests that share a fixture database, a port
+            or a temporary path interfere, and their failures look random.
+        - Files: parallel edits to one file conflict. Partition work so that no
+            two workers write the same thing.
+        - Remote limits: parallel requests meet one rate limit.
+    verification:
+        Each part passing does not prove the combination. Verify the merged
+        result once, and collect every failure rather than only the first.
+    limits:
+        For small work, the sequential version is easier to debug and often as
+        fast. Parallel output arrives in any order; sort it before you compare
+        it.
+
+// Late responses that overwrite newer ones.
+export practice StaleResults:
+    discipline: SoftwareArchitecture
+    summary:
+        A late response overwrites a newer one (search results, autocomplete,
+        previews, saves): request identity, cancellation and last-writer rules.
+    brief:
+        Give each request an identity and apply a response, error or
+        loading-state change only when it still matches the latest request,
+        because responses arrive in any order. Cancelling superseded requests
+        saves work but does not fix order, and debouncing only reduces requests.
+        For writes, let the server reject old versions with a precondition or
+        compare-and-set. Test by making the first response arrive after the
+        second, because a test with in-order responses cannot fail.
+    roles: [author, implementer, reviewer]
+    words: [stale, outdated, superseded, debounce, debounced, autocomplete, typeahead]
+    see: [@{WorkedStaleSearch}, @{BoundedConcurrency}, @{AuthoritativeState}]
+    symptom:
+        The person types "rust" quickly. The response for "ru" arrives after the
+        one for "rust" and replaces it, so the panel shows results that do not
+        match the box. The same defect appears as the preview of an item that is
+        no longer selected, a slow save that confirms an older version, a
+        refresh that overwrites a local edit, and a file event for an old
+        revision. The cause is always the same: responses apply in order of
+        arrival, not in order of request.
+    remedies:
+        - Give each request an identity, a sequence number or the input it was
+            for, and apply a response only if it still matches the latest
+            request. This is cheap and always needed.
+        - Cancel the superseded request to save work. Cancellation alone is not
+            enough, because a response can already be on its way or queued.
+        - For writes, let the server reject an old version: a precondition on an
+            entity tag, or a compare-and-set on a version column.
+        - Debouncing reduces the number of requests; it does not fix order.
+        - The loading indicator belongs to the latest request. An older request
+            that finishes must not clear it.
+    author:
+        Specify what the person sees while a newer request is pending: the old
+        results, dimmed results or none. Leave the mechanism to the
+        implementation.
+    check:
+        Make the first response arrive after the second: a controllable fake
+        server, a deferred promise in a test, or throttling in the developer
+        tools. Then check that the shown results and the loading state belong to
+        the latest input. A test in which responses arrive in order cannot fail
+        for this defect.
+
+export practice SavedDocuments:
+    discipline: SoftwareArchitecture
+    summary:
+        Data that a program keeps in files: when it saves, a file that is
+        damaged or from another version, backups, two running copies.
+    brief:
+        Write a complete new file beside the old one, flush it and rename it
+        over the old one, so that a crash leaves one good file. Put a version
+        number into the format. When a file cannot be read, move it aside under
+        another name and tell the user. Never start empty and then save over it.
+        Save after a short pause in the changes and before the program ends, and
+        show a save that failed until it succeeds.
+    words: [save, autosave, persistence, persist, save file, json file, local storage, backup, restore, corrupt, damaged, restart, remember]
+    situations: [damaged file, corrupt file, save disk, data restart]
+    see: [@{AuthoritativeState}, @{WorkedPartialSave}]
+    author:
+        - Say what survives a restart, and where the data is when the user is
+            meant to see, move or back up the file.
+        - Say when it saves. A safe default is by itself soon after each change,
+            without a save command.
+        - Say what the user sees when saving fails and when the file cannot be
+            read. The file of the user is never replaced by an empty one.
+        - Write about several copies of the program, old and new versions of the
+            file or recovery only when the user asks for it, or when the loss of
+            data is likely in normal use. Otherwise the implementer takes the
+            safe way.
+    practice:
+        - Use the folder that the platform gives for application data, not the
+            folder in which the program was started.
+        - The temporary file is in the same folder as the target, because a
+            rename across file systems is no rename.
+        - Read older versions by steps from one version to the next, and keep
+            the old file until the first successful save.
+        - Serialize a copy of the state away from the interface thread. Let only
+            the newest save win.
+        - Keep unknown fields, or refuse to save over a file of a newer version.
+    check:
+        - Stop the program with a kill signal during a save. The next start has
+            the old or the new data, complete.
+        - Start with an empty file, half a file and a file of a newer version.
+            Each is still on the disk afterwards.
+        - Make the folder read-only and change something.

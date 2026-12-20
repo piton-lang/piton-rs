@@ -1,0 +1,103 @@
+use @piton/guidance
+
+from ./interaction import KeyboardFocus
+
+// Tools where a person makes something on a surface: drawings, diagrams,
+// timelines, node graphs, maps and text.
+export practice CanvasNavigation:
+    discipline: CanvasesAndEditors
+    summary:
+        Pan and zoom on a canvas: zoom around the pointer, one transform between
+        screen and document, hit areas, limits and fit.
+    brief:
+        Keep one transform from document to screen, and use its inverse for each
+        pointer position. Zoom around the pointer, so that the point below it
+        stays. Multiply the zoom by a factor for each step. Draw handles, grids
+        and hit areas in screen units, so that they keep their size. Give fit,
+        actual size and zoom to the selection, and never let the user lose the
+        content.
+    words: [canvas, pan, zoom, infinite canvas, whiteboard, diagram, node editor, node graph, timeline, map, viewport, drawing app]
+    see: [@{SelectionAndSnapping}]
+    author:
+        - Say how the user pans and zooms with a mouse, with a touchpad and with
+            keys, the smallest and the largest zoom, and what fit shows.
+        - Say whether the surface is endless or has a page, what the grid looks
+            like at different zooms, and whether position and zoom persist.
+    practice:
+        - The new offset is pointer minus (pointer minus offset) times the new
+            zoom divided by the old zoom.
+        - Keep document coordinates in the model. A coordinate of the screen is
+            never saved.
+        - A touchpad sends small steps and a mouse large ones. Use the exponent
+            of the distance for the factor, so that both feel right.
+        - Draw only what is in view. Choose the spacing of the grid from the
+            zoom, so that lines never come closer than about 8 pixels.
+    check:
+        Zoom in and out ten times with the pointer on one object. The object is
+        at the same place at the end. Drag an object at the smallest and the
+        largest zoom. It stays below the pointer.
+
+export practice SelectionAndSnapping:
+    discipline: CanvasesAndEditors
+    summary:
+        Selecting, moving and aligning objects: click and drag, marquee,
+        handles, snapping to edges and a grid, and exact values.
+    brief:
+        Tell a click from a drag by a small distance. A press on a selected
+        object keeps the selection until the release. Snap in screen units,
+        compare the moved bounds with the targets in view, show the line that
+        caught it, and give a modifier that turns snapping off. Compute a move
+        from the positions at its start, not from the last frame, and make the
+        whole gesture one step of undo. Escape restores the start.
+    words: [select, selection, marquee, snap, snapping, align, guides, handles, resize, drag, multi select, drawing app, editor]
+    see: [@{CanvasNavigation}, @{DocumentEditing}, @{KeyboardFocus}]
+    author:
+        - Say what a click, a click with a modifier, a drag on empty space and a
+            double click do, and whether a marquee needs to touch or to contain.
+        - Say what objects snap to, how near they must be, what shows it, and
+            which key turns it off.
+        - Say what the arrow keys do, and where a person types an exact value.
+    practice:
+        - Test hits from the top object down. Give thin lines a hit area of at
+            least 8 screen pixels.
+        - Choose the nearest target for each axis separately. Keep a snap until
+            the pointer moves a little past the distance, so that it does not
+            shake.
+        - With several objects, snap the bounds of all of them and keep their
+            distances.
+    check:
+        Move, resize and rotate with snapping on and off, at two zooms. Press
+        Escape in the middle. Undo one time returns the state before the drag.
+
+export practice DocumentEditing:
+    discipline: CanvasesAndEditors
+    summary:
+        Undo across a document: commands or snapshots, one gesture as one step,
+        selection in the history, text edits and the saved mark.
+    brief:
+        Send each change of the document through one place that records how to
+        reverse it. Join the changes of one drag, one slider or one run of
+        typing into one step. Restore the selection with the step, but do not
+        record a change of the selection or the view alone. A new edit after an
+        undo removes the redo steps. Mark the document as changed by comparing
+        with the saved step.
+    words: [undo, redo, undo history, document, editor, text editor, command pattern, creative tool, unsaved changes]
+    see: [@{SelectionAndSnapping}]
+    author:
+        - Say what one step of undo is for dragging, typing, sliders and a paste
+            of many objects, and how far back the history goes.
+        - Say what undo does not cover, such as zoom, panels and settings, and
+            whether the history survives a save and a restart.
+    practice:
+        - Snapshots with shared structure are simple and safe for small and
+            middle documents. Commands need an exact reverse for each kind of
+            change, which is where the defects are.
+        - Identify objects by stable ids in the history, never by an index.
+        - Join typing until a pause, a move of the caret or a new kind of edit.
+        - For text of large size use a rope or a piece table from a library.
+            Positions are in one named unit, either bytes, code points or
+            graphemes, and the caret moves by graphemes.
+    check:
+        Make twenty different edits, undo all and redo all. The document is
+        equal to the first and to the last state. Save, undo and redo. The
+        changed mark goes on and off correctly.

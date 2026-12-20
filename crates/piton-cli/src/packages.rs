@@ -259,6 +259,9 @@ impl Drop for Checkout {
 /// pins work, and the lock records the commit. It reads a different directory
 /// as it is. That directory has no versions. Thus it cannot have a pin.
 pub fn fetch(source: &str, pin: &Pin, base: Option<&Path>, scratch: &Path) -> Outcome<Checkout> {
+    if let Some(name) = source.trim().strip_prefix("guidance:") {
+        return guidance(name.trim(), pin);
+    }
     let dependency = Dependency::new(source);
     if !dependency.is_local() {
         return clone(source, pin, scratch);
@@ -301,6 +304,47 @@ pub fn fetch(source: &str, pin: &Pin, base: Option<&Path>, scratch: &Path) -> Ou
         commit: None,
         committed_at: None,
         local: Some(path),
+        owned: false,
+    })
+}
+
+/// The version of a bundled guidance package: the version of Piton and the
+/// fingerprint of the files of the package.
+pub fn guidance_version(package: &piton_chat::guidance::Package) -> String {
+    format!("{}+{}", crate::VERSION, &package.fingerprint[..8.min(package.fingerprint.len())])
+}
+
+/// A guidance package that this binary embeds, written to the user cache.
+///
+/// The package has no branches or tags. Its version is the version of Piton
+/// that bundles it, and the lock file records that version as the commit. A
+/// pin to another version cannot be fetched again by this binary.
+// piton: GuidancePackages.sources
+fn guidance(name: &str, pin: &Pin) -> Outcome<Checkout> {
+    let (directory, package) = piton_chat::guidance::materialize_package(name)
+        .map_err(|error| Failure::new(error).with_help("`piton tether --list` shows the guidance packages of this Piton"))?;
+    let version = guidance_version(&package);
+    match pin {
+        Pin::Default => {}
+        Pin::Commit(commit) if *commit == version => {}
+        Pin::Commit(commit) => {
+            return Err(Failure::new(format!(
+                "guidance:{name} {commit} came from another Piton; this Piton bundles {version}"
+            ))
+            .with_help("run `piton update` to install the guidance of this Piton"));
+        }
+        other => {
+            return Err(Failure::new(format!(
+                "guidance:{name} is pinned to {other}, but a guidance package has no branches or tags"
+            ))
+            .with_help("remove the pin; the version is the Piton that bundles the package"));
+        }
+    }
+    Ok(Checkout {
+        directory,
+        commit: Some(version),
+        committed_at: None,
+        local: None,
         owned: false,
     })
 }

@@ -1,0 +1,338 @@
+use @piton/guidance
+
+from ./graphics import GraphicsVerification
+from ./realtime import RealTimeScenes
+
+// The renderer as a program: time, memory, order of work and evidence.
+
+export practice FrameTime:
+    discipline: RealTimeRendering
+    summary:
+        A slow or uneven frame: measurement, the CPU and GPU bottleneck,
+        hitches, pacing, latency and honest comparisons.
+    words: [fps, frame rate, hitch, hitches, stall, stalls, frame pacing, gpu bound, cpu bound, frame time, frame times, slow]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Tracy. Correlate frame markers, CPU work, locks, allocations and
+            supported GPU zones. https://github.com/wolfpld/tracy"
+        - "PresentMon. Inspect Windows presentation timing and distinguish app
+            work from display cadence.
+            https://github.com/GameTechDev/PresentMon"
+        - "NVIDIA Nsight Graphics. Use GPU Trace and shader profiling on
+            supported NVIDIA systems.
+            https://developer.nvidia.com/nsight-graphics"
+        - "AMD Radeon GPU Profiler. Inspect wave execution, event timing,
+            occupancy and barriers on supported AMD systems.
+            https://gpuopen.com/rgp/"
+        - "Microsoft PIX. Use Windows Direct3D 12 timing and GPU captures to
+            connect CPU submission with GPU work.
+            https://devblogs.microsoft.com/pix/"
+        - "NVIDIA, Peak-performance-percentage analysis. Use measured throughput
+            and utilization to prioritize the limiting hardware units.
+            https://developer.nvidia.com/blog/the-peak-performance-analysis-method-for-optimizing-any-gpu-workload/"
+    forTheAuthor:
+        Preserve the actual target hardware, scene, build, output and internal
+        resolutions, quality, cadence and permitted degradation. Distinguish
+        throughput, input latency, first-use hitches and sustained performance.
+    practice:
+        - Collect an uninstrumented baseline. Correlate CPU jobs, submission,
+            GPU timestamps, waits and presentation. Test one bottleneck
+            hypothesis at a time. A lower internal resolution is a diagnostic
+            until the spec allows it as a product change. Report uncapped
+            throughput separately from paced presentation.
+        - A spike at a doorway: compare the first and a repeated entry, and set
+            the compilation of pipelines and the transfer of assets beside the
+            stall.
+        - A lower resolution that barely helps: check waits, a cap on the frame
+            rate, CPU work, geometry and passes of fixed cost. This observation
+            alone does not name the bottleneck.
+    verification:
+        - Keep the same build, scene, seed, camera or input trace, quality,
+            power state and duration on both sides. Repeat, and report the
+            variation.
+        - Report the time of each frame with p50, p95 and p99, the count over
+            the budget and the worst hitches with their place. Few samples make
+            the high percentiles unstable.
+        - Report the CPU path, the GPU passes and the waits apart. They overlap,
+            so do not add them. Confirm a finding of a profiler without it.
+        - Say the internal and the output resolution, and whether the
+            measurement includes generated frames, a cap or synchronization.
+        - A mean rate, one GPU pass or one picture does not show the experience.
+            Name each measurement that this machine cannot make.
+    candidateCheck:
+        Repeat the same camera or input trace before and after. Compare
+        frame-time distributions, hitch locations, bottleneck time, memory and
+        matched output. Check first traversal separately from warmed repeats.
+        Report noise if the difference is inconclusive.
+
+export practice ShaderCost:
+    discipline: RealTimeRendering
+    summary:
+        An expensive shader or pass: memory access, divergence, registers,
+        precision and bandwidth on the GPU.
+    words: [compute shader, divergence, occupancy, wavefront, shader registers, shader cost, shader bottleneck, bandwidth]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "NVIDIA, Advanced API Performance, Shaders. Form hypotheses about
+            memory access, execution flow, precision and shader specialization.
+            https://developer.nvidia.com/blog/advanced-api-performance-shaders/"
+        - "AMD, Occupancy explained. Interpret resource limits and latency
+            hiding without treating maximum occupancy as the goal.
+            https://gpuopen.com/learn/occupancy-explained/"
+        - "AMD, RDNA Performance Guide. Check architecture-specific
+            recommendations for resource access, dispatch and wave behavior.
+            https://gpuopen.com/learn/rdna-performance-guide/"
+    forTheAuthor:
+        Keep the required precision, stability, supported devices and worst-case
+        content visible. Describe where small approximation errors would
+        actually be noticeable.
+    practice:
+        Identify the expensive pass and its limiting resource. Check dispatch
+        waste, dependent fetches, cache behaviour, divergent paths, register
+        pressure, spills and bytes moved. Try data layout, work elimination or
+        precision changes separately. Confirm the result in whole-frame timing.
+    candidateCheck:
+        Collect comparable pass timings and relevant counters with the same
+        views. Stress extreme depth, grazing normals, HDR peaks and
+        high-frequency motion. Inspect arithmetic changes for NaNs, banding and
+        device-dependent failures.
+
+export practice GeometryAndVisibility:
+    discipline: RealTimeRendering
+    summary:
+        Many objects and triangles: levels of detail, culling, occlusion,
+        meshlets, instancing and draws that the GPU decides.
+    words: [meshlets, depth pyramid, hi-z, occlusion culling, culling, nanite, draw calls, instancing, virtualized geometry]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Arseny Kapoulkine, meshoptimizer. Use for mesh preprocessing, vertex
+            fetch, simplification, meshlets and bounds.
+            https://github.com/zeux/meshoptimizer"
+        - "Vulkan Guide, Compute-based culling. Trace indirect draw compaction,
+            frustum tests and the depth pyramid.
+            https://vkguide.dev/docs/gpudriven/compute_culling/"
+        - "Arseny Kapoulkine, Niagara. Follow a working Vulkan renderer through
+            meshlet generation, cone tests and occlusion.
+            https://github.com/zeux/niagara"
+        - "Epic, A Deep Dive into Nanite Virtualized Geometry. Find the 2021
+            course talk for cluster hierarchy, selection, streaming and
+            rasterization tradeoffs.
+            https://advances.realtimerendering.com/s2021/index.html"
+        - "SIGGRAPH 2024, Visibility buffers and adaptive mobile LOD. Study
+            variable-rate shading with visibility buffers and compare
+            device-specific LOD approaches.
+            https://advances.realtimerendering.com/s2024/index.html"
+    forTheAuthor:
+        Describe peak visible density, allowable silhouette change and
+        continuity under rapid movement. Identify which devices must support the
+        result.
+    practice:
+        - Measure rejected work before moving culling to the GPU. Start with
+            good bounds, spatial grouping and LOD. Make visibility conservative
+            with the chosen depth convention, motion and near-plane
+            intersections. Handle stale depth and output-buffer overflow.
+            Compare submission savings against culling and compaction cost.
+        - A surface that vanishes when the camera moves: compare with a picture
+            without culling.
+    candidateCheck:
+        Run a no-occlusion reference beside the culled result. Teleport, reveal
+        a hidden object and cross the near plane. Check missing pixels, LOD
+        error, actual submitted triangles, command counts and culling time in
+        open and occluded views.
+
+export practice FrameGraphs:
+    discipline: RealTimeRendering
+    summary:
+        The order of the GPU work: passes and resources, barriers, async
+        compute, pipeline compilation and caches.
+    words: [frame graph, render graph, barrier, async compute, pso, shader compilation, pipeline cache, resource lifetime, vulkan]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Yuriy O'Donnell, FrameGraph in Frostbite. Study pass declarations,
+            resource lifetime and scheduling in an engine serving several games.
+            https://www.gdcvault.com/play/1024612/FrameGraph-Extensible-Rendering-Architecture-in"
+        - "Khronos, Vulkan synchronization examples. Match the exact producer,
+            consumer, stage, access and image layout.
+            https://docs.vulkan.org/guide/latest/synchronization_examples.html"
+        - "Khronos, Using pipeline barriers efficiently. Check how overly broad
+            dependencies reduce overlap.
+            https://docs.vulkan.org/samples/latest/samples/performance/pipeline_barriers/README.html"
+        - "Khronos, Pipeline management. Examine creation cost and cache
+            behavior with a runnable sample.
+            https://docs.vulkan.org/samples/latest/samples/performance/pipeline_cache/README.html"
+        - "NVIDIA, Pipeline State Objects. Inspect precreation, caching and
+            threading considerations.
+            https://developer.nvidia.com/blog/advanced-api-performance-pipeline-state-objects/"
+    forTheAuthor:
+        Specify the externally visible constraints, including startup time,
+        first-use stalls, feature compatibility and memory limits. Keep
+        scheduling choices internal unless required by the project.
+    practice:
+        Map each pass to reads, writes, queue and lifetime, including persistent
+        history and imported resources. Establish synchronization correctness
+        before narrowing barriers or aliasing transient memory. Move predictable
+        pipeline creation out of gameplay. Track invalidation and a cold-cache
+        path.
+    candidateCheck:
+        Validate queue transitions, resize and history recreation. Capture
+        overlapping passes and actual waits. Compare first and repeat traversal
+        after a clean cache. Inspect transient peak bytes, permutation count and
+        compile events.
+
+export practice ResourceStreaming:
+    discipline: RealTimeRendering
+    summary:
+        Assets that load while the player moves: GPU memory, residency,
+        priorities, uploads, eviction and proxies.
+    words: [vram, residency, texture streaming, world streaming, asset streaming, next chunk, pop-in, eviction, hlod, texture pool, loading stall]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "AMD Radeon Memory Visualizer. Inspect heaps, allocations, lifetimes
+            and resource bindings on supported hardware.
+            https://gpuopen.com/rmv/"
+        - "Epic, Texture Streaming Metrics. See a production vocabulary for
+            wanted mips, pool pressure and streaming work.
+            https://dev.epicgames.com/documentation/unreal-engine/texture-streaming-metrics-in-unreal-engine?lang=en-US"
+        - "Epic, World Partition HLOD. Study proxy generation and grouping at
+            world scale.
+            https://dev.epicgames.com/documentation/unreal-engine/world-partition-hierarchical-level-of-detail-in-unreal-engine"
+        - "Godot, Optimizing 3D performance. Inspect practical tradeoffs among
+            visibility ranges, occlusion, instancing and LOD.
+            https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html"
+    forTheAuthor:
+        Identify the travel path, visibility range, first-use expectations,
+        persistent state and what the player may see while higher detail
+        arrives.
+    practice:
+        Track requested, resident and in-flight data separately. Bound decode,
+        staging, uploads and retirement. Use visibility and travel to prioritize
+        work. Keep a valid proxy, cancel obsolete requests, use hysteresis and
+        release resources only when readers have finished.
+    candidateCheck:
+        Traverse a dense region in both directions, teleport twice and repeat
+        under pressure. Log peak resident and staging bytes, eviction churn,
+        late assets, largest upload and the worst frame. Confirm memory reaches
+        a stable range.
+
+export practice RayTracing:
+    discipline: RealTimeRendering
+    summary:
+        Ray and path tracing in real time: a converged reference, sampling,
+        reuse, acceleration structures and denoising.
+    words: [path tracing, ray tracing, raytracing, bvh, restir, denoiser, stochastic light, rtxdi, ray budget]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Pharr, Jakob and Humphreys, Physically Based Rendering, 4th edition.
+            Use the chapters on sampling, light transport and acceleration as
+            mathematical references. https://pbr-book.org/4ed/contents"
+        - "PBRT v4 source. Trace an estimator through a complete reference
+            implementation or produce a small comparison scene.
+            https://github.com/mmp/pbrt-v4"
+        - "Ray Tracing Gems II. Choose a chapter for a specific acceleration,
+            sampling or hybrid rendering problem.
+            https://www.realtimerendering.com/raytracinggems/rtg2/index.html"
+        - "Bitterli and colleagues, ReSTIR direct lighting. Check the original
+            reservoir update, reuse assumptions and estimator choices.
+            https://research.nvidia.com/labs/rtr/publication/bitterli2020spatiotemporal/"
+        - "NVIDIA, RTXDI. Study practical sample reuse and application-provided
+            data contracts. https://github.com/NVIDIA-RTX/RTXDI"
+        - "Schied and colleagues, SVGF. Study variance estimation and
+            spatiotemporal filtering for sparse samples.
+            https://research.nvidia.com/labs/rtr/publication/schied2017spatiotemporal/"
+        - "NVIDIA, Real-time Denoisers. Verify exact normal, roughness, motion,
+            distance and radiance input conventions.
+            https://github.com/NVIDIA-RTX/NRD"
+    forTheAuthor:
+        Identify which effect needs ray visibility or a specific light-transport
+        model. Record any required fallback and the tolerable noise, lag or bias
+        in motion.
+    practice:
+        Build a small converged reference using the same scene, camera and
+        material conventions. Validate sampling PDFs, visibility, hit distance,
+        geometry updates and energy before filtering. Split build, traversal,
+        shading and denoising time. Track sample reuse validity across light
+        changes and disocclusion.
+    candidateCheck:
+        Compare raw, filtered and reference radiance with matched exposure. Move
+        a sharp shadow, switch lights, reveal a surface and inspect fast camera
+        cuts. Record bias in stable regions, noise over time and history lag.
+
+export practice PortableGpuTargets:
+    discipline: RealTimeRendering
+    summary:
+        One renderer on browsers, phones and several GPU backends: capabilities,
+        limits, tiled GPUs, lost devices and reduced tiers.
+    words: [wgpu, wgsl, webgpu, webgl, android, mobile gpu, tile-based, cross-platform]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "W3C, WebGPU. Resolve validation, binding, limits, feature and
+            timestamp-query rules. https://www.w3.org/TR/webgpu/"
+        - "W3C, WGSL. Check host-shareable layouts, uniformity and shader
+            semantics. https://www.w3.org/TR/WGSL/"
+        - "wgpu API reference. Select the version in Cargo.lock before using
+            examples or feature flags. https://docs.rs/wgpu/latest/wgpu/"
+        - "wgpu-profiler. Study scoped GPU timestamps and asynchronous result
+            retrieval where supported. https://github.com/Wumpf/wgpu-profiler"
+        - "Bevy, PBR example. Start with an isolated Rust material scene and
+            match its source to the installed release.
+            https://bevy.org/examples/3d-rendering/pbr/"
+        - "MDN, WebGL best practices. Check readback stalls, formats, allocation
+            and browser-specific failure modes.
+            https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices"
+        - "Khronos, Vulkan subpasses. Investigate attachment bandwidth on
+            tile-based renderers.
+            https://docs.vulkan.org/samples/latest/samples/performance/subpasses/README.html"
+        - "Android, Frame Pacing library. Check pacing and display cadence on
+            supported mobile configurations.
+            https://developer.android.com/games/sdk/frame-pacing"
+    forTheAuthor:
+        Name the required backends and minimum feature set. State how reduced
+        tiers preserve gameplay, visual cues and input response. Treat
+        unspecified devices as open coverage.
+    practice:
+        Query capabilities and limits. Check attachment formats, optional
+        queries, layout alignment, texture support and device-loss handling.
+        Minimize attachment traffic on tile-based GPUs. Match project versions.
+        Provide a compatible path for optional features where the target
+        requires it.
+    candidateCheck:
+        Launch on the weakest available required backend. Resize and restore the
+        surface. Exercise missing features and sustained load. Inspect
+        validation output, timing availability, frame pacing and thermal drift.
+        Record untested hardware explicitly.
+
+export practice FrameDebugging:
+    discipline: RealTimeRendering
+    summary:
+        Finding the first wrong pass, and pictures as evidence: captures, golden
+        images, tolerances and moving sequences.
+    words: [screenshot comparison, render regression, golden image, frame capture, flicker, flickers, black frame, renderdoc]
+    includes: [@{RealTimeScenes}]
+    see: [@{GraphicsVerification}]
+    sources:
+        - "RenderDoc. Inspect resource contents, draw state and the first
+            incorrect event on supported APIs.
+            https://github.com/baldurk/renderdoc"
+        - "NVIDIA Research, FLIP. Use perceptual error maps with suitable LDR or
+            HDR inputs. Pair these with motion tests and visual review.
+            https://github.com/NVlabs/flip"
+        - "Epic, Screenshot Comparison Tool. Study tolerance settings and a
+            repeatable comparison workflow.
+            https://dev.epicgames.com/documentation/unreal-engine/screenshot-comparison-tool-in-unreal-engine?lang=en-US"
+        - "Bevy, 3D testbed source. Look at a small reproducible set of scenes
+            for rendering checks. Select the correct release.
+            https://github.com/bevyengine/bevy/blob/main/examples/testbed/3d.rs"
+    forTheAuthor:
+        Identify the decisive view, motion and expected change. Separate
+        measurable invariants from aesthetic judgment and record what evidence
+        would establish each.
+    practice:
+        Find the earliest incorrect pass by inspecting inputs, outputs and
+        state. Fix the scene seed, camera, time, resolution and history state.
+        Compare like colour encodings and exposure. Use a reference with
+        documented tolerances. Review every changed baseline deliberately.
+    candidateCheck:
+        Capture stills plus the critical moving sequence. Inspect difference
+        maps where meaningful and locate changed pixels. Include the failing
+        control when feasible. State exactly which images were inspected and
+        which checks were only numerical.

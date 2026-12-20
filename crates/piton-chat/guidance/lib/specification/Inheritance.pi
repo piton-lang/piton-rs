@@ -1,0 +1,80 @@
+use @piton/guidance
+
+
+// piton: SpecificationAuthoring.inheritance
+export practice Inheritance:
+    discipline: SpecificationDesign
+    summary:
+        When anchors share an abstract anchor, and how defaults, rules, required
+        properties and overrides work.
+    brief:
+        Keep defaults, which a child can override, apart from rules, which are
+        true for each child. Declare what each child must decide as a required
+        property. A child property replaces the whole inherited value, so start
+        a list that adds items with `+ \ {super.rules} \`. Nothing can refer to
+        an abstract anchor. Do not make one for a single child.
+    roles: [author]
+    words: [inheritance, abstract, base anchor, shared rules, variants]
+    when:
+        - Share the requirements before the repeated text differs.
+        - Do not extend an anchor only to get some of its properties. Refer to
+            it.
+        - Do not make an abstract anchor for one child, or for concepts that are
+            only in the same domain. An invoice and a payment are both finance,
+            and neither is a type of the other.
+        - Other anchors cannot refer to an abstract anchor. Before you make an
+            existing anchor abstract, find what refers to it with
+            piton_relations. When others use the active or the chosen one of the
+            variants, as with a theme, give that concept its own concrete anchor
+            and refer to that.
+        - Keep the hierarchy shallow. Add a level only if it has its own meaning
+            and requirements.
+    defaultsAndRules:
+        - Keep defaults, such as the cursor of a tool, and rules in different
+            properties. Piton lets a child replace each inherited property, so
+            it does not protect a rule.
+        - If a child must cancel a rule, move the rule out of the abstract
+            anchor, or do not extend the anchor.
+        - If most children override a default, it is no default. Declare the
+            property as required.
+    example:
+        PenTool keeps the default cursor and adds a rule. SelectTool overrides
+        the cursor and keeps the rule.
+
+        ```piton
+        \\\
+        // spec/interaction/Tool.pi
+        export abstract anchor Tool:
+            description: A mode of the pointer.
+            shortcut:: string
+            cursor: crosshair
+            rules:
+                - Escape cancels the current operation.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/interaction/PenTool.pi
+        from ./Tool import Tool
+
+        export anchor PenTool extends Tool:
+            description: Draws a path.
+            shortcut: P
+            rules:
+                + {super.rules}
+                - A click adds a point to the path.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/interaction/SelectTool.pi
+        from ./Tool import Tool
+
+        export anchor SelectTool extends Tool:
+            description: Selects and moves shapes.
+            shortcut: V
+            cursor: arrow
+        \\\
+        ```

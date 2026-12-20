@@ -5,9 +5,12 @@ from ../tooling/cli/Slice import Slice
 export cli-command BelaySlice:
     commandName: belay slice
 
+    description:
+        Slices like @{Slice}, and cites what one adapter's build compiles
+        instead of the source.
+
     plugin:
-        Added by the Belay plugin. It slices like @{Slice}, and cites what one
-        adapter's build compiles instead of the source.
+        Added by the Belay plugin.
 
     positionalArguments:
         target:

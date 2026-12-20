@@ -1,0 +1,126 @@
+use @piton/guidance
+
+from ./state import DerivedState
+
+// Effects in React, and responses that arrive after the query changed.
+export practice EffectsAndSync:
+    discipline: ReactDevelopment
+    summary:
+        useEffect only to synchronize with an external system (subscriptions,
+        timers, connections, DOM widgets): cleanup, dependency arrays, stale
+        closures, Strict Mode double runs, and event handlers for user actions.
+    roles: [implementer, reviewer]
+    words: [useeffect, cleanup, closure, closures, subscription, unsubscribe, strictmode, uselayouteffect]
+    see: [@{DerivedState}, @{ReactStaleResponses}]
+    purpose:
+        Name the external system before you write an effect: a socket, a
+        timer, a browser API, a widget that is not React, a request that must
+        follow the current props. If there is none, the code is derived state
+        (compute it in render) or the consequence of a user action (put it in
+        the event handler). An effect that watches a submitted flag and then
+        posts the form runs again when the component remounts, and sends a
+        notification after a reload that nobody clicked.
+    cleanup:
+        Write the cleanup as the mirror of the setup: subscribe and
+        unsubscribe, setInterval and clearInterval, connect and disconnect,
+        addEventListener and removeEventListener with the same function, start
+        a request and abort it. In development, Strict Mode runs setup, cleanup
+        and setup once more on mount to expose a missing cleanup. Do not hide
+        that with a ref that skips the second run; fix the cleanup. Work that
+        must happen once per application start belongs outside components.
+    dependencyArrays:
+        List every reactive value that the effect reads, and keep the
+        react-hooks/exhaustive-deps lint rule on. When an effect runs too
+        often, the usual cause is an object or function that each render
+        creates anew. Move it into the effect, move it out of the component,
+        or depend on its primitive fields.
+    staleClosures:
+        A callback created in one render sees that render's values. An
+        interval set up once with an empty dependency array that calls
+        setCount(count + 1) stops at 1, because count is always the first
+        render's value. Use the updater form setCount((c) => c + 1). When an
+        effect must read the latest value of a prop without reconnecting, such
+        as the current theme in a connection's onConnected callback, use
+        useEffectEvent (stable since React 19.2; check the installed version).
+        Never use it to leave a real dependency out.
+    variants:
+        Use useLayoutEffect only to measure or position before paint, such as
+        a tooltip that would otherwise jump; it delays paint and does not run
+        on the server. For a mutable external store, use useSyncExternalStore
+        rather than an effect that copies the store into state.
+    check:
+        Run in development with Strict Mode and watch the network panel and
+        the console for doubled requests or subscriptions. Unmount the
+        component while a timer or request is pending and confirm that
+        nothing updates afterwards.
+
+export practice ReactStaleResponses:
+    discipline: ReactDevelopment
+    summary:
+        Search panel shows results for an old query: a slower earlier response
+        overwrote the newer one. Ignore or abort superseded requests in effect
+        cleanup and tie results to the query that produced them.
+    roles: [implementer, reviewer]
+    words: [stale, race, superseded, typeahead, autocomplete, outdated, debounce]
+    see: [@{EffectsAndSync}]
+    symptom:
+        The user types "rea", then "react". The request for "rea" is slower
+        and resolves last, so the list shows results for "rea" under a box that
+        says "react". The code sets results whenever any response arrives.
+        Debouncing sends fewer requests but two can still overlap, so it does
+        not fix the defect. Disabling the input while a request runs is a
+        worse product, not a fix. The engineering package's StaleResults owns
+        the general rule: a result applies only while its request is current.
+    fix:
+        Two layers do the work. The cleanup of the effect aborts the previous
+        request, which saves the network and stops its callbacks. The stored
+        result keeps the query that produced it, and the render shows it as
+        current only when that query is still the input. The second layer
+        stays correct if a library ignores the signal or a later edit adds an
+        await. If the request function takes no signal, the react.dev pattern
+        of a local ignore flag set in the cleanup does the same job as the
+        abort.
+    fragment:
+        ```jsx
+        \\\
+        // Fragment: results always belong to the query that is on screen.
+        function SearchPanel({ query }) {
+          const [result, setResult] = useState(null); // { query, items } or { query, error }
+
+          useEffect(() => {
+            if (!query) return;
+            const controller = new AbortController();
+            fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+              .then((res) => {
+                if (!res.ok) throw new Error(`search: HTTP ${res.status}`);
+                return res.json();
+              })
+              .then((json) => setResult({ query, items: parseItems(json) }))
+              .catch((error) => {
+                if (!controller.signal.aborted) setResult({ query, error });
+              });
+            return () => controller.abort();
+          }, [query]);
+
+          const current = query && result?.query === query ? result : null;
+          // current is null while the latest query loads; old items can stay, marked as old.
+          return <Results current={current} previous={result} />;
+        }
+        \\\
+        ```
+    dataLibraries:
+        With TanStack Query or SWR, put the query text in the key (for
+        example queryKey ["search", query]). The cache then holds each result
+        under its own query, and TanStack Query passes an AbortSignal to the
+        query function. To keep the old list visible while the next one
+        loads, TanStack Query 5 has placeholderData with keepPreviousData;
+        check the installed major version, because the option changed. Only
+        abort reads. A write that the user started must finish or fail
+        visibly, not vanish because the input changed.
+    reproduce:
+        Make the earlier request slower than the later one. In a component
+        test, mock fetch with deferred promises, type "a" then "ab", resolve
+        "ab" first and "a" second, and assert that the visible items belong to
+        "ab". In a browser test, delay only the first query's route. A test
+        that resolves responses in the order they were sent passes with the
+        defect present, so a reviewer should ask which order the test used.

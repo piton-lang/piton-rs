@@ -1,0 +1,304 @@
+use @piton/guidance
+
+from ./change import ChangeKinds, PreparatoryRefactoring
+from ./design import AccidentalSimilarity, AuthoritativeState
+from ./evidence import
+    DiscriminatingTests,
+    EvidenceLimits,
+    ReviewFindings
+from ./runtime import
+    ErrorBoundaries,
+    ResourceOwnership,
+    StaleResults
+
+// A refactor that gives a shared policy one owner.
+export practice WorkedSharedPolicy:
+    discipline: SoftwareArchitecture
+    summary:
+        Worked example: two consumers of one shipping policy, a preparatory
+        refactor that preserves behaviour, then a one-line policy change.
+    brief:
+        When two consumers must agree on a policy, such as a shipping banner and
+        checkout fee, first extract the shared rule into one owner with a
+        characterization test at the exact threshold, unchanged expectations
+        proving equivalence. Then change the condition in that one place and add
+        a boundary test through both consumers. Do not change only the first
+        copy found, copy the condition into both, or fold in a look-alike loop
+        owned by another policy.
+    roles: [implementer, reviewer]
+    words: [threshold, consumers]
+    see: [@{AccidentalSimilarity}, @{PreparatoryRefactoring}, @{ChangeKinds}]
+    intent:
+        The request: only full-price items count toward free shipping from now
+        on. The specification declaration FreeShipping was updated first. The
+        trace finds two consumers. The cart banner says how much more the
+        customer must add, and checkout computes the shipping fee. Each sums the
+        cart without gift cards in its own loop. A third loop, in the loyalty
+        module, also sums the cart without gift cards to award points.
+    temptingMistakes:
+        - Change the checkout loop, which the search found first. The banner
+            then promises free shipping and checkout charges for it.
+        - Copy the new condition into both loops. They agree today and drift at
+            the next change.
+        - Fold all three loops into a configurable cart calculator. Loyalty
+            points belong to another policy with another owner, and the request
+            does not concern them.
+    preparatoryRefactor:
+        Give the qualifying subtotal one owner before you change it. This Rust
+        fragment assumes that Money implements Sum.
+
+        ```rust
+        \\\
+        // shipping/policy.rs
+        // piton: FreeShipping.qualifyingSubtotal
+        pub fn qualifying_subtotal(cart: &Cart) -> Money {
+            cart.lines
+                .iter()
+                .filter(|line| !line.is_gift_card())
+                .map(|line| line.total())
+                .sum()
+        }
+        \\\
+        ```
+
+        The banner and the fee both call it. The loyalty loop stays as it is,
+        because the next change of points policy must not move the shipping
+        threshold.
+
+        Show equivalence before you go on. The existing fee tests pass
+        unchanged. The banner had no test, so add a characterization test first:
+        a cart one cent under the threshold, with a gift card, shows the
+        remaining amount; a cart exactly at the threshold shows free shipping.
+        Run it before and after the extraction.
+    behaviourChange:
+        Now the change is one condition in one place, shown as a fragment of the
+        function above.
+
+        ```rust
+        \\\
+        .filter(|line| !line.is_gift_card() && !line.is_discounted())
+        \\\
+        ```
+
+        Add a boundary test that goes through both consumers: a cart whose
+        full-price lines reach the threshold exactly and a cart that reaches it
+        only with a sale item. Both the banner and the fee must agree on each.
+    success:
+        The diff has a structural part with unchanged expectations and a
+        behavioural part of a few lines with new tests. A reviewer can revert
+        the condition and see both consumer tests fail. Loyalty tests did not
+        change. The report names the banner test as new characterization and
+        mentions the loyalty loop as a deliberate non-change.
+
+// A late search response.
+export practice WorkedStaleSearch:
+    discipline: SoftwareArchitecture
+    summary:
+        Worked example: a search panel shows results for an older query because
+        a slow response arrived after a newer one.
+    brief:
+        When search shows results for an older query, the cause is responses
+        applied in arrival order. A longer debounce, a disabled input or
+        aborting alone does not fix it. Number each request and let every path
+        that writes results, errors or the loading indicator check that it is
+        still the latest. Test with a fake fetch resolved by hand in reverse
+        order, because a test that resolves in request order passes against both
+        versions.
+    roles: [implementer, reviewer]
+    words: [stale, autocomplete, typeahead]
+    see: [@{StaleResults}, @{DiscriminatingTests}, @{AuthoritativeState}]
+    report:
+        Typing "rust" quickly sometimes shows results for "ru". The box says
+        "rust"; the list does not match. It happens more often when the server
+        is cold.
+    diagnosis:
+        Each keystroke after a short debounce starts a request, and each
+        response replaces the results when it arrives. The request for "ru" hit
+        a cold path on the server and finished after the request for "rust". The
+        second symptom is the loading indicator, which the older request turns
+        off while the newer one still runs.
+    temptingFixes:
+        - A longer debounce makes the race rarer and typing feel slower. Order
+            is still unguarded.
+        - Disabling the input while a search runs breaks typing.
+        - Aborting the previous request saves work, but a response that has
+            already arrived can still be applied by a continuation in the queue.
+    correction:
+        The latest request owns the panel. Every response checks that it is
+        still the latest before it touches results, errors or the loading state.
+        This TypeScript fragment shows the rule outside any framework; the
+        guidance of the framework covers its own form, such as the cleanup of an
+        effect.
+
+        ```typescript
+        \\\
+        let latestRequest = 0;
+        let inFlight: AbortController | undefined;
+
+        async function runSearch(query: string): Promise<void> {
+          const request = ++latestRequest;
+          inFlight?.abort();
+          const controller = new AbortController();
+          inFlight = controller;
+          setLoading(true);
+          try {
+            const results = await fetchResults(query, controller.signal);
+            if (request !== latestRequest) return; // A newer search owns the panel.
+            showResults(query, results);
+          } catch (error) {
+            if (request !== latestRequest) return; // An abort lands here too.
+            showError(query, error);
+          } finally {
+            if (request === latestRequest) setLoading(false);
+          }
+        }
+        \\\
+        ```
+
+        Storing the query with its results, and rendering them only while the
+        query equals the text of the box, is an equivalent identity check.
+    check:
+        Make the race deterministic. A fake fetch returns a promise that the
+        test resolves by hand. Start "ru", start "rust", resolve "rust", resolve
+        "ru", then assert that the list shows the "rust" results and the loading
+        indicator is off only after "rust" resolved. Then resolve in the
+        opposite order. The old code fails the first sequence; a test that
+        resolves in request order passes against both versions and proves
+        nothing.
+
+        A reviewer who cannot run the test reads each path that writes the panel
+        (results, error, loading) and checks that each one compares the request
+        with the latest.
+
+// A save that fails after the interface said it succeeded.
+export practice WorkedPartialSave:
+    discipline: SoftwareArchitecture
+    summary:
+        Worked example: a save that fails after the interface already marked the
+        document as saved, and edits lost on close.
+    brief:
+        Never clear a dirty flag before storage confirms the write. Derive dirty
+        from the current revision and the last confirmed saved revision, so a
+        failed save stays dirty and a confirmation for older text cannot mark
+        newer edits saved. A toast in the catch block alone still loses edits on
+        close. Write to a temporary file and rename it into place, and test with
+        injected failing storage and a save held open during an edit.
+    roles: [implementer, reviewer]
+    words: [unsaved, dirty, optimistic, rollback]
+    see: [@{AuthoritativeState}, @{ErrorBoundaries}, @{ResourceOwnership}, @{StaleResults}]
+    report:
+        A note editor shows a dot for unsaved changes. A person saves, the dot
+        disappears, they close the window without a prompt, and the edits are
+        gone. The log shows a failed write a moment after the save.
+    cause:
+        The save handler clears the dirty flag and closes the dialog, then
+        starts the write. The write fails, and the catch block logs the error.
+        The flag is a second copy of a fact that only the storage can confirm.
+    temptingFix:
+        Show a toast in the catch block. The person sees an error, but the
+        document is still marked clean, so closing still loses the edits. The
+        same defect appears if they keep typing during a slow save: the
+        confirmation for the old text marks the new text as saved.
+    correction:
+        Derive "dirty" from two revisions, and let only a confirmed write move
+        the saved one. This Rust fragment shows the model; SaveError stands for
+        the error type of the project.
+
+        ```rust
+        \\\
+        pub struct Document {
+            text: String,
+            revision: u64,
+            saved_revision: u64,
+            save_error: Option<SaveError>,
+        }
+
+        impl Document {
+            pub fn is_dirty(&self) -> bool {
+                self.revision != self.saved_revision
+            }
+
+            // The caller passes the revision that the write contained.
+            pub fn save_finished(&mut self, revision: u64, result: Result<(), SaveError>) {
+                match result {
+                    Ok(()) => {
+                        self.saved_revision = self.saved_revision.max(revision);
+                        self.save_error = None;
+                    }
+                    // A newer save already covers this revision.
+                    Err(_) if revision <= self.saved_revision => {}
+                    Err(error) => self.save_error = Some(error),
+                }
+            }
+        }
+        \\\
+        ```
+
+        The write goes to a temporary file beside the target and is renamed into
+        place, so a failure leaves the previous version intact (see
+        ResourceOwnership). The message names the file and the reason, and
+        offers a retry. Whether an optimistic display rolls back or keeps the
+        edit as unsaved is product behaviour that the specification decides.
+    check:
+        Inject a storage that fails. After the save, the document is dirty, the
+        text is unchanged, the error is visible and closing prompts. Then hold a
+        save open, edit, and complete the save: the document is still dirty. A
+        test that only asserts the toast passes against the tempting fix and
+        misses the lost edits.
+
+// A reviewer catches a test with the wrong expectation.
+export practice WorkedWrongOutputTest:
+    discipline: Verification
+    summary:
+        Worked example: a reviewer finds a passing test that verifies the wrong
+        output, because its fixture cannot tell right from wrong.
+    brief:
+        Ask which assertion could fail for the defect, and check whether
+        reverting the fix would leave the test green. A fixture where the
+        account and invoice share a currency cannot tell right from wrong, and
+        an expected string copied from the code's output agrees with the code,
+        not the specification. Use a fixture that separates the behaviours and
+        write the expected row from the specification by hand. Do not demand
+        property tests or new frameworks.
+    roles: [implementer, reviewer]
+    words: [fixture, golden, tautology, tautological]
+    see: [@{ReviewFindings}, @{DiscriminatingTests}, @{EvidenceLimits}]
+    change:
+        The task: the CSV export of invoices writes each amount in the currency
+        of its invoice, not in the default currency of the account. The diff
+        changes the export function and adds a test that exports one invoice and
+        compares the row with "1042,1234.50,EUR". The test passes.
+    review:
+        The reviewer asks which assertion could fail for the defect. The fixture
+        account has EUR as its default currency, and the fixture invoice is in
+        EUR too. The old code, which read the currency of the account, produces
+        the same row. Reverting the fix would not fail the test.
+
+        Reading the new code confirms the suspicion: the amount formatter now
+        takes the currency of the invoice, but the currency column still reads
+        the currency of the account two lines below. The expected string was
+        copied from the output of the code under test, so it agrees with the
+        code instead of the specification.
+    finding:
+        Exporting an invoice in EUR from an account whose default currency is
+        USD writes USD in the currency column while the amount is formatted as
+        EUR. The declaration InvoiceExport requires the currency of the invoice.
+        The evidence is the line that reads the currency of the account, and a
+        fixture with equal currencies that cannot distinguish the two
+        behaviours. Reverting the fix leaves the test green.
+
+        Where the brief allows checks, the reviewer changes the default of the
+        fixture account to USD and runs the test: it fails, and the finding
+        holds by observation. Where it does not, the finding says that it rests
+        on reading the code.
+    correction:
+        Use an account in USD with an invoice in EUR, and write the expected row
+        from the specification by hand. Add a second invoice in another currency
+        in the same export, so that a value carried over from the first row is
+        caught too. Then fix the currency column.
+    whatNotToAsk:
+        The reviewer does not ask for property tests over all currencies or a
+        new test framework. One fixture that separates the two behaviours is the
+        cheapest check that could fail. Had the original test used different
+        currencies, the right review would have been an approval that names the
+        fixture as the reason for confidence.

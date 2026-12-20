@@ -1,0 +1,23 @@
+use @piton/guidance
+
+// The discipline of this package. The language rust, or a task that names
+// Rust, recognizes it.
+export discipline RustEngineering:
+    within: LanguagesAndRuntimes
+    summary:
+        Idiomatic Rust: ownership and borrowing, types for invariants, errors,
+        API design, crates and features, hot paths and focused checks.
+    languages: [rust]
+    words:
+        - rust
+        - cargo
+        - rustc
+        - crate
+        - idiomatic rust
+        - borrow checker
+        - lifetimes
+        - clippy
+    synonyms:
+        - [borrow checker, borrowck, cannot borrow, borrowed value, does not live long enough]
+    entries: [Rust, RustErrors, OwnershipChoices, RustTypesForInvariants]
+    package: guidance-rust

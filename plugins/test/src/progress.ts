@@ -34,13 +34,15 @@ export class Progress {
   constructor(
     private readonly ctx: Context,
     private readonly total: number,
+    /** True for a run whose events go to a program: nothing shows. */
+    private readonly quiet = false,
   ) {
-    this.live = ctx.terminal.stderr;
+    this.live = ctx.terminal.stderr && !quiet;
   }
 
   /** The tool of a test started. */
   start(index: number, name: string): void {
-    if (!this.live) this.ctx.stderr(`running ${name}\n`);
+    if (!this.live && !this.quiet) this.ctx.stderr(`running ${name}\n`);
     this.running.set(index, { name, started: Date.now(), activity: "starting" });
     this.draw();
   }

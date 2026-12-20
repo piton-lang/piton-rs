@@ -1,0 +1,38 @@
+use @piton/guidance
+
+// Tauri 2. The dependencies of the project select it.
+export practice TauriCommands:
+    discipline: TauriDevelopment
+    summary:
+        Tauri commands, capabilities and state: a call that is not allowed, a
+        window that freezes, errors across the border, streamed progress.
+    brief:
+        The web view is less trusted than Rust. Check each argument of a command
+        in Rust, and give each window only the permissions that it needs. A
+        command without async runs on the main thread and freezes the window, so
+        slow work is async or goes to a blocking thread. Return a Result with an
+        error that can be serialized. Stream progress through a Channel. Rust
+        owns the files and the saved state, and the page owns only its view.
+    dependencies: [tauri, "@tauri-apps/api"]
+    words: [tauri, invoke, capabilities, webview, ipc]
+    author:
+        - Say which files, folders and addresses the application may use, and
+            what the user confirms.
+        - Say what the window does while long work runs, and how it stops.
+        - Name the systems. Each has a different web view, so the look needs a
+            check on each of them.
+    practice:
+        - The files in src-tauri/capabilities are all active by default. When
+            tauri.conf.json names capabilities, only those are active.
+        - Permissions go by the label of the window, not by its title.
+        - A path from the page can leave the folder that you meant. Resolve it
+            and compare it with the folder in Rust.
+        - Do not hold a lock of the standard library over an await.
+        - The command names its arguments in snake case, and the page sends them
+            in camel case.
+        - Set a content security policy, and load no remote script.
+        - WebKit on macOS and Linux lacks some things that Chromium on Windows
+            has. Check a new CSS or web feature for each one.
+    check:
+        Build the release and install it, because the development server hides
+        errors of permissions, paths and the security policy.

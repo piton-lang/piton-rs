@@ -1,0 +1,53 @@
+use @piton/guidance
+
+// The contract of a remote call: outcomes, error bodies and pagination.
+export practice HttpContracts:
+    discipline: NetworkServices
+    summary:
+        HTTP response contracts: status codes, error bodies, response
+        validation, and pagination that skips or repeats items.
+    roles: [implementer, reviewer]
+    words: [pagination, paginate, cursor, endpoint]
+    outcomes:
+        Map each call to outcomes that the caller can act on, before you
+        parse anything. A 2xx is success only if the body has the fields you
+        use; a missing required field is a contract failure, not a zero or
+        an empty string. Unknown extra fields are normal and must not fail.
+        A 4xx says the request was wrong and a repeat will fail the same way,
+        except 408 and 429, which belong to RetryDecisions. A 5xx or a lost
+        connection says nothing certain about a write. Whether a 404 on
+        DELETE counts as done is a product decision; find it in the
+        specification instead of guessing.
+    errorBodies:
+        An error body often comes from a proxy or load balancer, as HTML or
+        plain text, not from the API. Parse it as JSON only when the content
+        type says so, and fall back to a short excerpt. Keep the method, the
+        URL without secrets, the status, the request ID header if the server
+        sends one, and that excerpt in the error. Keep "not signed in", "not
+        found" and "network down" as distinct kinds, because the screen needs
+        a different action for each; the engineering entry ErrorBoundaries
+        covers where to turn them into messages. When the API uses RFC 9457
+        problem details, read the type and detail fields from it.
+    pagination:
+        Offset pages shift when rows arrive or vanish during the walk, so a
+        client sees an item twice or never. Prefer a cursor that the server
+        derives from the last item of the page. The order must be total: a
+        sort on a timestamp alone lets equal values fall on either side of a
+        page boundary, so add a unique tiebreaker such as the ID. Stop when
+        the server returns no next cursor, not when a page is short, because
+        servers may return short pages early. Stop with an error when a
+        cursor repeats, so a server bug cannot loop forever.
+    failureExample:
+        A sync job walks page=1, 2, 3 of orders sorted by created_at while
+        new orders arrive. Each insert pushes one old order onto the next
+        page, so the job imports it twice and a unique constraint rejects the
+        batch. The correction is a cursor on (created_at, id) and a client
+        loop that follows next cursors until there is none.
+    checks:
+        - Serve a fixture where several items share a timestamp across a page
+            boundary, insert one item between page requests, and assert that
+            each ID arrives once.
+        - Return an HTML 502 body and confirm that the error keeps the status
+            and an excerpt instead of a JSON parse error.
+        - A reviewer who sees only single-page fixtures has no evidence about
+            boundaries and says so.

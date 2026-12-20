@@ -1,0 +1,698 @@
+use @piton/guidance
+from ./access import AccessibilityBasics, ModalFocus
+from ./states import
+    AsyncFeedback,
+    DestructiveActions,
+    Localization,
+    ResponsiveLayout,
+    StateCatalogue
+from ./verification import InterfaceReview
+
+// Interaction: commands, focus, text input, forms, lists, search and scrolling.
+export practice CommandsAndMenus:
+    discipline: InteractionDesign
+    summary:
+        Menus, command palettes, keyboard shortcuts and context menus: where a
+        command lives, how users discover it, which key or target triggers it.
+    brief:
+        Give every command a visible home in a menu, a button or a context menu,
+        with its shortcut printed beside the label; palettes and shortcuts only
+        accelerate. Put commands on the selection in its context menu and
+        application commands in the main menu. Disable unavailable menu items
+        instead of removing them, read the existing keymap before binding a key,
+        leave the focused text field its editing keys, and give hover-only
+        actions a keyboard path and a place on touch.
+    words: [palette, shortcut, shortcuts, hotkey, keybinding, mnemonic, mnemonics, menu, toolbar, commands, undo, redo]
+    see: [@{KeyboardFocus}, @{TextInputAndShortcuts}, @{AccessibilityBasics}]
+    text:
+        Give every command a home that a user can find without knowing that it
+        exists, such as a menu, a visible button or a context menu, with its
+        shortcut printed next to the label. A command palette and shortcuts
+        accelerate commands that already have a home. A command that exists only
+        as a shortcut or only in the palette is a command most users never find.
+
+        Place a command by what it acts on. Commands on the current selection
+        belong in its context menu and near the selection; commands on the
+        document or the application belong in the main menu and the palette. A
+        context menu padded with application commands buries the three that
+        matter for the item under the pointer.
+
+        In menus, keep positions stable. Disable an unavailable item instead of
+        removing it, so muscle memory still works, and let a toggle show its
+        state. In a palette, search the menu label, common synonyms and the
+        verb, and show the shortcut in each result. Hiding unavailable commands
+        keeps palette results short; showing them with the reason ("Needs a
+        selection") answers the user who is searching for exactly that command.
+        Choose per command, and prefer the reason when the condition is not
+        obvious.
+    shortcuts:
+        Read the existing keymap before you add a binding, and search the code
+        for the key. Follow the platform for common verbs (copy, undo, find,
+        close, preferences) and show the platform modifier: Cmd on macOS, Ctrl
+        elsewhere. Menu mnemonics (Alt+letter on Windows and Linux, letters in
+        terminal menus) must be unique within one menu level. A new global
+        shortcut must still leave the focused text field its own editing keys:
+        see TextInputAndShortcuts.
+    pointerTargets:
+        Make the hit area of a small icon button larger than its glyph, and keep
+        the hit areas of adjacent buttons from touching. Put destructive actions
+        away from frequent ones, so a near miss does not delete. A hover-only
+        control (actions that appear on row hover) has no hover on touch screens
+        and no pointer for keyboard users: give it a keyboard path and a visible
+        place on touch.
+    check:
+        For each command you add, find it from a visible surface as a new user
+        would, then trigger its displayed shortcut with focus in a text field,
+        in a list and in the main work area. The shortcut label and the actual
+        binding must agree in each.
+    author:
+        List the commands that the user needs, and say where each one lives,
+        such as in a menu, on a button or in the menu of the selected thing. Say
+        which have a shortcut. A command that only a shortcut or a hover reaches
+        is hidden, so give it a visible place too.
+
+export practice KeyboardFocus:
+    discipline: InteractionDesign
+    companions: [ModalFocus, AccessibilityBasics, EguiInputOwnership]
+    summary:
+        Keyboard focus lost or jumping to the top after closing a panel,
+        deleting a row or re-rendering; tab order; focus versus selection;
+        invisible focus ring.
+    brief:
+        Decide where focus goes whenever the focused element disappears. Return
+        it to the opener when an overlay closes, move it to the next or previous
+        item after a deletion, and let it follow item identity after a sort.
+        Store focus and selection as separate state, since focus is where keys
+        go and selection is what commands act on. Use Tab between regions and
+        arrow keys inside composite widgets, never positive tab indexes, and
+        keep the focus indicator visible on every surface.
+    words: [focus, focused, tabindex, traversal, focusable, unfocused, keyboard navigation, focus jumps, tab order, arrow keys]
+    see: [@{StableRowIdentity}, @{ModalFocus}, @{AccessibilityBasics}]
+    text:
+        Decide where focus goes every time the focused element disappears. This
+        is the most common keyboard defect. When a menu, popover or dialog
+        closes, return focus to the control that opened it. When the focused
+        item is removed, move focus to the next item, to the previous item if it
+        was the last, or to the empty-state message if the list is now empty.
+        When a list re-renders after a sort or a refresh, focus follows the
+        item's identity, not its old position (StableRowIdentity). Without such
+        a decision focus falls to the document or window root, the next Tab
+        starts at the top, and a screen reader user loses their place.
+
+        Focus and selection are different state. Focus is where the next key
+        goes; selection is what the next command acts on. Store them as separate
+        values. In a list with multiple selection, arrow keys move focus, Space
+        toggles selection, and Shift or Ctrl with arrows extend it. When one
+        variable holds both, keyboard navigation destroys the selection.
+
+        Tab order follows reading order and visual groups. Tab moves between
+        regions and controls; arrow keys move inside a composite widget such as
+        a list, grid, tab strip or toolbar, so a table of five hundred rows is
+        one Tab stop instead of five hundred. Do not reorder Tab stops with
+        positive tab indexes or toolkit overrides to repair a layout; fix the
+        order of the elements.
+
+        Keep the focus indicator visible in every theme and on every surface,
+        including selected rows and colored buttons. Suppress it for pointer
+        clicks only through the platform's keyboard-modality mechanism, never by
+        removing it. Scroll the focused element into view so a sticky header or
+        a footer bar does not cover it.
+    check:
+        Use only the keyboard. Open and close each overlay, delete the first, a
+        middle and the last item, sort the list, and write down where focus
+        lands after each step. The indicator must be visible at each step.
+    author:
+        Say what the keyboard does where it matters, which is what Tab moves
+        between, what the arrow keys do in a list or a grid, and what Enter and
+        Escape do. Say where focus goes when the focused thing disappears. Focus
+        is where keys go, and selection is what commands act on; keep the two
+        apart.
+
+export practice TextInputAndShortcuts:
+    discipline: InteractionDesign
+    summary:
+        Single-key shortcuts that fire while typing in a text field; Enter that
+        submits during IME composition; paste, dead keys and AltGr characters
+        that break input.
+    brief:
+        Route keys by focus before key, so single-key shortcuts never fire while
+        a text field has focus and global shortcuts leave its editing keys
+        alone. Ignore Enter, submit and reformatting while an input method
+        composition is active, and test with a real input method. Read text from
+        text input events, not key codes, because AltGr arrives as Ctrl+Alt and
+        dead keys produce nothing alone. Accept a paste whole and decide
+        explicitly whether to trim, reject or keep it.
+    words: [ime, composition, pinyin, paste, pasting, keystroke, keypress, altgr, hotkey]
+    see: [@{CommandsAndMenus}, @{FormDesign}, @{Localization}]
+    text:
+        Route keys by focus before you route them by key. When a text field, an
+        editor or a terminal prompt has focus, printable keys belong to it. A
+        single-key shortcut (j, k, slash, question mark, Delete, Space) must not
+        fire there. Bind such shortcuts to the list or the canvas that owns
+        them, or check what has focus before you handle the key. A modified
+        shortcut such as Ctrl+K can stay global, but it must not take the
+        editing keys that the field needs: select all, undo, word movement, Home
+        and End.
+
+        Input methods for Chinese, Japanese, Korean and other languages build
+        text in a composition before they commit it, and Enter or Space often
+        confirms a candidate. A handler that submits on Enter, filters keys, or
+        reformats the value on each key sends half-composed text or submits when
+        the user only confirmed a word. Ignore shortcut and submit handling
+        while a composition is active, and do not validate or reformat the field
+        until it ends. On the web this means composition events and the
+        isComposing flag of keyboard events; browsers and input methods differ
+        in event order, so test with a real input method. In a native or
+        immediate-mode toolkit, find the composition events in the installed
+        version of the toolkit and its examples before you assume they exist.
+
+        Many keyboard layouts type characters such as @, [ and ~ with AltGr,
+        which Windows reports as Ctrl+Alt, and dead keys produce no character
+        until the next key. Take text from the text input event, not from key
+        codes. A shortcut on Ctrl+Alt plus a letter can swallow a character that
+        some users need to type.
+
+        Accept pasted text as a whole. A multi-line paste into a single-line
+        field, a value with spaces around it, or rich text into a plain field
+        each need a decision: trim, reject with a message, or keep. Do not run
+        per-key filters that silently drop part of a paste. Terminal paste has
+        its own mechanism (bracketed paste) that the terminal guidance covers.
+    check:
+        Press each single-key shortcut with a text field focused. Type with a
+        non-US layout and with an input method, or report that you could not.
+        Paste a multi-line value and a value with surrounding spaces.
+    author:
+        Say what single keys do while the user types in a text field. The
+        default is that the field gets them. Say whether Enter sends, saves or
+        adds a line.
+
+export practice FormDesign:
+    discipline: InteractionDesign
+    summary:
+        Form layout and validation: useful defaults, grouping, when to show
+        inline validation errors, error messages that say how to fix the input.
+    brief:
+        Ask only for what the step needs, use defaults the user would accept
+        unread, and leave consequential choices empty rather than silently
+        defaulted. Keep labels visible, since a placeholder is not a label.
+        Validate when the user leaves the field or submits, then on each change
+        once the field shows an error. Write errors that say how to fix the
+        input, show them as text beside the field, never clear the entered
+        value, and move focus to the first invalid field on submit.
+    words: [validation, validate, validator, form, forms, placeholder]
+    see: [@{FormSubmission}, @{AccessibilityBasics}, @{Localization}]
+    text:
+        Ask only for what this step needs, and derive what you can. A default
+        must be a value the user would accept without reading it, such as the
+        last used project or the most common unit. For consequential choices
+        (recipient, plan, visibility, permission) an empty required choice is
+        better than a silent default that the user did not notice.
+
+        Group fields by the user's model of the task and order them in the order
+        the user knows the answers. Keep labels visible while the field has a
+        value; a placeholder disappears as the user types and is not a label.
+
+        Validate a field when the user leaves it or submits, not on each key of
+        a first entry. "Invalid email" after one character punishes typing.
+        After a field shows an error, validate it on each change, so the error
+        disappears as soon as the value is correct. Client checks are a
+        convenience; the server decides uniqueness, permissions and limits, so
+        map server errors back to the field they concern.
+
+        An error message says what is wrong and how to fix it, in the user's
+        terms. "Choose an end date after the start date (12 March)" can be acted
+        on; "Invalid input" cannot. Keep the entered value; never clear a field
+        because it failed. Show the message next to the field, in text, not only
+        as a red border. When a submit fails validation, move focus to the first
+        invalid field, or to an error summary that links to each field in a long
+        form.
+
+        Input masks and strict formats (phone numbers, postal codes, names)
+        reject valid input from other countries. Accept liberal input and
+        normalize it, unless the specification fixes the format.
+    check:
+        Fill the form badly in every field, submit, and fix the fields one at a
+        time. Each message names the fix, each value survives, and each error
+        clears when its field is valid.
+    author:
+        Give each field its label, its kind of value, its limits and its
+        default, and say which fields are required. Say when a wrong value is
+        reported and what the message says. Prefer a good default to a question.
+
+export practice FormSubmission:
+    discipline: InteractionDesign
+    summary:
+        Double submit and duplicate records, form cleared after a server error,
+        slow submit without feedback, retry after a timeout.
+    brief:
+        Treat pending as a real state. Disabling the button does not stop
+        duplicates, so keep one in-flight flag that every submit path checks,
+        and reuse a request key on retry when the API supports one. Do not
+        disable submit to signal invalid input. Treat a timeout as unknown, not
+        failed, and check the result before a plain retry. On failure keep every
+        value and route each cause to its recovery, and clear the draft only
+        after confirmed success.
+    words: [submit, submission, submitted, resubmit, duplicate, duplicates, idempotent, idempotency]
+    see: [@{FormDesign}, @{AsyncFeedback}, @{DestructiveActions}]
+    text:
+        A submission has three conditions that the interface must show: rejected
+        before it was sent, sent and pending, and finished with a result. Most
+        defects come from treating the pending condition as instant.
+
+        Disabling the button on click does not prevent duplicates. Enter in a
+        field, a double tap, a retry after a timeout or a second window can
+        still send twice. Keep one in-flight flag in the form's state that every
+        submit path checks. When the action creates something (an order, a
+        payment, a message), send a request key that the client creates once per
+        intended submission and reuses on retry, so that the server can
+        recognize the repeat. Whether the server supports such a key is a
+        contract question: read the API before you rely on one, and do not
+        invent it.
+
+        Do not disable the submit button to show that the form is invalid; the
+        user cannot learn why. Let the click happen, then show the errors.
+
+        A timeout is not a failure: the server may have finished the work. After
+        a timeout, check the result (fetch the record) or retry with the same
+        request key before you offer a plain retry.
+
+        After a failure, keep every value, show the cause, and let retry send
+        the same payload. The causes need different recoveries: a validation
+        error goes to the field, a conflict shows the other change, an expired
+        session lets the user sign in again without losing the form, and a
+        network error offers retry. Clear the draft only after the result
+        confirms success.
+    failureExample:
+        A Save handler resets the form and then awaits the request. The server
+        returns an error and the user's text is gone. Reset after a confirmed
+        success instead, and on failure leave the form as it was, with the
+        message near the submit button.
+    check:
+        Throttle the network, double-click Submit, press Enter twice, and stop
+        the request in flight. Simulate a conflict and a server error. One
+        record exists at the end, and no typed value was lost.
+    author:
+        Say what happens between the click and the result, what a second click
+        does, and what stays in the form after a failure. The input of the user
+        always stays.
+
+export practice ListsAndTables:
+    discipline: InteractionDesign
+    summary:
+        Choosing a list, table or cards; misaligned column headers, long cell
+        content and truncation, selection across pages and virtualized rows.
+    brief:
+        Use a table when users compare attributes across items, a list when they
+        find one item by name, and cards only for visual or differently shaped
+        items. Right-align compared numbers with tabular figures, and define
+        column widths once so a sticky or virtualized header stays aligned.
+        Truncate paths and identifiers in the middle, never cutting what tells
+        rows apart. Store selection as record identities, show the count, and
+        say when hidden records stay selected.
+    words: [table, tables, columns, column, pagination, paginated, virtualized, cards]
+    see: [@{StableRowIdentity}, @{SearchAndFilters}, @{ReadingPosition}, @{ResponsiveLayout}]
+    text:
+        Choose by what the user does with the items. Use a table when users
+        compare the same attributes across items: a column lets the eye run down
+        one attribute. Use a list when users look for one item by name and act
+        on it, with one or two secondary facts. Use cards when each item is
+        mainly visual or the items differ in shape; cards are poor for
+        comparison, because the same value lands at a different place in each
+        card. On a narrow screen, a table turned into cards loses comparison:
+        first keep the identifying column and the most compared column, and move
+        the others into a detail view.
+
+        Align a column's header with its cells. Right-align numbers that users
+        compare, with tabular figures and the same number of decimals; keep
+        text, codes and identifiers left-aligned. A sticky header or a
+        virtualized body often lives in a separate element, and then each side
+        computes its own column widths: a scrollbar or one long cell is enough
+        to misalign them. Define the widths once and apply them to both, or keep
+        header and body in one layout.
+
+        Decide per column what happens to long content. Truncate names with the
+        full value available on hover, focus or in the detail view; wrap
+        descriptions; never cut the part that tells rows apart. File paths and
+        identifiers often differ only at the end, so truncate them in the
+        middle. Test with the longest realistic value, an empty value and text
+        in another script.
+
+        Selection is a set of record identities, not of visible row numbers.
+        Show the count. When the user selects all, say whether that means the
+        rows on this page or every record that matches. When a filter hides
+        selected records, keep or clear them deliberately and show it ("3
+        selected, 1 hidden by filter"); an action that silently affects hidden
+        records is a trap.
+    check:
+        Fill the table with realistic data, including long values and an empty
+        cell, then scroll it horizontally and vertically. Headers stay aligned,
+        selection survives paging, and the selection count is true.
+    author:
+        Say what one row shows and in what order the rows are. Say what a click,
+        a double click and a selection of several rows do, how long text is cut,
+        and what the list does with no rows and with thousands. Choose a table
+        when people compare values, and a list when they look for one thing.
+
+export practice StableRowIdentity:
+    discipline: InteractionDesign
+    roles: [implementer, reviewer]
+    verifiedBy: [DefectVerification]
+    companions: [EguiIds, KeyboardFocus, AuthoritativeState]
+    summary:
+        Edits, focus or selection land on the wrong row after sorting,
+        reordering, filtering or inserting: bind them to a stable record
+        identity.
+    brief:
+        Bind every per-item state that outlives a frame, including drafts,
+        focus, selection, expanded rows, saves in flight and animations, to the
+        record's stable identity, never to its position. Keep records keyed by
+        identity apart from the derived visible order, and derive framework keys
+        from the same identity. Display names and row numbers are not
+        identities. Give unsaved items a client identity mapped to the server
+        one, and reproduce defects with two rows that share a label.
+    words: [reorder, reordered, reordering, sorting, sorted, draft, drafts, wrong row, wrong item, wrong task, edit the wrong, focus jumps, after sorting, sort, stable identity, stable ids]
+    see: [@{EditableRowsAuthor}, @{EditableRowsImplementation}, @{EditableRowsReview}, @{KeyboardFocus}, @{ListsAndTables}]
+    text:
+        Any state that concerns one item and lives longer than one frame belongs
+        to the item's stable identity, never to its position. This covers a
+        draft, keyboard focus, selection, expanded rows, an in-flight save and a
+        running animation. Position is derived: it changes when the user sorts,
+        filters, inserts, deletes or pages, and when someone else's change
+        arrives. Identity is the record identifier that the system already uses.
+        Display names, labels and row numbers are not identities, because they
+        repeat and move.
+
+        Keep the records, keyed by identity, apart from the visible order, a
+        list of identities derived from sort, filter and grouping. Render from
+        the order; look up all per-item state by identity. Framework keys (React
+        keys, egui widget ids, list keys of other toolkits) come from the same
+        identity.
+
+        A new item that the server has not saved needs a client identity at
+        creation, mapped to the server identity when the save returns. Values
+        that can repeat and have no identity, such as a list of plain strings,
+        need one assigned when they are created.
+    tableLosesEditsAfterSorting:
+        Locate the identity that the editor, the draft store and the save
+        callback each use, and compare it with the identity of a row after the
+        sort. If any of them uses a displayed row number, capture the stable
+        record identity when editing begins and resolve the destination by that
+        identity at commit. If the row disappears meanwhile, follow the
+        product's existing policy for a missing record. Reproduce with two rows
+        that have equal labels and different identities. A visual check of the
+        sorted order alone cannot catch a save to the wrong record.
+
+export practice EditableRowsAuthor:
+    discipline: InteractionDesign
+    summary:
+        Specifying an editable or reorderable list: what happens to a draft when
+        its row moves, disappears or becomes hidden.
+    brief:
+        Specify that an edit belongs to its record and is never applied to
+        another. State whether a moving row stays in place during the edit, what
+        happens to a draft when its record disappears or is hidden, when an edit
+        commits and what Escape does, and whether a manual order is kept and
+        where new items appear. Read and preserve the current behaviour first,
+        and leave keys, identifiers and focus mechanics to the implementation.
+    roles: [author]
+    words: [reorder, reorderable, sortable, draft, drafts, editable]
+    see: [@{StableRowIdentity}]
+    text:
+        Determine what the user is editing and what must happen to work in
+        progress; the rows on screen are a means. Read the current behaviour
+        before you write, and preserve the existing ordering and cancellation
+        semantics unless the user asked to change them. Record the behaviour a
+        user would notice.
+    decisions:
+        - The edit belongs to a record (a person, an order line), and it is
+            never applied to another record. This promise is user-visible and
+            belongs in the specification.
+        - When the edited row moves because of a sort, a filter or a change by
+            someone else, the draft stays with its record. Say whether the user
+            sees the row move, or the row stays in place until the edit ends.
+        - When the record disappears or is hidden while a draft is open, say
+            whether the draft is kept, saved or discarded, and what the user is
+            told.
+        - Say when an edit commits (Enter, leaving the row, an explicit Save)
+            and what Escape does.
+        - Say whether a manual order is kept, and where new items appear.
+    limits:
+        Leave widget mechanics to the implementation: keys, identifiers, focus
+        handling and rendering strategy are not the user's decisions, and naming
+        them freezes a choice. Leave out a decision that the product does not
+        need, such as editing while sorted when the list cannot be sorted.
+
+export practice EditableRowsImplementation:
+    discipline: InteractionDesign
+    summary:
+        Implementing editable, sortable or reorderable rows: key drafts, focus
+        and saves by record id and derive the visible order separately.
+    brief:
+        Keep drafts, focus targets, expanded rows and saves in flight in maps
+        keyed by record identity, and keep the visible order as a separate
+        derived list. Capture the identity when an action starts and resolve the
+        record by it on completion, including in confirmation dialogs and
+        network callbacks. If the record is gone at commit, follow the specified
+        policy and never fall back to the row now at that position. Test with
+        two records that share a display name.
+    roles: [implementer]
+    words: [reorder, reorderable, sortable, draft, drafts, editable]
+    see: [@{StableRowIdentity}, @{KeyboardFocus}]
+    text:
+        Put every per-item state (drafts, focus target, expanded rows, saves in
+        flight) in maps keyed by record identity, and keep the visible order as
+        a separate derived list of identities. Do not store a row index in
+        anything that outlives the current render.
+
+        Capture the identity when an action starts (editing begins, Delete is
+        pressed, a save is sent) and resolve the record by that identity when
+        the action completes. A closure that captured an index, or a completion
+        handler that reads "the selected row", targets whatever occupies that
+        place after a reorder. This includes confirmation dialogs and network
+        callbacks that complete after the user sorted.
+
+        If the record is gone at commit, follow the specified path: keep the
+        draft, save to the record by identity, or discard it with a message.
+        Never fall back to the row that now has the same position. After a
+        re-sort, return focus to the element of the focused identity.
+    fragment:
+        ```rust
+        \\\
+        // Fragment. The id is the key of each draft, so a draft survives a new sort.
+        use std::collections::HashMap;
+
+        #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+        struct RecordId(u64);
+
+        struct Record {
+            name: String,
+        }
+
+        struct MissingRecord(RecordId);
+
+        struct EditableList {
+            records: HashMap<RecordId, Record>,
+            order: Vec<RecordId>,              // the current sort sets this order
+            drafts: HashMap<RecordId, String>, // do not use a Vec with row indexes
+        }
+
+        impl EditableList {
+            fn commit(&mut self, id: RecordId) -> Result<(), MissingRecord> {
+                let Some(text) = self.drafts.remove(&id) else {
+                    return Ok(());
+                };
+                match self.records.get_mut(&id) {
+                    Some(record) => {
+                        record.name = text;
+                        Ok(())
+                    }
+                    None => {
+                        // Keep the draft; the specified policy decides the rest.
+                        self.drafts.insert(id, text);
+                        Err(MissingRecord(id))
+                    }
+                }
+            }
+        }
+        \\\
+        ```
+    check:
+        Write a test that begins an edit, changes the sort, and commits, with
+        two records that share a display name. Assert by identity which record
+        changed. Repeat with the record removed before the commit.
+
+export practice EditableRowsReview:
+    discipline: InteractionDesign
+    summary:
+        Reviewing an editable or reorderable list: prove by record id which item
+        a save changed after a sort or reorder.
+    brief:
+        Prove by identity which record an edit changed; row counts, sorted
+        snapshots and success messages cannot. Use three records, two sharing a
+        display name, edit the middle one, re-sort with the draft open, save,
+        and check that only it changed. Repeat with the record deleted or
+        filtered out, and with a Delete confirmed after a re-sort. Without a
+        running app, trace the target from capture to commit and flag an index
+        or a read of the current selection there.
+    roles: [reviewer]
+    words: [reorder, reorderable, sortable, draft, drafts, editable]
+    see: [@{StableRowIdentity}, @{InterfaceReview}]
+    text:
+        The question is whether an edit can reach a record other than the one
+        the user edited. A row count, a snapshot of the sorted order or a
+        message that the save succeeded cannot answer it.
+
+        The discriminating check needs at least three records, two of them with
+        the same display name and different identities. Begin editing the middle
+        one, change the sort while the draft is open, and save. Verify by
+        identity that exactly that record changed and its namesake did not.
+        Repeat with the record deleted or filtered out during the draft, and
+        compare the result with the specified policy. Then press Delete on one
+        row, re-sort before confirming, and check which record went.
+
+        When you cannot run the application, read the path from the start of the
+        edit to the save. Find where the target is captured and where the save
+        resolves it. An index, or a read of the current selection at commit
+        time, is a defect when a sort or a refresh can happen in between: cite
+        the lines and the sequence that triggers it. When the path uses the
+        identity throughout, approve it. An index in a list that can never
+        reorder is not a defect, and a missing test is not one either unless the
+        specification asks for it.
+
+export practice SearchAndFilters:
+    discipline: InteractionDesign
+    summary:
+        Search and filter interfaces: hidden active filters, "no results"
+        mistaken for no data, flickering or out-of-order results while typing.
+    brief:
+        Show every active filter beside the results, with a way to remove each
+        and to clear all, including filters restored from an earlier visit.
+        Distinguish no matches from no records, and never show the first-use
+        empty state during a search. Debouncing does not order responses, so tag
+        each request with its query and drop stale responses. Keep old results
+        visible and marked while new ones load, and keep the selection tied to
+        record identity.
+    words: [search, filter, filters, filtering, filtered, debounce, debounced, autocomplete, typeahead]
+    see: [@{StateCatalogue}, @{StableRowIdentity}, @{ReadingPosition}, @{Localization}]
+    text:
+        Show every active filter where the results are, as a summary line or
+        chips, with one action to remove each and one to clear all. A filter
+        restored from an earlier visit that the user cannot see makes records
+        look deleted.
+
+        No matches is a different state from no records. "No invoices match
+        'acme' in Open invoices" offers to clear the search or the filters; "No
+        invoices yet" offers to create one. Never show the first-use empty state
+        while a search or filter is active.
+
+        Debouncing reduces requests; it does not order responses. When the user
+        types "ab" and then "abc", the response for "ab" can arrive last and
+        replace the right results. Tag each request with the query it answers
+        and drop a response that does not match the current query, or cancel the
+        previous request. The engineering package's StaleResults owns the
+        general principle. While new results load, keep the old ones visible and
+        marked as updating; blanking the list on each key makes it flicker and
+        moves the reading position.
+
+        Keep selection and an open detail view tied to record identity through
+        sorting and filtering. When the selected record leaves the results, say
+        so; do not act on it unseen. Say what is searched (names only, or
+        content too). Compare text with the platform's locale-aware matching
+        where it exists, so accents and case behave as users expect.
+    check:
+        Type quickly with a throttled network and check that the final results
+        match the final query. Apply a filter, reload, and confirm that the
+        filter is still visible.
+    author:
+        Say which fields the search covers, whether it starts while the user
+        types, and how results are ordered. Say how active filters show and how
+        one action clears them. No match and no data are two different states
+        with two messages.
+
+export practice ReadingPosition:
+    discipline: InteractionDesign
+    summary:
+        Content jumps while reading: scroll position lost on refresh, items
+        inserted above the viewport, streaming output that drags the view.
+    brief:
+        Do not move what the user is reading unless they asked. Before a change,
+        record the identity and offset of the first visible item and restore
+        that offset afterwards, and reserve space for content of known size. In
+        a stream, follow the end only while the user is at the end, measured
+        with a tolerance, otherwise keep the view still and offer a way back
+        with a count of new items. Announce new feed items instead of inserting
+        them above the viewport.
+    words: [scroll, scrolling, scrolled, jump, jumps, jumping, anchoring, autoscroll, streaming]
+    see: [@{ListsAndTables}, @{SearchAndFilters}]
+    text:
+        Do not move what the user is reading unless they asked for it. The usual
+        causes are content that appears or grows above the viewport (images that
+        load, items added at the top, rows that expand), a re-render that
+        replaces the list and resets the scroll offset, and automatic scrolling
+        during a stream.
+
+        To keep the position, record the identity of the first visible item and
+        its offset from the top of the viewport before the change, and scroll so
+        that it has the same offset afterwards. Browsers anchor scrolling for
+        many layout changes by themselves, but they suppress it in some cases,
+        and virtualized lists and native or immediate-mode toolkits usually need
+        it done by hand. Reserve the space of content whose size is known: image
+        dimensions, placeholder rows of the real height.
+
+        For a stream (logs, chat, terminal output), follow the end only while
+        the user is at the end. When they scroll up, stop following, keep their
+        content still while new lines append, and offer a way back to the latest
+        output with the count of new items. Resume following when they return to
+        the end. Measure "at the end" with a small tolerance, because fractional
+        offsets rarely compare equal.
+
+        In a feed, do not insert new items above the reading position; announce
+        them and let the user load them. After a refresh or a back navigation,
+        restore the scroll position and the selection by identity.
+    check:
+        Scroll to the middle, then cause a refresh, an insertion above and a
+        burst of streamed output. The item under the eye stays where it was.
+    author:
+        Say what happens to the place of the reader when content arrives, is
+        refreshed or is opened again. The default is that the content under the
+        eyes does not move. For a stream, say when the view follows the end and
+        how the user returns to it.
+
+export practice DrawnControls:
+    discipline: InteractionDesign
+    summary:
+        Knobs, faders, dials, pads and other controls that look like hardware:
+        how they turn, fine steps, values, keyboard and wheel.
+    brief:
+        Turn a knob by a vertical drag over a fixed distance for the whole
+        range, not by the angle of the pointer. Give it a finer step with a
+        modifier, steps with the wheel and the arrow keys, its default with a
+        double click, and a way to type a value. Show the value with its unit
+        while it changes. The area that reacts is larger than the drawing, and a
+        drag continues outside it.
+    words: [knob, knobs, rotary, dial, fader, slider, pad, hardware look, skeuomorphic, custom control, custom widget, toggle switch, draggable]
+    see: [@{AccessibilityBasics}, @{KeyboardFocus}]
+    author:
+        - Give each control its range, default, unit, step and the number of
+            places that it shows.
+        - Say how it moves, as a drag up and down, along its track or around its
+            centre, and what the wheel, the arrow keys and a double click do.
+            One answer holds for all controls of a kind.
+        - Say where its value shows and when, and what its normal, hover,
+            pressed, focused and disabled states look like.
+        - Say whether a change is one step of undo for the whole drag.
+    practice:
+        - About 150 to 200 logical pixels for the full range feel right. The
+            finer step is a tenth of it.
+        - Compute from the value at the start of the drag and the whole
+            distance, so that rounding to steps does not swallow small
+            movements.
+        - Hide or hold the pointer during a drag only when the platform permits
+            it, and put it back where it was.
+        - Map a frequency or a gain on a logarithmic scale.
+        - Draw the picture of a static part one time, and turn only the mark.
+        - Give the control a role, a name and its value for screen readers.
+    check:
+        Set the smallest, the largest and the default value with the pointer
+        only and with the keyboard only. Drag past both ends and come back. The
+        value does not jump.

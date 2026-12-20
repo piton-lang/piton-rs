@@ -187,7 +187,7 @@ pub fn from_entry_with_imports(compilation: &Compilation) -> Reachability {
 pub fn from_entry_with_imports_and(compilation: &Compilation, extra: &[AnchorId]) -> Reachability {
     let mut roots = compilation.entry_exports();
     add_roots(&mut roots, extra);
-    let mut result = traverse(compilation, &roots, &[compilation.resolution.entry]);
+    let mut result = traverse(compilation, &roots, compilation.entry().as_slice());
     result.unloaded_modules = unloaded(compilation);
     result
 }

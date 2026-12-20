@@ -1,0 +1,58 @@
+use ../cli
+
+export cli-command Associations:
+    commandName: associations
+
+    positionalArguments:
+        target: Optional. A declaration whose associated files to show.
+
+    namedArguments:
+        file: Show the declarations that name this file.
+        format: text, markdown or json.
+
+    description:
+        Connects declarations to source files through properties that a
+        specification already writes. It adds no syntax.
+
+    properties:
+        The properties are implementation, verification and documentation. A
+        value is a path relative to the project root, a list of paths, or a path
+        with `#symbol`. A file can belong to many declarations, and a
+        declaration can name many files.
+
+    navigation:
+        From a declaration to its files, and from a file to its declarations.
+        The language server shows the associated files in the hover of an
+        anchor, and offers both directions as custom requests.
+
+    problems:
+        A named file that does not exist, and a symbol that the file does not
+        declare, are warnings with the code invalid-association. The check and
+        the language server report them where the property is.
+
+    explicit:
+        Only these properties make an association. A match of names between a
+        declaration and a file is a suggestion, and output marks it as
+        heuristic. It never counts as an association.
+
+export cli-command Source:
+    commandName: source
+
+    positionalArguments:
+        action: outline, symbol, find, refs, tests or search.
+        arguments: The path, the name or the text of the action.
+
+    namedArguments:
+        limit: The most results to show.
+
+    description:
+        Source navigation that needs no Piton project. It indexes Rust,
+        TypeScript, JavaScript, Python and Go by lexical structure: it knows
+        comments, strings and nesting, so a name in a comment or a string is not
+        a symbol. It is not a compiler, and a reference can be a name that only
+        looks like a call.
+
+        outline lists the symbols of a file. symbol shows the source of one
+        symbol. find finds symbols by name. refs lists the places that call or
+        mention a name. tests lists the tests that name a symbol. search finds
+        text and respects .gitignore.

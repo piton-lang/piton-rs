@@ -1,0 +1,31 @@
+use @piton/guidance
+
+
+export practice Windows2:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Windows 2: overlapping flat windows with thick frames, on a
+        bright cyan ground.
+    brief:
+        Let windows overlap, with flat white content and a thick frame. Use pure
+        EGA colours, with cyan for the ground and the menus. Do not use bevels.
+    roles: [author, implementer, reviewer]
+    words: [windows 2, windows 2.0, windows 2.03, windows 286, windows 386]
+    structure:
+        - The title bar has a box with one bar at the left, the title in a black
+            box at the centre, and down and up arrows at the right.
+        - Icons of closed programs stand at the bottom of the screen. Underlined
+            letters show the keys of the menus.
+    controls:
+        - Controls are flat outlines. Buttons are white round rectangles, and
+            the default button has a thicker outline. Scroll bars have a dotted
+            trough and white arrow boxes.
+    palette:
+        - The colour #55FFFF is for the ground and the menu bars, and #FFFFFF
+            for content.
+        - The colour #5555FF is for titles, #FF5555 for the selected menu item
+            and #55FF55 for strong areas.
+        - The colour #000000 is for text, lines and patterns.
+    type:
+        - A fixed-width bitmap font is for all of the interface.

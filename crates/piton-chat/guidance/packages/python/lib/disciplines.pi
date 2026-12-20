@@ -1,0 +1,11 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline PythonEngineering:
+    within: LanguagesAndRuntimes
+    summary:
+        Knowledge of Python: types, packaging, errors, performance and tests.
+    languages: [python]
+    words: [python, pip, pytest, venv, pyproject]
+    entries: [Python]
+    package: guidance-python

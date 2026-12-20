@@ -1,0 +1,39 @@
+use @piton/guidance
+
+
+export practice GnomeBluecurve:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of GNOME 2 on Red Hat Linux 9, with the Bluecurve theme: light
+        grey windows, a blue title with diagonal lines and a bottom panel.
+    brief:
+        Use light grey surfaces with thin, quiet edges. The active title bar is
+        medium blue with a fine diagonal pattern. Put one panel at the bottom
+        with a menu, launchers, workspaces, windows and a clock.
+    roles: [author, implementer, reviewer]
+    words: [gnome 2, bluecurve, red hat 9, old linux desktop]
+    structure:
+        - The title bar has a menu arrow at the left, the title beside it, and
+            three buttons at the right. The top corners are slightly round.
+        - The panel at the bottom has large launcher icons, a workspace switch,
+            the list of windows and the clock.
+        - Dialog buttons are at the bottom right, with the confirming button
+            last. Each has a small icon beside its text.
+    controls:
+        - Buttons have a thin grey outline and an almost flat face. Scroll
+            thumbs have three diagonal grip lines.
+        - Selected rows are blue with white text. Key letters of labels are
+            underlined.
+    palette:
+        - The colour #E7E7E7 is for windows and controls, and #FFFFFF for lists
+            and fields.
+        - The colour #4265AD is for the active title and selection.
+        - The colour #5A5D5A is for outlines, and #9C9A9C with #CECFCE for soft
+            shade.
+    type:
+        - A smooth humanist sans serif is for all text, in one size and with
+            little bold.
+    icons:
+        - Icons are drawn in perspective with warm colours, smooth shade and
+            thin dark outlines.

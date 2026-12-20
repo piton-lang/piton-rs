@@ -1,0 +1,38 @@
+use @piton/guidance
+
+
+export practice AmigaWorkbench2:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Amiga Workbench 2 and 3: mid-grey surfaces, thin black and
+        white bevels and a steel-blue active window.
+    brief:
+        Use a mid-grey ground with one-pixel bevels of white and black. The
+        frame of the active window is steel blue, and all other windows are
+        grey. Four colours are enough.
+    roles: [author, implementer, reviewer]
+    words: [amiga, workbench 2, workbench 3, amigaos 2, amigaos 3]
+    structure:
+        - The screen has a title bar at the top that becomes the menu bar. Menus
+            are black with light text, and the selected item inverts.
+        - A title bar has a small close gadget at the left, and zoom and depth
+            gadgets at the right, with thin lines between them.
+        - Scroll bars are at the right and the bottom. Both arrows are together
+            at one end, beside the size gadget.
+    controls:
+        - A raised control has a white top and left edge and a black bottom and
+            right edge. A pressed or sunken control reverses them.
+        - Text fields have a thin double ridge. Sliders are sunken boxes with a
+            small dark knob.
+        - A requester has a dotted grey and white margin around a sunken text
+            area, and its buttons are in one row below.
+    palette:
+        - The colour #A0A0A0 is the ground of the screen, the windows and the
+            controls.
+        - The colour #6080B0 is for the active frame and selected text.
+        - The colour #F0F0F0 is for light edges and group labels.
+        - The colour #000000 is for dark edges and text.
+    type:
+        - A fixed-width bitmap font is the standard. Values are black, and
+            headings and field labels can be white on the grey.

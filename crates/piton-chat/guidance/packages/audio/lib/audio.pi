@@ -1,0 +1,134 @@
+use @piton/guidance
+
+// The entry point of sound work.
+export domain-guidance RealTimeAudio:
+    discipline: AudioProgramming
+    summary:
+        Live sound without clicks or gaps: the audio callback, messages from the
+        interface, buffer size, latency and devices that change.
+    brief:
+        The device calls the program for the next block of samples and waits for
+        nothing. In that callback do not allocate, free, lock, log, read a file
+        or wait. Send changes through a lock-free queue with one producer and
+        one consumer, and send levels back the same way. Ask the device for its
+        sample rate, channels and sample format, and handle each format. Smooth
+        each change of a level or a filter, because a jump is a click.
+    dependencies: [cpal, rodio, kira, portaudio, miniaudio, sounddevice, pyaudio]
+    words: [audio, sound, playback, microphone, recording, latency, buffer, dropout, crackle, click, audio callback]
+    see: [@{SynthesisAndSequencing}, @{AudioFiles}]
+    author:
+        - Say what makes a sound and when, what can sound at the same time, and
+            what stops it.
+        - Say how soon a sound must follow the action. Playing an instrument
+            needs an answer that feels immediate, about 10 to 20 ms. Playback of
+            a file does not.
+        - Say what happens without a sound device, when the device changes while
+            sound plays, and when the system refuses the microphone.
+        - Say the range and the default of the volume, and whether mute keeps
+            the level. No start, stop or change of a value makes a click.
+    callback:
+        - The time for one block is its frames divided by the sample rate. 512
+            frames at 48000 Hz are 10.7 ms. Work that sometimes takes longer is
+            heard as a gap.
+        - Allocate all voices and buffers before the stream starts. Dropping the
+            last owner of a buffer also frees memory, so send old buffers back
+            to another thread.
+        - A full or empty queue is normal. Drop or repeat by a rule that you
+            chose, and never wait for space.
+        - The interface holds its own copy of the state and sends changes. It
+            never shares a lock with the callback.
+    practice:
+        - Do not assume 44100 Hz, two channels or f32. Build the stream from the
+            configuration that the device gives.
+        - Fill the rest of the block with silence when there is nothing to play.
+            Old samples in the block are noise.
+        - Move each level, pan and filter value to its target over 5 to 20 ms.
+        - Keep the stream alive for as long as it must play. In cpal a dropped
+            stream stops without an error.
+        - Keep the engine apart from the device, as a function that fills a
+            buffer. Then tests and the export to a file use the same engine.
+    check:
+        - Render the engine to a buffer without a device. Look for values that
+            are not finite or above full scale, for jumps between blocks, and
+            for silence where there must be sound.
+        - Render the same seconds with blocks of 64, 480 and 1024 frames. The
+            result is the same within rounding.
+        - State that nobody listened when nobody listened. A stream that opens
+            is no evidence of the right sound.
+
+export practice SynthesisAndSequencing:
+    discipline: AudioProgramming
+    summary:
+        Voices, envelopes, filters and steady timing: a step sequencer, a drum
+        machine or a synthesizer that keeps time and does not click.
+    brief:
+        Count time in samples in the audio engine, never with a timer of the
+        interface. Start each note at its exact frame within the block, and
+        carry the fraction of a frame to the next step so that the tempo does
+        not drift. Give each voice a short attack and release, keep the phase of
+        an oscillator between blocks, and band-limit saw and square waves. Set a
+        limit of voices and a rule for which voice ends first.
+    words: [synthesizer, sequencer, step sequencer, drum machine, oscillator, envelope, adsr, filter, polyphony, tempo, bpm, swing, pattern, metronome, knob]
+    see: [@{RealTimeAudio}]
+    author:
+        - Name each voice or instrument and say how it sounds in words that a
+            person can hear, such as a short dry kick with a deep tail. Give
+            each control its range, its default, its unit and its effect.
+        - Say how many steps and tracks exist, the range of the tempo, what
+            swing does, and how many notes can sound together.
+        - Say when a change takes effect. It can be at once, at the next step or
+            at the next bar.
+        - Say what play, stop and play again do with the position and with notes
+            that still sound.
+    practice:
+        - Frames for one sixteenth are sampleRate * 60 / bpm / 4. Keep this as a
+            floating-point position, and compare it with the frame count.
+        - Swing delays each second step by a part of the step. It does not
+            change the length of a pair.
+        - An envelope that starts again begins at its current level, not at
+            zero.
+        - Map a frequency control and a volume control on a logarithmic scale.
+        - Leave headroom for the sum of the voices, and limit softly at the end
+            of the chain.
+        - Send the position of the playhead to the interface with the time of
+            its block, and let the interface only draw it.
+    check:
+        Render 64 bars at an awkward tempo such as 133 bpm, and find the start
+        of each note in the samples. The last one is within one frame of its
+        calculated place.
+
+export practice AudioFiles:
+    discipline: AudioProgramming
+    summary:
+        Export and import of sound: WAV files, sample formats, resampling, tails
+        and long renders.
+    brief:
+        Export by a run of the same engine without the device, faster than real
+        time and away from the interface thread. Include the tail of the last
+        notes. Write the header with the true length, so finish the file before
+        you report success. When you convert from float, limit the value, then
+        scale it, and add dither for 16 bits. Resample with a real filter when
+        the rates differ.
+    words: [wav, export audio, bounce, render audio, sample rate, resample, bit depth, flac, mp3, ogg, audio file, waveform]
+    see: [@{RealTimeAudio}]
+    author:
+        - Name the format, the sample rate, the depth in bits and the channels
+            of an export. A safe default is WAV with 48000 Hz, 24 bits and two
+            channels.
+        - Say what one export holds, such as one pattern or the whole song, and
+            whether it ends at the last step or after the last sound.
+        - Say what a person sees during a long export, what cancel leaves, and
+            what the name of the file is.
+        - For import, say which formats work and what happens to other files.
+    practice:
+        - A normal WAV file holds at most 4 GiB. Say so or use a format such as
+            RF64 for long recordings.
+        - Write a recording to disk while it runs, on another thread. A crash
+            must not lose an hour that was only in memory.
+        - Draw a waveform from stored pairs of the lowest and highest value for
+            each width of zoom, not from all samples in each frame.
+        - Read the licence of an MP3 or AAC encoder before you add it.
+    check:
+        Read the exported file with another program or library. Compare its
+        length, channels and rate with the specification, and its samples with
+        the engine.

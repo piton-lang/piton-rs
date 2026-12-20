@@ -1,0 +1,106 @@
+use @piton/guidance
+
+from ./graphics import GraphicsVerification
+
+// Materials that show the content behind them, and their evidence.
+
+export practice BackdropMaterial:
+    discipline: Rendering
+    summary:
+        Materials that show what is behind them: the current backdrop, blur,
+        refraction and edge distortion, tint, highlights, and the order of
+        composition.
+    brief:
+        The surface shows what moves behind it in the current frame, softened by
+        blur and bent by refraction, most strongly along its curved edges, while
+        its own text and controls stay sharp. Sample the current backdrop, blur
+        it before the displacement, add tint and highlights, and composite the
+        foreground afterward. A static texture or a plain blur is not
+        this material: move a high-contrast pattern beneath the surface and
+        check that straight lines bend near the edges.
+    roles: [author, implementer, reviewer]
+    words: [backdrop, backdrop blur, frosted, translucent, refraction, edge distortion, specular, vibrancy, glass material, liquid glass]
+    verifiedBy: [@{MaterialEvidence}]
+    see: [@{MaterialEvidence}, @{GraphicsVerification}]
+    chain:
+        - The backdrop is what is behind the panel in the current frame. An
+            image captured once, or a texture file, is a static texture, not a
+            backdrop.
+        - Blur spreads the backdrop, so that fine detail loses contrast and wide
+            shapes stay. It moves when the backdrop moves.
+        - Displacement offsets where the panel samples the backdrop. It gives
+            refraction across the panel and a stronger distortion near its
+            edges, so that straight lines behind the panel bend.
+        - Tint shifts the colour toward the material, and adapts to the
+            luminance of the backdrop, so that text on the panel keeps its
+            contrast over light and dark content.
+        - Highlights follow the shape of the panel and the light, and give it
+            depth. They change with the state of the panel.
+        - The foreground, the text and controls of the panel, draws after the
+            material and never passes through the blur.
+    forTheAuthor:
+        State each quality that the user asked for by what a person sees, at
+        full strength, so that a check can tell it apart from a cheaper effect.
+        Declare the material once, and let each panel and control that uses it
+        reference it, so that a change of the material reaches each of them and
+        the declarations that do not use it stay apart. State the appearances,
+        the states and the motion that the user named. Leave the technique, the
+        number of passes and the blur radius to the implementer unless the user
+        chose them.
+    practice:
+        - Blur the backdrop first, at a reduced resolution, with a separable or
+            a downsample and upsample filter. Then sample the blurred texture at
+            displaced coordinates, add the tint and the highlights, and draw the
+            foreground last.
+        - Size the blur and the displacement in points and convert them with the
+            scale factor, so that they look the same on each display.
+        - Keep each texture in one colour space and blend in linear colour.
+        - Create offscreen targets once, and again only when the size in
+            physical pixels changes.
+        - Animate the parameters of the material, not its targets, and draw
+            frames only while they change.
+        - Measure the frame time with the material on and off, over a moving
+            background, at the largest window size that the user expects.
+    reviewer:
+        Ask which stage each observation shows. A material that reads a static
+        image in place of the current backdrop, or that blurs the text of the
+        panel, is a defect even when a screenshot looks right. A blur radius or
+        a tint that you would choose differently is a preference.
+
+export verification-guidance MaterialEvidence:
+    discipline: Rendering
+    level: demand
+    summary:
+        Verifying a backdrop material: a moving, high-contrast background tells
+        tint, static texture, blur and displacement apart.
+    brief:
+        Put a moving, high-contrast pattern behind the panel and capture frames
+        of the running application. Tint keeps edges sharp, a static texture
+        does not move, blur greys fine detail, and displacement bends straight
+        lines near the edges. Text on the panel stays sharp. Frames show stages,
+        not the likeness to a reference, and one frame shows no motion.
+    roles: [implementer, reviewer]
+    words: [backdrop, blur, refraction, frosted, translucent, glass, material, distortion]
+    checks:
+        - Put a moving pattern of high contrast behind the panel, such as thin
+            black and white stripes or text that scrolls, and capture frames of
+            the running application at two positions of the pattern.
+        - Tint alone shifts the colour under the panel and keeps the stripes
+            sharp and straight.
+        - A static texture does not move under the panel when the pattern moves.
+            It shows a captured image, not the backdrop.
+        - Blur greys the fine stripes and keeps the wide ones, and the result
+            moves with the pattern.
+        - Displacement bends straight stripes under the panel, more near its
+            edges. Blur alone never bends a line.
+        - Text on the panel is as sharp as the same text outside it.
+        - Repeat at two scale factors and after a resize. The blur and the
+            distortion keep their size in points, and the material stays aligned
+            with the content behind it.
+    limits:
+        These frames show which stages the output contains. They cannot show
+        that the result matches the reference that the user named: compare side
+        by side and report the difference as a judgment. One frame shows
+        no motion: the feel of a spring and the pacing of frames need a sequence
+        of frames or measured frame times. A test that reads the parameters of
+        the material observes the parameters, not the appearance.

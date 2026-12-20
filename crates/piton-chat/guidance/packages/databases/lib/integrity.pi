@@ -1,0 +1,52 @@
+use @piton/guidance
+
+// Invariants in the schema, and the boundaries of each transaction.
+export practice ConstraintsAndTransactions:
+    discipline: DataStorage
+    summary:
+        Data invariants as constraints, transaction boundaries, duplicate rows
+        from check-then-insert, and statements that lose data.
+    roles: [implementer, reviewer]
+    words: [constraint, constraints, transaction, transactions, rollback, invariant, atomic, cascade]
+    situations: [effect once, exactly once, process twice, record twice, retry duplicate, duplicate row, duplicate record]
+    invariants:
+        A check in application code cannot hold an invariant under concurrency:
+        two requests both read "no such row" and both insert. Declare the rule
+        where the database enforces it: NOT NULL, UNIQUE, CHECK, foreign keys,
+        and expression or partial unique indexes for rules such as "one active
+        subscription per account". Then handle the violation as an expected
+        outcome, for example with INSERT ... ON CONFLICT, which PostgreSQL and
+        SQLite both support. Keep application checks too when they give a
+        better message, but the constraint is the guarantee.
+    engineDifferences:
+        SQLite enforces foreign keys only on connections that run PRAGMA
+        foreign_keys = ON, and the setting is per connection, so set it where
+        the pool opens connections. A declared column type in an ordinary
+        SQLite table is an affinity, not a rule; a STRICT table rejects values
+        of the wrong type. Check the SQLite version before you depend on
+        STRICT.
+    boundaries:
+        Open the transaction around the writes that must agree, and close it
+        before slow work. A transaction held across an HTTP call or a wait for
+        the user keeps its locks: in SQLite it blocks every other writer, in
+        PostgreSQL it holds row locks and keeps old row versions from cleanup.
+        Work outside the database, such as an email or a payment call, does
+        not roll back with it. Do that work after the commit, or record it in
+        the same transaction as a row that a worker sends later.
+    dataLoss:
+        Run an UPDATE or DELETE that you wrote by hand inside a transaction,
+        compare the affected row count with what you expected, and only then
+        commit. Before you add ON DELETE CASCADE, confirm that the product
+        means the children to disappear with the parent. A down migration
+        that drops a column also drops every value written since the up
+        migration; MigrationOrder covers that case.
+    failureExample:
+        A signup handler runs SELECT for the email, then INSERT. Two quick
+        double-clicks create two accounts. The correction is a unique index
+        on the normalised email, and a handler that maps the violation to
+        "this email is already registered".
+    checks:
+        - Insert the invalid row with plain SQL in a test and assert that the
+            database rejects it; this proves the constraint, not the handler.
+        - Race two connections at the duplicate path and assert one row and
+            one clean conflict outcome.

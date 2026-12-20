@@ -1,0 +1,89 @@
+use @piton/guidance
+
+from ./effects import ReactStaleResponses
+
+// Optimistic updates, rollback, ordering and store subscriptions.
+export practice OptimisticUpdates:
+    discipline: ReactDevelopment
+    summary:
+        Optimistic UI in React: show the edit at once, roll back only the
+        failed change, keep concurrent edits in order, and avoid over-rendering
+        from broad store selectors.
+    roles: [implementer, reviewer]
+    words: [optimistic, rollback, useoptimistic, selector, selectors, rerender, rerenders]
+    see: [@{ReactStaleResponses}]
+    when:
+        Optimism suits frequent actions that almost always succeed and are
+        easy to show undone: a toggle, a rename, a reorder. It does not suit a
+        payment, a message that cannot be recalled, or a result that the
+        server decides, such as an assigned number. Whether a pending change
+        may look final is product behaviour; follow the specification. Where
+        the user could act on an unconfirmed item, such as opening a row that
+        has no server id yet, show that it is pending and limit what it
+        offers.
+    rollback:
+        Do not restore a snapshot of the whole list when a request fails. If
+        a second edit started after the snapshot, the restore erases it too.
+        Keep the confirmed server state and the pending operations apart,
+        render the confirmed state with the pending operations applied, and
+        on failure drop only the failed operation and say which item failed.
+        On success, replace the confirmed state with what the server returned.
+
+        React 19's useOptimistic works this way. It renders the base value
+        with the optimistic updates while an Action is in progress, then
+        renders the base value again when the Action ends. If the Action
+        throws, the base value has not changed, so the edit disappears. Call
+        its setter inside startTransition or an Action prop, or React warns
+        and the value reverts at once. A state update after an await inside
+        the transition needs its own startTransition.
+    fragment:
+        ```jsx
+        \\\
+        // Fragment (React 19): the new title shows at once and reverts on failure.
+        function TaskTitle({ task, onRenamed }) {
+          const [title, setOptimisticTitle] = useOptimistic(task.title);
+          const [error, setError] = useState(null);
+
+          function rename(next) {
+            startTransition(async () => {
+              setError(null);
+              setOptimisticTitle(next);
+              try {
+                const saved = await renameTask(task.id, next);
+                startTransition(() => onRenamed(saved));
+              } catch (e) {
+                setError(e);
+              }
+            });
+          }
+
+          const pending = title !== task.title;
+          return <TitleEditor title={title} pending={pending} error={error} onCommit={rename} />;
+        }
+        \\\
+        ```
+    ordering:
+        Two quick edits of the same field can finish in the wrong order, and
+        the older response then overwrites the newer value. Apply a response
+        only if it answers the latest local operation on that item, or send
+        writes for one item one after another. When the server supports it,
+        send a version or an If-Match precondition so that it can refuse a
+        lost update. Retry a failed optimistic write automatically only when
+        the operation is idempotent; the HTTP package's RetryDecisions covers
+        that decision.
+    subscriptions:
+        An optimistic edit on every keystroke re-renders each component that
+        subscribes to the changed part of the store. A component that selects
+        the whole store, or a selector that builds a new object or array on
+        each call, re-renders on every change. Select the smallest value, such
+        as one item by id. With Zustand 5, wrap a selector that returns a new
+        object or array in useShallow, or it can cause an update loop; Redux
+        warns in development when a selector returns a new reference for the
+        same input. Measure with the React DevTools Profiler before you add
+        memo.
+    check:
+        Make the server fail for one item while another edit is pending, and
+        confirm that only the failed change reverts and the error names it.
+        Delay the first of two edits to one field and confirm that the final
+        value is the second. Record a profile while typing and count which
+        rows re-render.

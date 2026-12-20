@@ -1,11 +1,17 @@
 from ../../plugins import Plugins
+from ./Associations import Associations, Source
 from ./Build import Build
+from ./Chat import Chat
 from ./Check import Check
 from ./Compile import Compile
+from ./Diff import Baseline, Diff
 from ./Format import Format
+from ./Guidance import GuidancePreview, GuidanceStatus
 from ./Loc import Loc
 from ./Lsp import Lsp
+from ./Mcp import Mcp
 from ./Plugins import PluginsCli
+from ./Query import Query
 from ./Reach import Reach
 from ./Slice import Slice
 from ./package-management import
@@ -67,17 +73,31 @@ export anchor Cli:
         with it. It is not @{Update}, which updates the project's packages and
         never the piton binary.
 
+    withoutCommand:
+        `piton` alone opens @{Chat}, as `piton chat` does, when stdin and stdout
+        are terminals. Else it prints the help, so a script never waits for an
+        interface. `piton --help` always prints the help.
+
     commands:
+        - @{Associations}
+        - @{Baseline}
         - @{Build}
+        - @{Chat}
         - @{Check}
         - @{Compile}
+        - @{Diff}
         - @{Format}
+        - @{GuidancePreview}
+        - @{GuidanceStatus}
         - @{Loc}
         - @{Lsp}
+        - @{Mcp}
         - @{PluginsCli}
+        - @{Query}
         - @{Reach}
         - @{Remove}
         - @{Slice}
+        - @{Source}
         - @{Tether}
         - @{Untether}
         - @{Update}

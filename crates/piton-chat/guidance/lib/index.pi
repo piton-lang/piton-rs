@@ -1,0 +1,37 @@
+// The guidance library of Piton Chat. The harness compiles all files below
+// this root; the index exports the declarations so that a build reaches
+// them.
+from ./core/core export *
+from ./core/reference export *
+from ./engineering/practice export *
+from ./examples/drawing export *
+from ./examples/others export *
+from ./import/import export *
+from ./models/models export *
+from ./roles/author export *
+from ./roles/implementer export *
+from ./roles/reviewer export *
+from ./specification/ApplicationParts export ApplicationParts
+from ./specification/AuthoringResearch export AuthoringResearch
+from ./specification/ChangingASpecification export ChangingASpecification
+from ./specification/DataModeling export DataModeling
+from ./specification/Inheritance export Inheritance
+from ./specification/IntentAndEmphasis export IntentAndEmphasis
+from ./specification/PitonLanguage export PitonLanguage
+from ./specification/Relationships export Relationships
+from ./specification/SpecificationArchitecture export SpecificationArchitecture
+from ./specification/WhatToSpecify export WhatToSpecify
+from ./specification/WritingTests export WritingTests
+from ./tools/descriptions export *
+from ./tools/recovery export *
+from ./tools/tools export *
+from ./verification/verification export *
+from ./disciplines/areas export *
+from ./disciplines/disciplines export *
+from ./selection/selector export *
+from ./selection/strategies export *
+from ./selection/brief export *
+from ./selection/test-place export *
+from ./selection/scale export *
+from ./selection/assembly export *
+from ./selection/roles export *

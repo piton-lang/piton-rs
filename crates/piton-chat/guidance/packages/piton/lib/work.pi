@@ -1,0 +1,136 @@
+use @piton/guidance
+
+from ./piton import MovedDeclarations
+
+// The path of a request, the brief, and data that code consumes.
+export practice BehaviourOrDefect:
+    discipline: DefectDiagnosis
+    summary:
+        Is this a defect in existing code or a requested behaviour change? Which
+        path each takes: a repair, a specification change, or a gap to fill.
+    roles: [author, implementer, reviewer]
+    words: [defect, regression, repair, intended]
+    question:
+        Read the governing declarations first, with piton query, and ask whether
+        the resolved specification already says what the user expects. The words
+        of the user do not decide it; users call a changed decision a "bug" and
+        a missing feature "broken". DefectReport and FeatureChange describe each
+        path; this entry is about choosing one.
+    choices:
+        - The specification says X, the code does Y, the user wants X. This is a
+            defect. The specification stays as it is, and the work goes through
+            repair_implementation, which names the declarations and the defect.
+            Rewording the declaration to restate X only makes a change that is
+            not one.
+        - The specification says Y and the user wants X. This is a behaviour
+            change. Change the specification, then hand off. Tell the user that
+            it reverses a recorded decision.
+        - The specification says nothing, and the code does Y. This is a gap,
+            even when the user says bug. Write the intended behaviour into the
+            specification, together with the current behaviour that must stay.
+        - Behaviour that worked and broke after a recent change is a defect if a
+            declaration covers it, and a gap if none does.
+    example:
+        The user writes that the search box forgets the query on a tab switch,
+        and calls it a bug. If NoteSearch says that the query persists while the
+        window is open, repair the code. If NoteSearch says nothing, add that
+        rule and hand off. If it says that a tab switch clears the search, the
+        user is changing a decision: change the rule and mention the reversal.
+    implementer:
+        A contradiction between code and specification that you find while you
+        work on something else belongs to its own task unless the brief includes
+        it; mention it in your result. A specification that is wrong,
+        contradictory or not feasible goes back with
+        request_specification_change. Never implement a behaviour that differs
+        from it.
+    reviewer:
+        Judge against the resolved specification. A behaviour that it does not
+        state is a gap to report, not a defect of this change, unless the change
+        broke something that worked.
+
+export practice OperationConstraints:
+    discipline: SpecificationDesign
+    summary:
+        Instructions for this operation only (do not touch the public API, skip
+        tests, only change one crate) belong in the execution brief, not in the
+        product specification.
+    roles: [author]
+    requires: [set_execution_brief]
+    words: [brief, constraint, constraints]
+    see: [@{BehaviourOrDefect}]
+    test:
+        Ask whether the instruction is still true of the software after this
+        operation ends. "The public API stays compatible within a major version"
+        is a property of the product and belongs in the specification. "Do not
+        change the public API in this change" is an instruction about one
+        operation and belongs in the brief. The words are similar; the lifetimes
+        are not.
+    failure:
+        The author adds the rule "The public API must not change" to the Library
+        anchor. A month later a feature needs a new public function. The
+        implementer reads a requirement that forbids it, the reviewer reports
+        the new function as a violation, and the author must first find and
+        remove a rule that the user never wanted. The correction is a brief note
+        in the words of the user, such as "Do not change the public API of the
+        parser crate in this change", with a scope of paths where the user named
+        them.
+    handling:
+        - The author gives each instruction as the user meant it. Do not widen
+            "do not touch the API" into "do not touch the crate", and do not
+            invent constraints that the user did not state.
+        - The harness enforces the fields with a fixed meaning (scope,
+            verification, commits, installs, deploys). Notes are prose: the
+            implementer follows them and the reviewer checks them for this
+            operation.
+        - When the work cannot be done within a constraint, as when the feature
+            needs an API change, stop and report the conflict. Do not break the
+            constraint, and do not drop part of the feature silently.
+        - A reviewer reports a breach of the brief as a finding about this
+            operation, not as a defect of the specification.
+
+export practice CompileTimeSpecData:
+    discipline: SpecificationDesign
+    summary:
+        Shared specification data that code reads at compile time: when to model
+        typed values, references vs copies, and keeping key paths stable.
+    roles: [author, implementer]
+    words: [constants, codegen, palette, consts]
+    see: [@{MovedDeclarations}]
+    when:
+        Model a value as typed data when code needs it and the specification
+        owns it: theme values, a limit that the interface shows and the code
+        enforces, a table of shortcuts, a list that both the documentation and
+        the code use. Leave a value in code when one function uses it and nobody
+        tunes it. A setting that the user changes after install is runtime
+        configuration; the specification gives its default, and a build does not
+        bake it in.
+    referenceOrCopy:
+        The build sees the resolved values, so the choice changes what code
+        receives.
+
+        - A copy, as in `\ {Palette.teal} \`, gives the consumer the value
+            itself, and it follows the source. Use it when the code needs the
+            colour and not its name.
+        - A reference to Palette.teal compiles to a path to the declaration, not
+            to the colour. Use it when the code must keep the identity, as when
+            a theme switch swaps the palette at run time and each orb must find
+            its new teal.
+        - Inheritance from an abstract record gives each member its defaults and
+            makes the compiler report a missing required field. An override
+            replaces the whole inherited value.
+    shape:
+        - Keys become identifiers in code. Choose names that read well as
+            constants and enum variants, and keep them stable: the key path,
+            such as Palette.teal, is the interface between the specification and
+            the build, and a rename breaks it.
+        - Numbers are plain numbers with the unit in the key, such as
+            pulsePeriodMs, because 4200 ms is prose and code must then parse it.
+        - Members of a collection have one shape. If their order matters, as in
+            a menu, say so in the description; the compiled output keeps the
+            order of the source.
+        - The Rust side, build scripts and the committed snapshot, is covered by
+            SpecDataInBuild in the rust package.
+    check:
+        Run piton compile on the data file and read the JSON that the build
+        receives. Each number must be a number, each copy a value, and each
+        reference a path where you meant identity.

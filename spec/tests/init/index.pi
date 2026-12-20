@@ -4,16 +4,19 @@ export test InitCommand:
     expects:
         Piton should have an init command that provides a quick way to set up a
         new project with a piton.config.pi file with a handful of presets.
+    against: both
 
 export test InitAsAPlugin:
     expects:
         The init command should be implemented as a plugin, and the templates
         should be easily editable and extensible by the Piton authors.
+    against: both
 
 export test Templates:
     expects:
         The init command templates should be store in templates/ directory of
         the plugin.
+    against: both
 
 export test ProjectTypes:
     expects:
@@ -25,6 +28,7 @@ export test ProjectTypes:
         whether it uses Belay, and with Belay which agents it supports and its
         codeRoot and instructionRoot, with sane defaults, and whether it adds
         testing. A tether can't use Belay, though it shows with an example skill
-        that a package can ship agent guidance, and can add testing configured
-        against the specification only. Testing is added unless declined. Last
-        comes the option to add the crux skills.
+        that a package can ship agent guidance, and can add testing whose
+        example test is judged against the specification only. Testing is added
+        unless declined. Last comes the option to add the crux skills.
+    against: both

@@ -26,6 +26,7 @@ export test ListSyntax:
         Where is both cases tags is a list of a single string "abc"
 
         The two syntaxes produce exactly the same data structure.
+    against: both
 
 export test ListConcatenation:
     expects:
@@ -47,3 +48,4 @@ export test ListConcatenation:
         ```
 
         Child.tags should be a list with two strings [abc, def]
+    against: both

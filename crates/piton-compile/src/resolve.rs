@@ -452,6 +452,22 @@ pub fn resolve(entry: &std::path::Path, roots: module::Roots<'_>) -> Resolution 
     resolve_with(entry, roots, ModuleGraph::default())
 }
 
+/// Loads the entry. A project without its entry file gets a diagnostic that
+/// says how to repair it.
+// piton: Build.entry
+fn load_entry(graph: &mut ModuleGraph, entry: &std::path::Path, diagnostics: &mut Vec<Diagnostic>) -> Option<ModuleId> {
+    let before = diagnostics.len();
+    let loaded = graph.load(entry, diagnostics);
+    if loaded.is_none() && !entry.exists() {
+        diagnostics.truncate(before);
+        diagnostics.push(
+            Diagnostic::error("missing-entry", format!("the entry file `{}` does not exist", entry.display()), entry, Span::default())
+                .with_help("set `entry` in piton.config.pi, or add an index.pi to the root"),
+        );
+    }
+    loaded
+}
+
 /// Resolves from `entry`. The graph can contain editor
 /// buffers.
 pub fn resolve_with(
@@ -461,7 +477,7 @@ pub fn resolve_with(
 ) -> Resolution {
     let mut graph = graph;
     let mut diagnostics = Vec::new();
-    let Some(entry_id) = graph.load(entry, &mut diagnostics) else {
+    let Some(entry_id) = load_entry(&mut graph, entry, &mut diagnostics) else {
         return Resolution {
             graph,
             store: Store::default(),
@@ -491,7 +507,7 @@ pub fn resolve_including(
 ) -> Resolution {
     let mut graph = graph;
     let mut diagnostics = Vec::new();
-    let entry_id = graph.load(entry, &mut diagnostics);
+    let entry_id = load_entry(&mut graph, entry, &mut diagnostics);
 
     let mut seeds = Vec::new();
     for path in also {

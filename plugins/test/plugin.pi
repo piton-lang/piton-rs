@@ -68,6 +68,10 @@ export piton-plugin TestPlugin:
                     help: List the tests that would run without running them
                     type: flag
 
+                json:
+                    help: Print each event as one JSON line
+                    type: flag
+
                 tags:
                     help:
                         Only run tests whose tags match this expression, like

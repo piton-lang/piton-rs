@@ -1,0 +1,44 @@
+use @piton/guidance
+
+// The frame of the task knowledge that the harness assembles.
+export guidance KnowledgeAuthority:
+    summary: The rank of the engineering knowledge that a block of the harness carries.
+    level: reference
+    roles: [author, implementer, reviewer]
+    text:
+        The knowledge below is general engineering guidance, grouped by
+        discipline. It ranks below the restrictions of the harness, the
+        instructions of the user, the specification of the product and the
+        conventions of the project. It adds no product requirement, and an
+        example does not widen the scope of the work. Read a concise entry
+        in full with guidance_query when its decision is yours to make.
+
+// What the agent learns about the selection of its knowledge.
+export guidance SelectionOutcome:
+    summary: The result of the selection over the whole library, for the agent.
+    level: reference
+    roles: [author, implementer, reviewer]
+    chosen:
+        The harness compared this message with everything that you, Piton Chat,
+        can look up, and gives you what fits. Answer and work from it. An entry that ends with the words whole entry is complete, however
+        short it is, so do not read it again.
+        An entry that starts with piton/ is the specification of Piton and of
+        Piton Chat, the program that the user talks to, and not of the project.
+        When you need something else that an entry names, read all that you need
+        with guidance_query in one step. Search again only for a subject that
+        comes up later.
+    project:
+        These items are context for the work, and they add nothing to it. The
+        request or the handoff alone says what to change. They are as they are
+        now. An item marked whole needs no second read, and a file marked whole
+        counts as read for an edit. An outline shows where to read: go straight to its lines, and read them before you edit the file. The selection is a
+        start and not a limit, so look further when the work needs it.
+    contents:
+        The user asks what you know or offer. The lists below are complete. A line with + is a subject with the count of its items, and a
+        line with - is one item. Answer from them at once, without a tool, and
+        name the items that the question is about. The project is not the
+        subject.
+    nothing:
+        The harness compared this message with everything that you, Piton Chat,
+        can look up, and nothing fits. Do not search the guidance library for it. Use
+        the project, what you know or the web, or say that you do not know.

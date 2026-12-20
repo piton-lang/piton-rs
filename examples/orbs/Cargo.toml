@@ -1,0 +1,14 @@
+[package]
+name = "orbs"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "An example: Piton design data as native Rust constants, made at build time"
+
+# The example is a project of its own, not a member of the Piton workspace.
+[workspace]
+
+[build-dependencies]
+# A project outside this repository uses the git form:
+# piton-build = { git = "https://github.com/piton-lang/piton-rs" }
+piton-build = { path = "../../crates/piton-build" }

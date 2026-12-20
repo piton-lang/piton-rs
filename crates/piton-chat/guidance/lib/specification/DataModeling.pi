@@ -1,0 +1,67 @@
+use @piton/guidance
+
+from ../engineering/practice import SpecificationData
+from ../examples/others import SharedDesignSystem
+
+export practice DataModeling:
+    discipline: SpecificationDesign
+    words: [reusable data, data model, shared data, constants]
+    summary:
+        Structured, typed specification data defined once, for compile-time use.
+    brief:
+        Colours, sizes, durations, limits, strings and choices are data: give
+        each value with its own identity its own key, never a packed string.
+        Make a record an anchor, a shared shape an abstract anchor with required
+        fields, and a collection a typed list. Define each value once and copy
+        or refer to it, so the compiler checks each use.
+    roles: [author, implementer, reviewer]
+    see: [@{SharedDesignSystem}, @{SpecificationData}]
+    data:
+        Engineer data with the discipline of a programming language. Colours,
+        sizes, durations, limits, user-facing strings, shortcuts, thresholds,
+        defaults and enumerated choices are data. Each has an identity, a value,
+        and sometimes a presentation, and Piton keeps them apart.
+
+        - Give each value with its own identity its own key. A named colour, a
+            spacing step, a duration or a threshold is one property, such as
+            blue in a Palette anchor. Never pack names and values into strings,
+            as in `[blue #2F6BFF, teal #14C8B2]`. Nothing can refer to part of
+            such a string, the compiler checks nothing in it, and each consumer
+            must parse it.
+        - Give the fields of a kind of thing, such as a task or an invoice, a
+            block with one key for each field. The value says what the field
+            holds and its limits. A list of bare names says neither, and nothing
+            can refer to one of its fields.
+        - Make a record an anchor with one property for each field. When several
+            records have one shape, make an abstract anchor: a required field
+            has a type and no value, and an optional field has a default. Each
+            record extends it, and the compiler reports a missing field.
+        - Make a collection a list of records, with a constraint such as `orbs::
+            Orb[]` so that the compiler checks each member. Use a block keyed by
+            identity when the members are looked up by name.
+        - Define each value once, and copy it with `\ {Palette.blue} \` where
+            another declaration uses it. The copy follows the source. Write a
+            derived value as an expression when the relation is the intent, as
+            in `\ {Spacing.unit * 2} \`.
+        - Keep identity, value and use apart. The palette says what teal is. An
+            orb says that it uses teal. A label that the user reads is a
+            separate property where it matters.
+        - Use typed values. A quantity is a plain number with its unit in the
+            key or the description, as in pulsePeriodMs: 4200, because 4.2
+            seconds is prose. A flag is true or false.
+        - Keep prose for meaning: purpose, behaviour and reasons. The orbs pulse
+            calmly is prose. The period of the pulse is data.
+        - Put data that several areas share in a file of its own, such as
+            spec/design/Palette.pi, and let the areas copy from it.
+        - Extract with judgment. Extract a value that is durable product intent,
+            that several places share, or that a user or designer will tune.
+            Leave an incidental literal, or a constant that only one function
+            uses, to the implementer.
+
+        Structured values can feed the implementation directly. piton compile
+        resolves a file to JSON after copies, expressions and inheritance, and a
+        build script turns it into native constants, for Rust with the
+        piton-build crate. So write shared data that a program could read:
+        stable keys, typed values, and one shape for the records of a
+        collection. Do not distort the specification for a consumer that nobody
+        plans.

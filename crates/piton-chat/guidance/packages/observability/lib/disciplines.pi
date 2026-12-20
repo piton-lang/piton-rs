@@ -1,0 +1,12 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline ObservabilityPractice:
+    within: ServicesAndData
+    summary:
+        Knowledge of observability: logs, traces, metrics, correlation and privacy of
+        telemetry.
+    dependencies: [tracing-subscriber, opentelemetry, prometheus, sentry, prom-client, sentry-sdk]
+    words: [observability, telemetry, tracing, metrics, logging, spans, p99]
+    entries: [Observability]
+    package: guidance-observability

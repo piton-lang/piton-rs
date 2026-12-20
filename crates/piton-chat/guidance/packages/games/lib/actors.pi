@@ -1,0 +1,216 @@
+use @piton/guidance
+
+from guidance-graphics import RealTimeScenes
+
+// The parts of a game beside its rules and its loop.
+
+export practice GameSystems:
+    discipline: GameDevelopment
+    summary:
+        The CPU side of a simulation: entities and components, data layout,
+        jobs, update order and state that systems share.
+    words: [ecs, job system, hot loop, cache misses, parallelism, entity state, task graph, entities]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Robert Nystrom, Game Programming Patterns. Use the book source for
+            data locality, spatial partition, components and update methods.
+            https://github.com/munificent/game-programming-patterns"
+        - "Bevy ECS, Scheduling. Inspect ordered systems, dependencies and
+            ambiguity handling.
+            https://docs.rs/bevy_ecs/latest/bevy_ecs/schedule/index.html"
+        - "Flecs. Study a data-oriented ECS implementation, queries and system
+            organization. https://github.com/SanderMertens/flecs"
+        - "Rayon. Review parallel iterators, work splitting and joins for Rust
+            CPU jobs. https://docs.rs/rayon/latest/rayon/"
+        - "Taskflow. Inspect dependency graphs and scheduling for C++ workloads.
+            https://github.com/taskflow/taskflow"
+    forTheAuthor:
+        Identify the scale, observable ordering and state ownership that affect
+        behaviour. Preserve a simple update order when it satisfies the
+        workload.
+    practice:
+        Profile per-system time, data movement, allocation and waits. Group data
+        by how it is accessed. Make read and write dependencies explicit. Batch
+        parallel work at a grain size that repays scheduling overhead. Merge
+        results in a defined order when outcomes depend on ordering.
+    candidateCheck:
+        Compare the same workload with one worker and multiple workers. Check
+        contested writes, entity removal during iteration, update order, output
+        equivalence and the slowest worker. Measure small scenes as well as
+        stress scenes.
+
+export practice CharacterMotion:
+    discipline: GameDevelopment
+    summary:
+        Characters, cameras and animation: response to input, root motion,
+        sliding feet, camera obstruction and smoothing.
+    words: [game feel, animation, skeleton, foot sliding, root motion, camera collision, camera smoothing, motion matching, character controller, third person]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Game Maker's Toolkit, Platformer Toolkit. Interactively isolate
+            acceleration, braking, jumping and assistance parameters.
+            https://gmtk.itch.io/platformer-toolkit"
+        - "Daniel Holden, Spring-It-On. Use stable spring formulations for
+            camera motion and character response.
+            https://theorangeduck.com/page/spring-roll-call"
+        - "GDC, 50 Camera Mistakes. Review camera failure cases against the
+            actual play space. https://gdcvault.com/play/1021262/50-Camera"
+        - "ozz-animation. Inspect animation sampling, blending, skeletal
+            transforms and runtime data preparation.
+            https://github.com/guillaumeblanc/ozz-animation"
+        - "Daniel Holden, Learned Motion Matching. Study the scaling tradeoffs
+            of a data-driven controller when a suitable motion database exists.
+            https://theorangeduck.com/page/learned-motion-matching"
+    forTheAuthor:
+        Describe response to press, hold, release and reversal. Specify the
+        relationship between player input, body motion, camera, animation,
+        collision and aim. Preserve intentional assistance windows and
+        accessibility settings.
+    practice:
+        Choose one authority for displacement. Reconcile animation, root motion,
+        contact and physics around it. Handle camera obstruction, response and
+        recovery independently. Tune damping in time units and reset smoothing
+        after discontinuities.
+    candidateCheck:
+        Record start, stop, reversal, slope, stair, low ceiling and wall-corner
+        motion at different frame rates. Track foot drift, time to respond,
+        camera clipping, aim stability and camera recovery after obstruction.
+
+export practice NpcBehaviour:
+    discipline: GameDevelopment
+    summary:
+        Actors that decide and move: what they know, how they show intent, path
+        search, crowds and getting stuck.
+    words: [npc, npcs, enemy ai, enemies, navmesh, pathfinding, behavior tree, behaviour tree, utility ai, crowds]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Red Blob Games, Introduction to A*. Inspect graph construction, cost
+            and heuristic assumptions with interactive examples.
+            https://www.redblobgames.com/pathfinding/a-star/introduction.html"
+        - "Recast and Detour. Study navmesh construction, path queries, tile
+            handling and local crowds.
+            https://github.com/recastnavigation/recastnavigation"
+        - "Game AI Pro, Building Utility Decisions into Your Existing Behavior
+            Tree. Decide where continuous scores improve an existing discrete
+            behavior hierarchy.
+            https://www.gameaipro.com/GameAIPro/GameAIPro_Chapter10_Building_Utility_Decisions_into_Your_Existing_Behavior_Tree.pdf"
+        - "Game AI Pro, Chapter library. Find targeted chapters on sensing,
+            behavior, navigation or tactical choices.
+            https://www.gameaipro.com/"
+    forTheAuthor:
+        Define what an actor knows, when it may act, how the player recognizes
+        its intent and what happens when goals conflict or a target becomes
+        unreachable.
+    practice:
+        - Separate perception, choice, planning, steering and animation. Start
+            with inspectable decisions. Match navigation clearance to physical
+            shape. Use bounded replanning and hysteresis where goals oscillate.
+            Stagger expensive queries without delaying required reactions.
+        - Enemies that reach the player but feel unfair: draw what they
+            perceive, what they intend and how long they warn, before you tune
+            the navigation.
+    candidateCheck:
+        Block a route after planning, remove the target and drive simultaneous
+        agents through a narrow passage. Inspect goal, score, path, avoidance,
+        time stuck and searches per tick. Test recovery and fairness.
+
+export practice GameAudio:
+    discipline: GameDevelopment
+    summary:
+        Sound that belongs to events of a game: timing, voices and priorities,
+        distance and walls, and cues for players who cannot hear.
+    words: [music sync, footstep, footsteps, reverb, sound mix, voice stealing, spatial audio, sound cue]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "miniaudio, Manual. Trace callback, device, resource manager, mixing
+            and streaming behavior. https://miniaud.io/docs/manual/index.html"
+        - "Godot, Sync gameplay with audio and music. Study audio clock, mix
+            buffers and output latency.
+            https://docs.godotengine.org/en/stable/tutorials/audio/sync_with_audio.html"
+        - "Epic, Sound Concurrency Reference. Inspect policies for limiting,
+            prioritizing and replacing voices.
+            https://dev.epicgames.com/documentation/en-us/unreal-engine/sound-concurrency-reference-guide"
+        - "Valve, Steam Audio programmer's guide. Examine listener, source,
+            scene, occlusion and propagation integration.
+            https://valvesoftware.github.io/steam-audio/doc/capi/guide.html"
+    forTheAuthor:
+        Specify the event that produces each important cue, listener
+        perspective, timing, priority and how equivalent information reaches
+        players who cannot hear it.
+    practice:
+        Schedule against the appropriate audio clock. Keep blocking work and
+        unpredictable allocation out of the audio callback. Budget concurrent
+        voices by category. Separate distance, obstruction and room response.
+        Avoid triggering a sound twice during simulation catch-up or replay.
+    candidateCheck:
+        Trigger a burst of effects while moving behind a wall and pausing. Check
+        synchronization, clipping, voice priority, missing or duplicated cues
+        and callback underruns. Listen to the result when possible and state any
+        limitation.
+
+export practice MultiplayerState:
+    discipline: GameDevelopment
+    summary:
+        A game that machines share: authority, prediction, interpolation,
+        rollback, and effects that must happen once.
+    words: [multiplayer, netcode, reconciliation, lag compensation, snapshot interpolation, rollback, server authority, match server]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Gabriel Gambetta, Client-Server Game Architecture. Follow prediction,
+            reconciliation, interpolation and lag compensation through a worked
+            series.
+            https://www.gabrielgambetta.com/client-server-game-architecture.html"
+        - "Glenn Fiedler, Snapshot Interpolation. Evaluate buffering, jitter and
+            interpolation tradeoffs.
+            https://gafferongames.com/post/snapshot_interpolation/"
+        - "GGPO. Study rollback integration and state save, restore and replay
+            responsibilities. https://github.com/pond3r/ggpo"
+        - "Valve, GameNetworkingSockets. Inspect reliable and unreliable
+            transport semantics separately from game-state authority.
+            https://github.com/ValveSoftware/GameNetworkingSockets"
+    forTheAuthor:
+        Define which machine owns each decision, what appears immediately, what
+        may be corrected and what players experience under delay, loss or
+        reconnect.
+    practice:
+        Choose an authority and time model that fits the genre. Separate local
+        prediction, remote interpolation and authoritative correction. If using
+        rollback, restore all required state and reconcile side effects. Bound
+        buffers, rewind windows and resimulation work.
+    candidateCheck:
+        Run two clients with delay, jitter, loss, reordering and a disconnect.
+        Record correction magnitude, divergence duration, duplicate effects,
+        bandwidth and peak catch-up cost. Check late join when supported.
+
+export practice SavesAndReplay:
+    discipline: GameDevelopment
+    summary:
+        State that survives: saves, checkpoints, versions, interrupted writes,
+        replays and the first tick that differs.
+    words: [save file, save game, savegame, checkpoint, checkpoints, restart, replay, replays, desync, load game]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Godot, Saving games. Study persistent object selection, scene
+            reconstruction and serialization choices.
+            https://docs.godotengine.org/en/stable/tutorials/io/saving_games.html"
+        - "Epic, Saving and loading. Compare slots, asynchronous operations and
+            state boundaries.
+            https://dev.epicgames.com/documentation/en-us/unreal-engine/saving-and-loading-your-game-in-unreal-engine"
+        - "Erin Catto, Replay. See how recording and playback depend on the
+            simulation's reproducibility guarantees.
+            https://box2d.org/posts/2026/06/replay/"
+    forTheAuthor:
+        Describe which state survives death, restart, upgrade and interruption.
+        Define the checkpoint boundary, supported version range and expected
+        outcome when a save is incomplete.
+    practice:
+        Separate durable state from frame caches and runtime handles. Use stable
+        identifiers, explicit versions and a recoverable write protocol
+        appropriate to the platform. For replay, record initial conditions and
+        nondeterministic inputs or use snapshots where resimulation cannot
+        reproduce state.
+    candidateCheck:
+        Round-trip a busy scene, interrupt a write in a disposable fixture, load
+        an older supported save and resume through the next event. Compare
+        state, timers, pending events and visible outcomes. Locate the first
+        differing tick in any replay mismatch.

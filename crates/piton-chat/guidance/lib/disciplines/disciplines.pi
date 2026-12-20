@@ -1,0 +1,201 @@
+use @piton/guidance
+
+// The general disciplines of engineering knowledge. Packages declare the
+// disciplines of their own knowledge. The words recognize a discipline in
+// ordinary language: terms, alternative terms, requests and symptoms. One
+// of them is enough, so each one names this discipline and little else.
+
+export discipline SoftwareArchitecture:
+    within: EngineeringPractice
+    summary:
+        Structure of the code: modules, boundaries, ownership of state, data and
+        document models, abstraction, dependencies and maintainability.
+    tasks: [new-project]
+    words:
+        - architecture
+        - maintainable
+        - maintainability
+        - hard to maintain
+        - difficult to maintain
+        - refactor
+        - refactoring
+        - restructure
+        - modular
+        - coupling
+        - cohesion
+        - separation of concerns
+        - state management
+        - application state
+        - source of truth
+        - document model
+        - data model
+        - autosave
+        - persistence
+        - save file
+        - undo and redo
+        - undo
+        - redo
+        - reusable
+        - reusable component
+        - api design
+        - wrong item
+        - spaghetti
+    synonyms:
+        - [hard to maintain, difficult to maintain, unmaintainable, messy code, spaghetti, tangled, hard to change]
+        - [reusable, reuse, generic component, shared component]
+        - [undo, redo, undoable, history]
+    entries: [ImplementationArchitecture, KnowledgeBoundaries, AuthoritativeState]
+
+export discipline Performance:
+    within: EngineeringPractice
+    summary:
+        Runtime performance: measurement before optimization, hot paths, frame
+        time, allocation, responsiveness and memory.
+    words:
+        - performance
+        - slow
+        - sluggish
+        - laggy
+        - lag
+        - jank
+        - stutter
+        - responsive
+        - smooth
+        - fps
+        - frame rate
+        - latency
+        - throughput
+        - optimize
+        - optimise
+        - bottleneck
+        - profiling
+        - memory usage
+    synonyms:
+        - [sluggish, laggy, lag, lags, janky, jank, choppy, stutter, stutters, stuttering, slow, not smooth, hangs, freezes]
+        - [responsive, snappy, smooth, fluid, remain responsive, stay responsive]
+        - [fast, faster, speed up, quick, quicker]
+    entries: [RuntimePerformance, PerformanceInvestigation]
+
+export discipline BuildSpeed:
+    within: EngineeringPractice
+    summary:
+        Compile and build time, incremental builds, rebuild causes, linking,
+        dependency weight and the size of build output on disk.
+    words:
+        - compile time
+        - compile times
+        - compilation time
+        - build time
+        - build times
+        - slow build
+        - slow builds
+        - slow compile
+        - slow compilation
+        - compilation takes
+        - compile takes
+        - build takes
+        - builds take
+        - compiling takes
+        - target directory
+        - target dir
+        - build directory
+        - incremental compilation
+        - incremental build
+        - incremental
+        - compilation
+        - compiling
+        - rebuild
+        - rebuilds
+        - recompile
+        - recompiles
+        - relink
+        - linker
+        - disk space
+    synonyms:
+        - [enormous, huge, gigantic, bloated, massive, keeps growing, too big, disk usage, disk space]
+        - [takes forever, takes far too long, takes too long, too slow, ages]
+        - [compilation takes, compile takes, build takes, compiling takes, building takes]
+    entries: [BuildPerformance]
+
+export discipline Verification:
+    within: EngineeringPractice
+    summary:
+        Verification of the work: tests that discriminate, evidence, checks that
+        matter, failing checks and their limits.
+    roles: [implementer, reviewer]
+    words:
+        - test
+        - tests
+        - testing
+        - verify
+        - verification
+        - regression test
+        - flaky
+        - coverage
+        - make sure
+        - prove
+    entries: [VerificationPrinciples, DiscriminatingTests]
+
+export discipline DefectDiagnosis:
+    within: EngineeringPractice
+    summary:
+        Knowledge of defects: reproduction, the cause before the fix, the
+        smallest correct repair and its verification.
+    words:
+        - bug
+        - defect
+        - broken
+        - crash
+        - crashes
+        - regression
+        - does not work
+        - doesn't work
+        - wrong
+        - incorrect
+        - sometimes
+        - jumps
+        - panic
+        - fails
+    synonyms:
+        - [broken, does not work, doesn't work, not working, stopped working, misbehaves]
+        - [sometimes, intermittent, intermittently, occasionally, randomly]
+    entries: [Debugging, DefectVerification, FailureDiagnosis, BehaviourOrDefect]
+
+export discipline SpecificationDesign:
+    within: EngineeringPractice
+    summary:
+        Piton specification design: anchors, reusable data, data modeling,
+        relationships and specifications that survive change.
+    words:
+        - reusable data
+        - data model
+        - shared data
+        - design tokens
+        - palette
+        - theme
+        - constants
+        - specification
+        - declarations
+        - single source
+        - reusable
+        - reuse
+        - shared component
+    tasks: [new-project]
+    synonyms:
+        - [design tokens, palette, theme colors, theme colours]
+    entries: [WhatToSpecify, DataModeling, SpecificationArchitecture, ApplicationParts, Relationships, Inheritance, SpecificationData, WritingTests]
+
+export discipline InterfaceEvidence:
+    within: EngineeringPractice
+    summary:
+        Evidence that an interface looks and behaves as specified: rendered
+        frames, screenshots, interaction traces and visual review.
+    roles: [implementer, reviewer]
+    words:
+        - screenshot
+        - screenshots
+        - looks right
+        - appearance
+        - visual check
+        - visual regression
+    entries: [InterfaceVerification, VisualCheckProcedure, InterfaceReview]

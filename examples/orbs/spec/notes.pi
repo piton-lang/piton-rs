@@ -1,0 +1,4 @@
+export anchor Notes:
+    description:
+        Notes for the team about the opening screen. Nothing in the build reads
+        this file.

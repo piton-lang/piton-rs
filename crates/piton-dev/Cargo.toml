@@ -1,0 +1,17 @@
+[package]
+name = "piton-dev"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Specification development services: revisions, implementation associations, baselines, context assembly, the shared Piton tools and the MCP server"
+
+[dependencies]
+piton-core.workspace = true
+piton-syntax.workspace = true
+piton-compile.workspace = true
+piton-plugin.workspace = true
+piton-query.workspace = true
+piton-source.workspace = true
+serde.workspace = true
+serde_json.workspace = true

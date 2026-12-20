@@ -1,0 +1,34 @@
+use @piton/guidance
+
+
+export practice AppleIIDesktop:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Apple II DeskTop and GS/OS on the Apple IIGS: the Macintosh
+        desktop on tall pixels, with a periwinkle ground and yellow folders.
+    brief:
+        Take the layout of the first Macintosh and draw it on pixels that are
+        twice as tall as they are wide. Keep windows black and white. The Apple
+        IIGS adds a periwinkle desktop and bright yellow folders.
+    roles: [author, implementer, reviewer]
+    words: [apple ii, apple iigs, iigs, gs/os, apple ii desktop]
+    structure:
+        - The menu bar, the striped title bars and the place of the Trash are as
+            on the first Macintosh.
+        - A folder window on the Apple IIGS has an information line with the
+            item count, the used space and the free space.
+    controls:
+        - Buttons on the Apple IIGS are round rectangles, and the default button
+            has a thick second outline. Check boxes have an X.
+        - Dialogs have a thick inner frame in black. Scroll arrows are large
+            outlines.
+        - A desk accessory can have a strong body colour, such as a red
+            calculator with a yellow display.
+    palette:
+        - The Apple II version has only black and white.
+        - The Apple IIGS adds yellow for folders, red and blue for small parts,
+            and a periwinkle ground that is made from a fine pattern of two
+            colours.
+    type:
+        - A tall, narrow bitmap sans serif such as Shaston is for all text.

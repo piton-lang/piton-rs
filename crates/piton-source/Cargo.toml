@@ -1,0 +1,24 @@
+[package]
+name = "piton-source"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Deterministic source navigation, checked edits and managed processes, for projects with or without Piton"
+
+[dependencies]
+ignore = "0.4"
+regex = "1"
+similar.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# wasm runs the grammars that the user adds.
+tree-sitter = { version = "0.25", features = ["wasm"] }
+sha2 = "0.10"
+tree-sitter-rust = "0.24"
+tree-sitter-typescript = "0.23"
+tree-sitter-javascript = "0.25"
+tree-sitter-python = "0.25"
+tree-sitter-go = "0.25"
+tokio = { workspace = true, features = ["process", "time", "sync", "io-util", "macros", "rt"] }
+libc = "0.2"

@@ -125,6 +125,9 @@ enum Command {
         /// reach does not examine them
         #[arg(long = "include-tethers")]
         include_tethers: bool,
+        /// Print only the unreachable parts, as one JSON object for a program
+        #[arg(long)]
+        json: bool,
     },
 
     /// List the plugins of the project, their commands, and their permissions
@@ -148,6 +151,292 @@ enum Command {
         target: String,
     },
 
+    /// Show one declaration or property of the specification
+    ///
+    /// Without --resolved, shows what the declaration writes itself. With
+    /// --resolved, shows each resolved property and where it comes from:
+    /// declared, inherited, or an override.
+    Query {
+        /// A name, `Name.property`, or a key such as `spec/ui.pi#Button`
+        target: String,
+        /// Show only this property
+        #[arg(long)]
+        property: Option<String>,
+        /// Show the resolved properties with their provenance
+        #[arg(long)]
+        resolved: bool,
+        /// Explain why each property resolves as it does
+        #[arg(long)]
+        explain: bool,
+        /// Also show the compiled Markdown
+        #[arg(long)]
+        compiled: bool,
+        /// Output form: text, markdown or json
+        #[arg(long)]
+        format: Option<String>,
+    },
+
+    /// List the declarations of the project
+    List {
+        /// Only this keyword, or the descendants of this anchor
+        #[arg(long)]
+        kind: Option<String>,
+        /// Only keys below this path, for example spec/ui/
+        #[arg(long)]
+        path: Option<String>,
+        /// Also list installed and bundled packages
+        #[arg(long)]
+        packages: bool,
+        /// Do not list abstract anchors
+        #[arg(long = "no-abstract")]
+        no_abstract: bool,
+        #[arg(long, default_value_t = 200)]
+        limit: usize,
+        /// Output form: text, markdown or json
+        #[arg(long)]
+        format: Option<String>,
+    },
+
+    /// Search the specification by name and prose
+    Search {
+        query: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        /// Output form: text, markdown or json
+        #[arg(long)]
+        format: Option<String>,
+    },
+
+    /// Show the declarations that refer to, embed, read or extend a target
+    References {
+        target: String,
+        /// Output form: text, markdown or json
+        #[arg(long)]
+        format: Option<String>,
+    },
+
+    /// Show what a declaration depends on, transitively
+    Dependencies {
+        target: String,
+        #[arg(long, default_value_t = 1)]
+        depth: usize,
+        /// Follow only these relations: inherits, constrains, reads,
+        /// references, composes
+        #[arg(long = "relation")]
+        relations: Vec<String>,
+        /// Output form: text, markdown or json
+        #[arg(long)]
+        format: Option<String>,
+    },
+
+    /// Show what depends on a declaration, transitively
+    Dependents {
+        target: String,
+        #[arg(long, default_value_t = 1)]
+        depth: usize,
+        /// Follow only these relations: inherits, constrains, reads,
+        /// references, composes
+        #[arg(long = "relation")]
+        relations: Vec<String>,
+        /// Output form: text, markdown or json
+        #[arg(long)]
+        format: Option<String>,
+    },
+
+    /// Compile focused Markdown context for a task
+    ///
+    /// Without targets, gives an overview of the project. The output states
+    /// what it leaves out.
+    Context {
+        targets: Vec<String>,
+        /// overview, declaration, resolved or full
+        #[arg(long, default_value = "resolved")]
+        detail: String,
+        /// How many relation steps to related declarations
+        #[arg(long, default_value_t = 1)]
+        depth: usize,
+        /// Do not list the dependents
+        #[arg(long = "no-dependents")]
+        no_dependents: bool,
+        /// Do not show implementation associations
+        #[arg(long = "no-implementation")]
+        no_implementation: bool,
+        /// Include outlines and source of associated code
+        #[arg(long)]
+        source: bool,
+        /// Show changes since `baseline`, a git revision, or `none`
+        #[arg(long)]
+        changes: Option<String>,
+        /// Keys that the reader has already. They are not repeated
+        #[arg(long)]
+        known: Vec<String>,
+        #[arg(long = "max-bytes", default_value_t = 24_000)]
+        max_bytes: usize,
+    },
+
+    /// Show structural specification changes and their impact
+    ///
+    /// `piton diff` compares HEAD with the working tree. `piton diff main`
+    /// compares a revision with the working tree. `piton diff v1 v2`
+    /// compares two revisions. A directory can take the place of a
+    /// revision. No checkout happens.
+    Diff {
+        from: Option<String>,
+        to: Option<String>,
+        /// Compare the implementation baseline with the working tree
+        #[arg(long)]
+        baseline: bool,
+        /// Do not show the impact on dependent declarations
+        #[arg(long = "no-impact")]
+        no_impact: bool,
+        /// Show values before and after
+        #[arg(long)]
+        detail: bool,
+        /// Output form: text, markdown or json
+        #[arg(long)]
+        format: Option<String>,
+    },
+
+    /// Summarize outstanding work against the implementation baseline
+    Status {
+        /// Output form: text, markdown or json
+        #[arg(long)]
+        format: Option<String>,
+    },
+
+    /// List outstanding work with fingerprints, or the changes of targets
+    Outstanding {
+        targets: Vec<String>,
+        /// Output form: text, markdown or json
+        #[arg(long)]
+        format: Option<String>,
+    },
+
+    /// Record that declarations are implemented in their current form
+    ///
+    /// An acknowledgement is a report, not a proof. A target is a name, a
+    /// key, or a key prefix that ends in `/`.
+    Acknowledge {
+        targets: Vec<String>,
+        /// The fingerprint that you saw. The acknowledgement is refused if
+        /// the declaration changed since then
+        #[arg(long)]
+        expect: Option<String>,
+        /// Acknowledge all outstanding work
+        #[arg(long)]
+        all: bool,
+    },
+
+    /// Manage the optional implementation baseline
+    #[command(subcommand)]
+    Baseline(BaselineCommand),
+
+    /// Inspect the knowledge selection of Piton Chat
+    #[command(subcommand)]
+    Guidance(GuidanceCommand),
+
+    /// Show implementation associations
+    ///
+    /// With a target, the files that it names. With --file, the
+    /// declarations that name a file. Without either, all associations and
+    /// their problems.
+    Associations {
+        target: Option<String>,
+        #[arg(long)]
+        file: Option<String>,
+        /// Output form: text, markdown or json
+        #[arg(long)]
+        format: Option<String>,
+    },
+
+    /// Navigate source code: outline, symbol, find, refs, tests, search
+    ///
+    /// This works in any directory, also without a Piton project.
+    Source {
+        /// outline <file> | symbol <file> <name> | find <name> | refs <name>
+        /// | tests <name> | search <text>
+        action: String,
+        arguments: Vec<String>,
+        #[arg(long, default_value_t = 100)]
+        limit: usize,
+    },
+
+    /// Serve the Piton tools to an agent over MCP (stdio)
+    Mcp {
+        /// Also offer the tool that acknowledges work in the baseline
+        #[arg(long = "allow-writes")]
+        allow_writes: bool,
+    },
+
+    /// Start Piton Chat, a coding agent in the terminal
+    ///
+    /// It talks to the model API directly. Credentials come from the
+    /// environment (ANTHROPIC_API_KEY, OPENAI_API_KEY, ...). Configure models
+    /// in ~/.config/piton/chat.toml. Commands run as you; only in auto mode does a command that the check does not know run confined (bubblewrap).
+    Chat {
+        /// Run this prompt without the interface and print the answer. `-`
+        /// reads it from stdin
+        #[arg(short = 'p', long = "print", value_name = "PROMPT")]
+        prompt: Option<String>,
+        /// The model, by its configured name (opus, sonnet, ...) or its id
+        #[arg(short, long)]
+        model: Option<String>,
+        /// The permission mode: read-only, ask, auto or full
+        #[arg(long)]
+        mode: Option<String>,
+        /// Resume a session: its id, an id prefix, or `last`
+        #[arg(long, num_args = 0..=1, default_missing_value = "last")]
+        resume: Option<String>,
+        /// Resume a session of another directory
+        #[arg(long)]
+        force: bool,
+        /// Do not save the session
+        #[arg(long)]
+        ephemeral: bool,
+        /// Use the offline demo provider: no model, no network, no cost
+        #[arg(long)]
+        demo: bool,
+        /// With --print: permit the actions that would ask. Else they are refused
+        #[arg(long)]
+        approve: bool,
+        /// With --print: print events as JSON lines
+        #[arg(long)]
+        json: bool,
+        /// List the saved sessions of this project
+        #[arg(long)]
+        sessions: bool,
+        /// Print a saved session as Markdown
+        #[arg(long, value_name = "ID")]
+        show: Option<String>,
+        /// The harness profile: default, reference, minimal, explicit, or
+        /// one of the user configuration
+        #[arg(long)]
+        profile: Option<String>,
+        /// List the harness profiles
+        #[arg(long)]
+        profiles: bool,
+        /// Print the request that this prompt would send, through the
+        /// provider serializer. It sends nothing and needs no credential
+        #[arg(long, value_name = "PROMPT")]
+        dump_request: Option<String>,
+        /// Print the outstanding declarations of this project and their last
+        /// attempts. It starts no session and changes no ledger or baseline
+        #[arg(long, hide = true)]
+        outstanding: bool,
+        /// Print the prompt that gives the specification to a coding agent,
+        /// with a note if you give one. It calls no model
+        #[arg(long, value_name = "NOTE", num_args = 0..=1, default_missing_value = "")]
+        build: Option<String>,
+        /// End the work of this project: no edit and no command runs, and the
+        /// model only accounts for the outstanding declarations
+        #[arg(long, hide = true)]
+        report: bool,
+        /// Only write the specification with the model: no implementation
+        /// starts. At present this is the only mode
+        #[arg(long, hide = true, value_name = "on|off", value_parser = ["on", "off"], num_args = 0..=1, require_equals = true, default_missing_value = "on", conflicts_with = "report")]
+        spec_only: Option<String>,
+    },
+
     /// Clone and "un-git" repositories into the tethers directory
     ///
     /// Without a source, installs all the dependencies in piton.config.pi.
@@ -158,6 +447,9 @@ enum Command {
         /// Install it with this name, not the name that it publishes
         #[arg(long = "as")]
         rename: Option<String>,
+        /// List the guidance packages that this Piton bundles, and change nothing
+        #[arg(long, conflicts_with_all = ["source", "rename"])]
+        list: bool,
     },
 
     /// Move an installed package into the source root, and change its imports
@@ -186,11 +478,54 @@ enum Command {
     },
 }
 
+// piton: GuidancePreview
+#[derive(Subcommand)]
+enum GuidanceCommand {
+    /// Show the guidance that Piton Chat selects for a task in this project,
+    /// without a session, a build or a change. No model call without --assisted
+    Preview {
+        /// The task, as a user would write it
+        task: String,
+        /// author, implementer or reviewer
+        #[arg(long, default_value = "author")]
+        role: String,
+        /// Print the assembled guidance text as the model gets it
+        #[arg(long)]
+        text: bool,
+        /// Make the discovery call as well. This is a paid model call
+        #[arg(long)]
+        assisted: bool,
+    },
+    /// Show which guidance this executable and the project use: the
+    /// embedded revision, the library fingerprint, tethered and activatable
+    /// packages and the cache
+    // piton: GuidanceStatus
+    Status,
+}
+
+#[derive(Subcommand)]
+enum BaselineCommand {
+    /// Start a baseline in .piton/baseline.json
+    Init {
+        /// Track only keys with these prefixes
+        #[arg(long)]
+        include: Vec<String>,
+        /// Do not track keys with these prefixes, or `keyword:<keyword>`
+        #[arg(long)]
+        exclude: Vec<String>,
+        /// Record the current specification as implemented. Else all of it
+        /// starts as outstanding
+        #[arg(long = "acknowledge-all")]
+        acknowledge_all: bool,
+    },
+}
+
 fn main() -> ExitCode {
     // Plugins add commands from their declarations. Thus, before it parses,
     // the CLI loads the built-in commands and the commands of all plugins of
     // the project.
     piton_plugin::bundled::register();
+    piton_chat::set_version(VERSION);
     let (project, config_diagnostics, mut manifests, mut problems) = plugins::load();
     // A plugin with a module hook gives the modules of files that are not
     // Piton, for example `.emul` files.
@@ -198,7 +533,14 @@ fn main() -> ExitCode {
     let mut command = Cli::command();
     plugins::withhold_builtins(&command, &mut manifests, &mut problems);
     command = plugins::add_commands(command, &manifests);
-    let matches = command.get_matches();
+    // piton: Cli.withoutCommand
+    // Without arguments, the interface opens on a terminal. Elsewhere clap
+    // prints the help.
+    let terminal = std::io::IsTerminal::is_terminal(&std::io::stdin()) && std::io::IsTerminal::is_terminal(&std::io::stdout());
+    let matches = match std::env::args_os().len() {
+        0 | 1 if terminal => command.get_matches_from(["piton", "chat"]),
+        _ => command.get_matches(),
+    };
 
     // Plugins that inspect projects examine the project before the command
     // runs. They offer to update a project for an older Piton. They do not
@@ -249,12 +591,124 @@ fn main() -> ExitCode {
             no_unreachable,
             no_paths,
             include_tethers,
-        } => commands::reach::run(&targets, !no_unreachable, !no_paths, include_tethers),
+            json,
+        } => commands::reach::run(&targets, !no_unreachable, !no_paths, include_tethers, json),
         Command::Plugins => commands::plugins::run(),
         Command::Remove { package } => commands::remove::run(&package),
         Command::Slice { target } => commands::slice::run(&target),
-        Command::Tether { source, rename } => {
-            commands::tether::run(source.as_deref(), rename.as_deref())
+        Command::Query { target, property, resolved, explain, compiled, format } => {
+            commands::spec::query(commands::spec::QueryArgs {
+                target: &target,
+                property: property.as_deref(),
+                resolved,
+                explain,
+                compiled,
+                format: format.as_deref(),
+            })
+        }
+        Command::List { kind, path, packages, no_abstract, limit, format } => commands::spec::tool(
+            "piton_list",
+            serde_json::json!({"kind": kind, "path": path, "packages": packages, "abstract": !no_abstract, "limit": limit}),
+            format.as_deref(),
+        ),
+        Command::Search { query, limit, format } => {
+            commands::spec::tool("piton_search", serde_json::json!({"query": query, "limit": limit}), format.as_deref())
+        }
+        Command::References { target, format } => commands::spec::relations(&target, "dependents", 1, &[], format.as_deref()),
+        Command::Dependencies { target, depth, relations, format } => {
+            commands::spec::relations(&target, "dependencies", depth, &relations, format.as_deref())
+        }
+        Command::Dependents { target, depth, relations, format } => {
+            commands::spec::relations(&target, "dependents", depth, &relations, format.as_deref())
+        }
+        Command::Context { targets, detail, depth, no_dependents, no_implementation, source, changes, known, max_bytes } => {
+            commands::spec::tool(
+                "piton_context",
+                serde_json::json!({
+                    "targets": targets, "detail": detail, "depth": depth, "dependents": !no_dependents,
+                    "implementation": !no_implementation, "source": source, "changes": changes,
+                    "known": known, "max_bytes": max_bytes
+                }),
+                Some("markdown"),
+            )
+        }
+        Command::Diff { from, to, baseline, no_impact, detail, format } => {
+            commands::spec::diff(from.as_deref(), to.as_deref(), baseline, !no_impact, detail, format.as_deref())
+        }
+        Command::Status { format } => commands::spec::status(&[], false, format.as_deref()),
+        Command::Outstanding { targets, format } => commands::spec::status(&targets, true, format.as_deref()),
+        Command::Acknowledge { targets, expect, all } => commands::spec::acknowledge(&targets, expect.as_deref(), all),
+        Command::Baseline(BaselineCommand::Init { include, exclude, acknowledge_all }) => {
+            commands::spec::baseline_init(&include, &exclude, acknowledge_all)
+        }
+        Command::Associations { target, file, format } => {
+            commands::spec::tool("piton_associations", serde_json::json!({"target": target, "file": file}), format.as_deref())
+        }
+        Command::Source { action, arguments, limit } => commands::spec::source(&action, &arguments, limit),
+        Command::Mcp { allow_writes } => commands::spec::mcp(allow_writes),
+        Command::Guidance(GuidanceCommand::Status) => {
+            let root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+            match piton_chat::preview::status(&root) {
+                Ok(out) => {
+                    print!("{out}");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    1
+                }
+            }
+        }
+        Command::Guidance(GuidanceCommand::Preview { task, role, text, assisted }) => {
+            let root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+            match piton_chat::guidance::Role::parse(&role) {
+                None => {
+                    eprintln!("error: --role is author, implementer or reviewer");
+                    2
+                }
+                Some(role) => match piton_chat::preview::run(&root, &task, &piton_chat::preview::Options { role, text, assisted }) {
+                    Ok(out) => {
+                        print!("{out}");
+                        0
+                    }
+                    Err(error) => {
+                        eprintln!("error: {error}");
+                        1
+                    }
+                },
+            }
+        }
+        Command::Chat { prompt, model, mode, resume, force, ephemeral, demo, approve, json, sessions, show, profile, profiles, dump_request, outstanding, build, report, spec_only } => {
+            let root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+            let code = piton_chat::cli::main(piton_chat::cli::Args {
+                root,
+                prompt,
+                model,
+                mode,
+                resume,
+                force,
+                ephemeral,
+                demo,
+                approve,
+                json,
+                sessions,
+                show,
+                profile,
+                profiles,
+                dump_request,
+                outstanding,
+                build,
+                report,
+                spec_only: spec_only.map(|v| v == "on"),
+            });
+            code.clamp(0, 255) as u8
+        }
+        Command::Tether { source, rename, list } => {
+            if list {
+                commands::tether::list()
+            } else {
+                commands::tether::run(source.as_deref(), rename.as_deref())
+            }
         }
         Command::Untether {
             package,

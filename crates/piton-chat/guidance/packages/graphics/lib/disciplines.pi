@@ -1,0 +1,118 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline Rendering:
+    within: GraphicsAndGeometry
+    summary:
+        Rendering and drawing: canvases, paths and strokes, the GPU, frames, and
+        evidence of what was drawn.
+    dependencies: [wgpu, glium, glow, ash, vulkano, bevy, pixi.js, regl, moderngl, pyglet]
+    words:
+        - rendering
+        - render
+        - renderer
+        - shader
+        - gpu
+        - canvas
+        - drawing
+        - vector
+        - bezier
+        - bézier
+        - stroke
+        - webgl
+        - webgpu
+        - wgpu
+        - refraction
+        - backdrop blur
+        - blur
+        - glass
+        - translucent
+        - frosted
+        - compositing
+        - material
+        - optical
+        - frame rate
+        - visual fidelity
+        - fidelity
+        - optical
+    ambiguous: [render, rendering, vector, stroke, blur, glass, material, fidelity, optical, compositing, translucent]
+    entries: [Graphics, GraphicsVerification]
+    package: guidance-graphics
+
+// 3D scenes and engines. RealTimeScenes is the shared entry, and each other
+// entry is one concern.
+export discipline RealTimeRendering:
+    within: GraphicsAndGeometry
+    summary:
+        Scenes and engines in real time: realism, light, shadows, reflections,
+        materials, sky, water, land, foliage, effects, ray tracing, frame time,
+        GPU memory and the evidence of a picture.
+    dependencies: [bevy, three, @react-three/fiber, babylonjs, ash, vulkano, rend3, godot]
+    words:
+        - photorealism
+        - photorealistic
+        - hyperrealism
+        - realistic scene
+        - toy-like
+        - diorama
+        - miniature
+        - 3d scene
+        - real-time scene
+        - scene
+        - camera
+        - lighting
+        - sun
+        - shadow
+        - shadow map
+        - shadow acne
+        - ambient occlusion
+        - global illumination
+        - irradiance
+        - lightmap
+        - reflection
+        - screen space
+        - wet road
+        - wet asphalt
+        - asphalt
+        - tone mapping
+        - hdr
+        - bloom
+        - taa
+        - ghosting
+        - trail
+        - motion vectors
+        - pbr
+        - roughness
+        - normal map
+        - gltf
+        - subsurface scattering
+        - sky
+        - volumetric fog
+        - ocean
+        - foliage
+        - particles
+        - terrain
+        - heightfield
+        - sdf
+        - distance field
+        - ray marching
+        - sphere tracing
+        - ray tracing
+        - path tracing
+        - denoiser
+        - meshlets
+        - occlusion culling
+        - draw calls
+        - frame graph
+        - render graph
+        - shader
+        - vram
+        - texture streaming
+        - world streaming
+        - pop-in
+        - chunk
+        - drive
+    ambiguous: [miniature, scene, camera, lighting, sun, shadow, reflection, screen space, trail, sky, ocean, terrain, particles, shader, chunk, drive]
+    implies: []
+    entries: [RealTimeScenes]
+    package: guidance-graphics

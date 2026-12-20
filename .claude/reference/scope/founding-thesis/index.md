@@ -1,5 +1,9 @@
 # Founding Thesis
 
+## Description
+
+Why Piton exists: the problem that it solves, and an agent as the compiler of a specification.
+
 ## Introduction
 
 [Introduction](./Introduction.md#introduction)

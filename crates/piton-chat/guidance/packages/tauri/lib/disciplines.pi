@@ -1,0 +1,13 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline TauriDevelopment:
+    within: InterfaceWork
+    summary:
+        Tauri applications: commands and events between Rust and the web view,
+        capabilities, shared state, and differences between web views.
+    dependencies: [tauri, tauri-build, "@tauri-apps/api"]
+    words: [tauri, webview app]
+    implies: [DesktopApplications]
+    entries: [TauriCommands]
+    package: guidance-tauri

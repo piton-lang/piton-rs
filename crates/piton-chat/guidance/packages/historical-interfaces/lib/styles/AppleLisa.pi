@@ -1,0 +1,39 @@
+use @piton/guidance
+
+
+export practice AppleLisa:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of the Apple Lisa Office System: black and white, stationery
+        pads and a dark title tag with side bars.
+    brief:
+        Use pure black and white with a dotted grey desktop. Put objects of an
+        office on the desktop, not programs. Give window titles a black tag with
+        short vertical bars at each side.
+    roles: [author, implementer, reviewer]
+    words: [apple lisa, lisa office]
+    structure:
+        - The menu bar is at the top of the screen. Tools and disks stand in a
+            row at the bottom of the desktop.
+        - The active title is white text in a black tag at the centre of the
+            bar, with vertical lines that fade to both sides. An icon of the
+            document is at the left.
+        - The user tears a sheet from a pad of stationery to make a document.
+            Commands use the same words, such as Set Aside and Put Away.
+    controls:
+        - Scroll bars have arrows, page buttons with a small sheet, and a plain
+            white elevator in a dotted trough.
+        - Check boxes are small squares with the label at the right. Calculator
+            keys are rounded rectangles with a one-pixel outline.
+        - A selected icon or menu item inverts. An open object leaves a solid
+            grey silhouette at its place.
+    palette:
+        - The colours #000000 and #FFFFFF are the only colours. A one-pixel dot
+            pattern makes the grey.
+    type:
+        - A wide bitmap sans serif is used for the interface. Bold is for
+            titles.
+    icons:
+        - Icons are outlines of one pixel with few details, such as a sheet, a
+            folder, a clipboard and a wastebasket.

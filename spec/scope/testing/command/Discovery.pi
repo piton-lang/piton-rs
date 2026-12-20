@@ -15,4 +15,5 @@ export anchor TestDiscovery:
         the run. So does a test that isn't well-formed, one whose expects is
         empty, an empty list or a list with an empty statement, or whose against
         isn't spec, code or both: each is reported by name with the file it is
-        in, and none of the tests run.
+        in, and none of the tests run. A test without against does not compile,
+        because the test keyword requires it.

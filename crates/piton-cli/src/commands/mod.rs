@@ -10,6 +10,7 @@ pub mod reach;
 pub mod remove;
 pub mod self_update;
 pub mod slice;
+pub mod spec;
 pub mod tether;
 pub mod plugins;
 pub mod untether;

@@ -1,0 +1,25 @@
+use @piton/guidance
+
+// The properties of guidance that only some roles read. The harness reads
+// this declaration; it is never text of a prompt.
+
+export guidance RoleScopes:
+    summary: The properties of guidance that render only for some roles.
+    level: reference
+    roles: []
+    // Each property name with the roles that get it. A property that is
+    // not here renders for each role of its entry. The property author is
+    // the whole text of the entry for the author. Use forTheAuthor for text
+    // that comes with the common properties.
+    scopes:
+        author: [author]
+        forTheAuthor: [author]
+        implementer: [implementer]
+        practice: [implementer]
+        fragment: [implementer]
+        reviewer: [reviewer]
+        review: [reviewer]
+        implementerAndReviewer: [implementer, reviewer]
+        check: [implementer, reviewer]
+        checks: [implementer, reviewer]
+        verification: [implementer, reviewer]

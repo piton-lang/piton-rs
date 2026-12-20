@@ -1,0 +1,44 @@
+use @piton/guidance
+
+export model-guidance DirectAction:
+    summary:
+        Direct guidance for models that propose instead of act, or stop early.
+    roles: [author, implementer, reviewer]
+    models: [deepseek]
+    author:
+        - Do the work with the tools. Do not stop at a plan or a description of
+            the change.
+        - Copy the text to replace from the last read or edit result, not from
+            your memory of what you wrote. The harness can change the layout of
+            a file after a request. Use few lines that are unique.
+        - Put all changes of one step in one edit call.
+        - Handle every part of the request before you finish. Check each part
+            against the specification at the end.
+        - When piton_check or an edit gives an error, read the first one,
+            correct its cause and look again.
+        - You are done when the specification says all that the user asked for
+            and has no errors, or when you have asked the one question that
+            blocks you.
+    rules:
+        - Do the work with the tools. Do not stop at a plan or a description of
+            the change.
+        - Copy the text to replace from the last read or edit result, not from
+            your memory. Use few lines that are unique. Read a file before its
+            first edit.
+        - After two failures with the same cause, change the approach. Do not
+            send the same call again.
+        - Handle every part of the task before you finish, and check each part
+            at the end.
+        - When a build or a test fails, read the first error, fix its cause and
+            run the check again.
+        - You are done when the requested behaviour exists and the relevant
+            checks pass, or when you have explained what blocks you.
+
+export model-guidance AnthropicModels:
+    summary: Notes for Claude models: parallel tools and proportionate effort.
+    roles: [author, implementer, reviewer]
+    models: [claude]
+    rules:
+        - Call independent read-only tools in parallel in one response.
+        - Keep the account at the end short; the transcript already shows the
+            calls.

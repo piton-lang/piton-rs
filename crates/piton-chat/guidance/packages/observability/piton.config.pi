@@ -1,0 +1,12 @@
+use @piton/config
+use @piton/packaging
+
+// The guidance package observability. Install it with piton tether guidance:observability.
+export piton-config Config:
+    root: ./lib
+    packages:
+        - {Package}
+
+piton-package Package:
+    name: guidance-observability
+    root: ./lib

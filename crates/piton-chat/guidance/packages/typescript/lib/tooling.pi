@@ -1,0 +1,61 @@
+use @piton/guidance
+
+// The tools around TypeScript code.
+export practice NodeRunsTypeScript:
+    discipline: TypeScriptEngineering
+    summary:
+        TypeScript files in Node without a build: type stripping, the syntax
+        that fails, import extensions, tsconfig and module kinds.
+    brief:
+        A current Node runs .ts files by removing the types, without a check. It
+        fails on enum, on namespaces with code and on parameter properties, it
+        ignores tsconfig, so paths do not work, and each import needs its file
+        extension. Set erasableSyntaxOnly, verbatimModuleSyntax and module
+        nodenext, so that the compiler reports what Node refuses. Run tsc with
+        noEmit as its own check.
+    roles: [implementer, reviewer]
+    words: [node, node.js, tsconfig, esm, commonjs, type stripping, tsx, ts-node, module resolution, import extension, ERR_MODULE_NOT_FOUND, ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX]
+    see: [@{ViteAndVitest}]
+    practice:
+        - Type stripping is on by default since Node 23.6 and stable since
+            24.12. Read the engines field and the version in CI before you rely
+            on it.
+        - The module kind comes from the extension and from type in
+            package.json. Use one kind in a project.
+        - Files below node_modules are not stripped, so a package that others
+            install ships JavaScript and declaration files.
+        - .tsx files do not run in Node directly.
+    check:
+        Run the program with the oldest Node that the project supports, not with
+        the one of your machine.
+
+export practice ViteAndVitest:
+    discipline: TypeScriptEngineering
+    summary:
+        Vite and Vitest: variables in the client bundle, differences between dev
+        and build, one config, test environments, mocks and leaks between tests.
+    brief:
+        Every variable with the prefix VITE_ is in the client bundle, so no
+        secret has it, and all values are strings. The build and the dev server
+        differ, so check the built result with preview. Read the installed major
+        version before you write config, because options move between releases.
+        In Vitest choose the environment for each kind of test, reset mocks and
+        timers after each test, and run once in CI, not in watch mode.
+    roles: [implementer, reviewer]
+    words: [vite, vitest, import.meta.env, hmr, bundler, rollup, rolldown, vite config, test environment, jsdom, fake timers, vi.mock]
+    see: [@{NodeRunsTypeScript}]
+    practice:
+        - import.meta.env is replaced at build time. A value that changes after
+            the build comes from the server.
+        - Vite does not check types. Run tsc, or svelte-check and vue-tsc for
+            those files.
+        - vi.mock moves to the top of the file, so it cannot use a variable that
+            is declared below it. Use vi.hoisted for such a value.
+        - A DOM in memory has no layout. Test sizes, focus order and scrolling
+            in a browser.
+        - A test that passes alone and fails with others shares state. Find the
+            module or the global that keeps it, and do not only change the
+            order.
+    check:
+        Run the build and preview, search the output for the name of a secret,
+        and run the tests one time in a random order.

@@ -1,0 +1,57 @@
+use @piton/guidance
+
+from ./state import DerivedState, ComponentStateOwnership
+from ./effects import EffectsAndSync, ReactStaleResponses
+from ./optimistic import OptimisticUpdates
+
+// What the author of a specification decides for a React interface. It names
+// no hook and no library, because those belong to the implementer.
+export practice ReactBehaviour:
+    discipline: ReactDevelopment
+    summary:
+        What a specification of a React interface decides: what survives a
+        sort, a reload and a move away, and what shows while data is on its
+        way.
+    roles: [author]
+    words: [draft, drafts, optimistic, pending]
+    decide:
+        - Say which record a selection, a focus and an unsaved draft belong to,
+            and whether they stay after a sort, a filter or an update. Name the
+            record, not its place in the list.
+        - Say what happens to an unsaved draft when the user opens another
+            record, goes back or reloads.
+        - Say what the user sees while a result loads, when it fails, and when
+            an earlier result arrives late. Say whether a change shows before
+            the server accepts it, and how a refused change looks.
+        - Say which filters and places a link or the back button restores.
+    leave:
+        Hooks, state libraries, keys, memoization and component boundaries are
+        technique. Write one into the specification only when the user asks for
+        it, as with a required framework.
+
+// The entry point of the React package. Every request of a React project carries it.
+export domain-guidance React:
+    discipline: ReactDevelopment
+    summary:
+        React components in this project: derived state, state ownership and
+        keys, effects only for external systems, stale responses and
+        optimistic updates.
+    roles: [implementer, reviewer]
+    dependencies: [react, react-dom, next, react-native, react-router, @remix-run/react]
+    see:
+        - @{DerivedState}
+        - @{ComponentStateOwnership}
+        - @{EffectsAndSync}
+        - @{ReactStaleResponses}
+        - @{OptimisticUpdates}
+    react:
+        Before you add useState or useEffect, ask two questions. Can the value
+        be computed during render from props and state? Does the code
+        synchronize with something outside React? Most stale frames, lost
+        drafts and flicker come from state that copies other state, an effect
+        that reacts to a user action, or a key that does not follow the
+        record. Use the data layer that the project already has (framework
+        loaders, TanStack Query, SWR, Redux, Zustand) before you write a fetch
+        in an effect. Read the installed React version in package.json before
+        you use a newer API: useOptimistic and useActionState need React 19,
+        useEffectEvent needs 19.2.

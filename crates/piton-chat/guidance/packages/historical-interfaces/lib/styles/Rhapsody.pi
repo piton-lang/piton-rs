@@ -1,0 +1,29 @@
+use @piton/guidance
+
+
+export practice Rhapsody:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Rhapsody, between OPENSTEP and Mac OS X: the Platinum frames
+        of Mac OS on the structure of NeXT.
+    brief:
+        Use light grey Platinum windows with ridged titles and a menu bar at the
+        top, together with the column browser and the panels of NeXT.
+    roles: [author, implementer, reviewer]
+    words: [rhapsody dr2, apple rhapsody, mac os x server 1]
+    structure:
+        - The menu bar is at the top of the screen, and a menu can also be a
+            torn-off column with a dark title.
+        - Disks and applications are at the right of the desktop. File windows
+            have an icon path above a browser with columns.
+    controls:
+        - Frames, buttons, pop-up menus and tabs have the soft bevels of
+            Platinum, with a lavender accent.
+    palette:
+        - The colour #DDDDDD is for frames and panels, and #FFFFFF for lists.
+        - The colour #CCCCFF is for selection.
+        - The colours #666699 and #6666AA are for the ground of the screen.
+    type:
+        - A heavy rounded sans serif is for menus and titles, and Helvetica for
+            the content.

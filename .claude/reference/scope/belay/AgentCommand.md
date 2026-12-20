@@ -19,6 +19,7 @@ args: Anything after the agent is passed through to it
 
 ```
 model: The model the agent runs with, `-m` for short, given to the tool as its own model option; given with no model, it lists the models of the tool and starts nothing; given a value that is not one of the models, it lists the models that contain it, else all of them, and starts nothing
+message: The first message that the agent gets from the user, given as the tool itself takes one
 print-fluency: Print the entire fluency prompt
 ```
 

@@ -1,0 +1,200 @@
+# A reference configuration for Piton Chat.
+#
+# Copy it to ~/.config/piton/chat.toml (or the file that PITON_CHAT_CONFIG
+# names) and remove what you do not need. The built-in providers and models
+# (opus, sonnet, haiku, fable, deepseek, deepseek-pro) exist without this file.
+#
+# Keys never go in this file. /providers enters a key and keeps it in the
+# system keyring, in memory for one session, or (opt-in) in credentials.toml
+# next to this file. An environment variable also works: each provider names
+# the variable that holds its key. /providers and /models write this file for
+# you, and they keep its comments.
+
+# The model and the harness profile of new sessions.
+model = "sonnet"
+profile = "engineer"
+
+# Your instructions for all projects. They go after the project instructions.
+instructions = """
+Write commit messages in the imperative mood.
+"""
+
+[permissions]
+# read-only, edit, auto or full. auto runs the commands that a rule check
+# finds safe and asks about the rest; Shift-Tab switches modes.
+mode = "edit"
+# auto mode: a model that reviews the commands that the check does not know.
+# It can allow only those. Without it, they ask.
+# auto_reviewer = "haiku"
+# Command groups that run without a question. build, test and serve run the
+# code of the project.
+allow_groups = ["inspect", "test"]
+# Command prefixes that run without a question. A generic program such as
+# python or bash matches only an exact command.
+allow_commands = ["cargo check", "cargo clippy"]
+deny_read = ["secrets/**", "*.pem"]
+
+# Web research: web_search, web_fetch, web_find and docs. Retrieval and
+# docs need no provider. Search works without setup: TinyFish and Exa
+# search without a key. Keys go in the credential store (/web key) or in
+# TINYFISH_API_KEY, EXA_API_KEY, TAVILY_API_KEY, BRAVE_SEARCH_API_KEY,
+# never in this file.
+[web]
+mode = "auto"            # off, ask or auto
+provider = "auto"        # auto, none, tinyfish, exa, tavily, brave or searxng
+priority = ["tinyfish", "exa", "tavily", "brave", "searxng"]
+fallback = false         # a selected provider fails over to the priority list
+paid = false             # automatic selection may use providers that charge
+results = 5
+cache_hours = 24         # documents without cache headers; versioned URLs keep 30 days
+search_cache_minutes = 60
+cache_mb = 256           # the disk cache in ~/.cache/piton/web
+
+[web.endpoints]
+# searxng = "http://localhost:8888"
+
+[web.cost_per_search]
+# brave = 0.004          # instead of the built-in estimate
+
+[limits]
+# Compact when the conversation fills this part of what the model holds.
+# The provider says how much that is.
+compact_at = 0.75
+# Compact at this many tokens at most, also when the model holds more.
+# compact_tokens = 240000
+# Stub superseded tool results when they hold this many tokens (0: off).
+prune_superseded = 30000
+request_timeout = 1200
+stream_idle = 300
+# Stop a session at this cost in dollars. A model with no price has an
+# unknown cost, and the budget cannot apply to it.
+# max_cost = 5.0
+
+[appearance]
+theme = "auto"            # auto, or plain for no colours
+reasoning = "collapsed"   # collapsed, expanded or hidden
+tool_density = "compact"  # compact or detailed
+inline_diffs = true
+turn_summary = true
+
+# Redacted request bodies, for diagnostics. Off when absent.
+# log_requests = "/home/me/.local/state/piton-chat/requests"
+
+# A local server with the OpenAI chat API. It needs no credential.
+[providers.local]
+protocol = "openai"
+base_url = "http://localhost:8080/v1"
+api_key_env = ""
+
+# Where /providers keeps each key: "keyring" or "file". It holds no key.
+# /providers writes this table; a project file cannot set it.
+# [credentials]
+# openrouter = "keyring"
+
+[models.local-coder]
+provider = "local"
+id = "qwen3-coder"
+context_window = 131072
+max_output = 16384
+description = "local model; the cost is zero because the price says so"
+pricing = { input = 0.0, output = 0.0 }
+
+# The DeepSeek models are built in. This entry only changes the reasoning.
+[models.deepseek]
+provider = "deepseek"
+id = "deepseek-flash"
+context_window = 1000000
+max_output = 64000
+pricing = { input = 0.3, output = 1.2, cache_read = 0.006 }
+pricing_source = "api-docs.deepseek.com/quick_start/pricing, peak hours"
+reasoning = { enabled = true, effort = "high", efforts = ["low", "high", "max"] }
+
+# The model of each role of the specification workflow. A role without an
+# entry uses the session model. The roles share the providers and keys.
+[roles]
+# reviewer = "deepseek"
+# implementer = "local-coder"
+
+# The independent review after an implementation: off, auto (a substantial
+# or risky change), always, explicit (only when you ask) or adversarial.
+# /review changes it for a session, and /review next for one handoff.
+[review]
+mode = "auto"
+rounds = 2
+
+# The guidance library is bundled. Files in ~/.config/piton/guidance (next to
+# this file) replace or add to its files with the same path. A profile can
+# set guidance_root, guidance_include, guidance_exclude and guidance_budget.
+# /guidance shows the library and the guidance that each prompt selected.
+
+# Profiles. Each one can inherit from a built-in profile (default, reference,
+# minimal, explicit) or from another profile here.
+
+[profiles.engineer]
+description = "default prompt, high reasoning, test group allowed"
+inherits = "default"
+reasoning = { effort = "high" }
+allow_groups = ["inspect", "test"]
+# Guidance that each prompt gets, and guidance that selection leaves out.
+guidance_include = ["VerificationPrinciples"]
+guidance_exclude = ["AnthropicModels"]
+review = { mode = "always" }
+
+# A small decision model that only advises. It is off without a url.
+# It tells the author which of your requirements the specification seems to
+# miss, and it sorts the texts of an import. Your messages, the specification
+# and, in an import, texts of the source go to this address.
+# TypeSafe Jev, with the key in TYPESAFE_API_KEY:
+# [judge]
+# url = "https://api.typesafe.ai"
+# model = "jev-1.16.0"
+# The same model through OpenRouter:
+# [judge]
+# url = "https://openrouter.ai/api"
+# model = "~typesafe/jev-latest"
+# api_key_env = "OPENROUTER_API_KEY"
+# A local Kev server (https://github.com/jaredpalmer/kev) needs no key:
+# [judge]
+# url = "http://localhost:8000"
+
+[profiles.deepseek]
+description = "DeepSeek with maximum reasoning and an earlier compaction"
+inherits = "default"
+model = "deepseek"
+reasoning = { enabled = true, effort = "max" }
+limits = { compact_tokens = 160000 }
+
+[profiles.deepseek.model_instructions]
+"deepseek-*" = "Keep each answer short. Give the file and line of each claim."
+
+[profiles.experimental]
+description = "a prompt from a file and changed tool wording, to compare with default"
+inherits = "default"
+# A missing file is an error, never a silent fallback. The path is relative
+# to this file.
+# base_file = "prompts/base.md"
+instructions = "Before an edit, say in one sentence what will change."
+localize = true
+repetition_notes = true
+# Specification-driven development: the specification and implementation
+# contexts, the handoff, and their prompts. On by default. Off gives
+# conventional coding; a project file cannot turn it off.
+spec_first = true
+# Before the author works on a request, one model call questions it and defines
+# three strategies, and another call chooses the best one. On by default.
+strategies = true
+# Before that, the harness writes a brief of the request and researches the
+# topics that nobody knows yet, once for each project. On by default.
+brief = true
+
+[profiles.experimental.tool_descriptions]
+search = "Search file contents with a regular expression. Prefer it to run with grep."
+
+[profiles.experimental.parameter_descriptions]
+"read.path" = "The file to read, relative to the project root."
+
+# A coding agent of your own for /build. Claude Code, Codex, OpenCode and Muse
+# need no entry. $PROMPT is the place of the prompt; without it, the prompt is
+# the last argument. The agent starts in the project with the terminal.
+# [agents.aider]
+# command = ["aider", "--message", "$PROMPT"]

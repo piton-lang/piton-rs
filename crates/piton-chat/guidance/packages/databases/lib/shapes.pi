@@ -1,0 +1,51 @@
+use @piton/guidance
+
+// The number and shape of queries behind one request.
+export practice QueryShapes:
+    discipline: DataStorage
+    summary:
+        N+1 queries, lazy loading in loops, batched reads and writes, and
+        keyset versus offset pagination in SQL.
+    roles: [implementer, reviewer]
+    words: [eager, batching, keyset, orm, prefetch, selectinload]
+    perRowQueries:
+        A loop over parents that touches a relation of each parent issues
+        one query per row. ORMs hide it: an attribute access in a template or
+        a serializer is a query. The symptom is a query count that grows
+        with the number of rows. Load the children in one query with a join,
+        or with WHERE parent_id IN the parent IDs, or ask the ORM for eager
+        loading, for example select_related and prefetch_related in Django or
+        selectinload in SQLAlchemy. A join across two one-to-many relations
+        multiplies rows; two batched queries are then better than one join.
+        SQLite limits the number of bound parameters, so split very long ID
+        lists into chunks.
+    batchedWrites:
+        Each committed transaction in SQLite waits for the disk, so a loop of
+        single-row inserts, each in its own transaction, is slow. Put the loop
+        in one transaction or use multi-row inserts. In PostgreSQL the same
+        loop costs a round trip per row; batch it the same way.
+    pagination:
+        OFFSET makes the database read and discard every skipped row, so deep
+        pages get slower, and rows that arrive during paging shift the pages.
+        Keyset pagination continues after the last row seen, on a total order
+        with a unique tiebreaker, and an index on the same columns serves it.
+        Offset remains fine for a small table or when the user must jump to
+        page N. The networking entry HttpContracts covers the cursor that an
+        API returns.
+    example:
+        ```sql
+        \\\
+        -- Fragment. Next page after the last row (created_at, id) seen.
+        -- Row values work in PostgreSQL and in SQLite 3.15 or later.
+        SELECT id, created_at, title FROM post
+        WHERE (created_at, id) < (?, ?)
+        ORDER BY created_at DESC, id DESC
+        LIMIT 50;
+        \\\
+        ```
+    checks:
+        - Count the queries of one request with 1 and with 10 parents, for
+            example with the test helper or statement log of the framework.
+            The count must stay the same.
+        - A reviewer asks for that count instead of a timing on a small
+            fixture, where N+1 is too fast to notice.

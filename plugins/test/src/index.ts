@@ -354,7 +354,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
     ctx.report.stopped("no tests match");
     return 1;
   }
-  if (tests.length === 0) {
+  if (tests.length === 0 && args.json !== true) {
     ctx.report.done("no tests found");
     ctx.report.note("a test is an exported `test` anchor, from `use @piton/test`");
     return 0;
@@ -362,7 +362,23 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
 
   const shown = (file: string) => relative(file, project.root);
   const width = output.width(ctx);
+  // piton: TestEvents
+  // With `--json`, stdout has one object on each line and nothing else.
+  const json = args.json === true;
+  const event = (type: string, data: Record<string, Json>) => {
+    if (json) ctx.stdout(`${JSON.stringify({ type, ...data })}\n`);
+  };
+  const announce = (agent: string, model: string | null) =>
+    event("tests", {
+      tests: tests!.map(({ name, file, expects, against }) => ({ name, file: shown(file), expects, against })),
+      agent,
+      model,
+    });
 
+  if (args.list === true && json) {
+    announce(tool.name, flag.model ?? settings.model);
+    return 0;
+  }
   if (args.list === true) {
     ctx.stdout(
       output.list(
@@ -415,7 +431,8 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
     promptFile: prompt.file,
   };
 
-  const progress = new Progress(ctx, tests.length);
+  announce(tool.name, model);
+  const progress = new Progress(ctx, tests.length, json);
   const started = Date.now();
   const notPassing: [output.Status, string, string, Sides][] = [];
   const fixes: [number, string, string][] = [];
@@ -435,7 +452,21 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
     if (outcome.status !== "pass") {
       notPassing.push([outcome.status, test.name, shown(test.file), outcome.status === "fail" ? outcome.sides : null]);
     }
-    if (outcome.status === "fail") fixes.push([index, test.name, fixPrompt(project, test, outcome)]);
+    const fix = outcome.status === "fail" ? fixPrompt(project, test, outcome) : null;
+    if (fix !== null) fixes.push([index, test.name, fix]);
+    if (json) {
+      event("result", {
+        name: test.name,
+        file: shown(test.file),
+        status: outcome.status,
+        reason: outcome.reason,
+        explanation: outcome.status === "fail" ? outcome.explanation : null,
+        sides: outcome.status === "error" || outcome.sides === null ? null : { spec: { ...outcome.sides.spec }, code: { ...outcome.sides.code } },
+        seconds: Math.round(elapsed / 1000),
+        fixPrompt: fix,
+      });
+      return;
+    }
     if (printed > 0) ctx.stdout("\n");
     printed += 1;
     ctx.stdout(
@@ -463,9 +494,14 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
       next += 1;
       if (index >= tests!.length) return;
       progress.start(index, tests![index].name);
-      const outcome = await judge(ctx, project, launcher, tests![index], (activity) =>
-        progress.activity(index, activity),
-      );
+      event("started", { name: tests![index].name });
+      let last = "";
+      const outcome = await judge(ctx, project, launcher, tests![index], (activity) => {
+        progress.activity(index, activity);
+        const text = activity.slice(0, 200);
+        if (text !== last) event("activity", { name: tests![index].name, text });
+        last = text;
+      });
       finish(index, outcome);
     }
   };
@@ -482,6 +518,11 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
   running = false;
   await ticker;
   progress.clear();
+
+  if (json) {
+    event("finished", { passed, failed, errors: errored });
+    return failed === 0 && errored === 0 ? 0 : 1;
+  }
 
   const total = tests.length;
   const took = output.clock(Date.now() - started);

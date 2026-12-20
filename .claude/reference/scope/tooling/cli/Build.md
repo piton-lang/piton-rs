@@ -20,7 +20,7 @@ null
 
 ## Entry
 
-The entry file is set by entry in the project config. If it's left out, it's index.pi inside root. If that doesn't exist, it's an error.
+The entry file is set by entry in the project config. If it's left out, it's index.pi inside root. If that doesn't exist, it's an error that names the missing file and how to repair the project. Every command that starts from the entry gives it, and none of them creates the file.
 
 ## Emitted
 

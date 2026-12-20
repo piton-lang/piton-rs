@@ -1,0 +1,45 @@
+use @piton/guidance
+
+
+export practice Os2Warp:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of OS/2 2 to Warp 4 with the Workplace Shell: an object
+        desktop, light grey panels, blue labels and a teal or blue ground.
+    brief:
+        Treat each thing on the desktop as an object with a notebook of
+        settings. Use light grey panels with fine bevels, dark blue labels and
+        cream entry fields. Put a launch pad or a bar of controls on the
+        desktop.
+    roles: [author, implementer, reviewer]
+    words: [os/2, os2, os/2 warp, os2 warp, workplace shell]
+    structure:
+        - A title bar has the icon of the object at the left and two or three
+            small outlined buttons at the right.
+        - The launch pad is a raised floating bar, with large icon buttons, a
+            small drawer button above each, and four text buttons. Warp 4 has a
+            bar at the top of the screen.
+        - Settings are in a notebook with tabs. An open object has a pattern
+            behind its icon.
+    controls:
+        - Buttons are grey with a thin bevel. Spin fields have a cream ground
+            and two small arrows at the right.
+        - Media controls look like devices, with round dials and square
+            transport buttons.
+        - Group boxes are thin lines with a dark blue label.
+    palette:
+        - The colour #CECFCE is for panels, with #FFFFFF and #848284 as the
+            edges.
+        - The colour #420084 is for the active title in Warp 3. Warp 4 uses
+            #2800AA. OS/2 2 uses teal, with a yellow border on the active
+            window.
+        - The colour #FFFFCE is for entry fields, and #000084 for labels.
+        - The colour #008284 is the ground of the screen in Warp 3, and #0000AA
+            in Warp 4.
+    type:
+        - A clear sans serif is for text, with bold for titles in the early
+            versions. Warp 4 uses WarpSans.
+    icons:
+        - Icons are realistic small objects, such as a shredder for the waste,
+            with a thin black outline.

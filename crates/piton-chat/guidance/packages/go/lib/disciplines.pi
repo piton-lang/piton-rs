@@ -1,0 +1,11 @@
+use @piton/guidance
+
+// The discipline of this package. The word "go" alone never recognizes it.
+export discipline GoEngineering:
+    within: LanguagesAndRuntimes
+    summary:
+        Knowledge of Go: errors, interfaces, goroutines and modules.
+    languages: [go]
+    words: [golang, go module, goroutine, goroutines, in go]
+    entries: [Go]
+    package: guidance-go

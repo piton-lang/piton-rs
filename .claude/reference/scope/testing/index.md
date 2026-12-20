@@ -46,7 +46,7 @@ export test SaveButtonSaves:
 ```piton
 export abstract anchor Test as test:
     expects:: string:: string[]:: list
-    against:: string:: null: null
+    against:: string
     context:: string:: null: null
     description:: string:: null: null
     tags:: string[]:: null: null
@@ -61,6 +61,7 @@ export test SaveButtonSaves:
     expects:
         - The Save button saves the document
         - Saving keeps the cursor where it was
+    against: code
 ```
 A block that mixes text with a list is one statement that holds the list, not several statements. The agent gets its text, then each item of the list on a line of its own, as Markdown writes a list. Thus a statement can name the things it is about, each one from the specification.
 ```piton
@@ -71,11 +72,12 @@ export test TestsAreSeparate:
 
         - {ArithmeticCrate.name}
         - {SolversCrate.name}
+    against: spec
 ```
 
 ## Against
 
-Optional. What the statement is judged against: spec, code, or both. Left out, the project's default is used, and without one, both. Against both, the statement has to hold in the specification and in the code, so a test passes only when they agree with it.
+Required. What the statement is judged against: spec, code, or both. There is no default, so every test says it. Against both, the statement has to hold in the specification and in the code, so a test passes only when they agree with it.
 
 ## Context
 
@@ -89,6 +91,7 @@ abstract anchor EditorTest extends Test as editor-test:
 
 export editor-test SaveButtonSaves:
     expects: The Save button saves the document
+    against: code
 ```
 
 ## Description Property
@@ -119,7 +122,6 @@ export piton-config Config:
         - {Tests}
 
 test-config Tests:
-    against: spec
     agent: codex
     model: gpt-6.1-sol
     jobs: 8
@@ -129,16 +131,11 @@ test-config Tests:
 
 ```piton
 export abstract anchor TestConfig as test-config:
-    against:: string:: null: null
     agent:: string:: null: null
     model:: string:: null: null
     jobs:: number:: null: null
     codeRoot:: string:: null: null
 ```
-
-## Against
-
-spec, code, or both: what a test that doesn't say is judged against. Both when left out.
 
 ## Agent
 
@@ -158,8 +155,8 @@ The directory whose files are the code a test is judged against, relative to the
 
 ## Precedence
 
-A flag on the command line wins over the test, and the test wins over the configuration, so a single run can be pointed at the code without editing anything, and a test that only makes sense against the specification can say so.
+A flag on the command line wins over the test, so a single run can be pointed at the code without editing anything, and a test that only makes sense against the specification can say so. Nothing gives a test a default, so the settings have no against.
 
 ## Errors
 
-A value that isn't one of the choices is an error that names the choices, whether it is in the settings, in a test, or on the command line, and nothing is run. In the settings it is reported where it is written, with the source it points at: invalid-test-scope for against, unknown-test-agent for agent, invalid-test-model for a model that is not a name, invalid-jobs for jobs, and invalid-test-code-root for codeRoot.
+A value that isn't one of the choices is an error that names the choices, whether it is in a test or on the command line, and nothing is run. In the settings it is reported where it is written, with the source it points at: unknown-test-agent for agent, invalid-test-model for a model that is not a name, invalid-jobs for jobs, and invalid-test-code-root for codeRoot.

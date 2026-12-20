@@ -1,6 +1,7 @@
 use ../../cli
 
 from ../../../package-management/Dependencies import Dependencies
+from ../ChatGuidance import GuidancePackages
 
 export cli-command Tether:
     commandName: tether
@@ -22,6 +23,12 @@ export cli-command Tether:
         @{Dependencies}). A relative path given on the command line is taken
         from the working directory, and it's rewritten when it's recorded so
         that it leads to the same place from piton.config.pi's directory.
+
+        A source guidance:<name> names a guidance package that the binary embeds
+        (see @{GuidancePackages}). It installs as guidance-<name>, with the
+        version of Piton as its commit in the lock file. `--list` shows these
+        packages, each with the version that the project has installed, and
+        changes nothing.
 
     positionalArguments:
         source:

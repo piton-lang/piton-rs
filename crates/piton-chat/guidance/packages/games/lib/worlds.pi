@@ -1,0 +1,58 @@
+use @piton/guidance
+
+from ./design import GameLoop
+from guidance-graphics import RealTimeScenes
+
+// Worlds that the program makes, and worlds of blocks.
+export practice VoxelWorlds:
+    discipline: GameDevelopment
+    summary:
+        Worlds of blocks and endless terrain: chunks, meshes of visible faces,
+        generation from a seed, saved changes and distance.
+    brief:
+        Divide the world into chunks of one size, such as 16 or 32 blocks on a
+        side. Make a mesh only of faces that touch air, with the neighbour
+        chunks known, and make it on worker threads with a limit for each frame.
+        Load the nearest chunks in the direction of the view first. Generate
+        each chunk from the seed and its coordinates alone. Save only the chunks
+        that a person changed.
+    words: [voxel, voxels, minecraft, block world, chunk, chunks, infinite world, world generation, procedural terrain, greedy meshing, biome]
+    includes: [@{RealTimeScenes}]
+    see: [@{GameLoop}]
+    author:
+        - Say how large one block is in relation to the player, whether the
+            world ends, and how high and deep it goes.
+        - Say how the land looks from where the player stands, such as wide
+            plains with few steep hills, and how it changes over a distance.
+            "Endless" without places that differ is dull.
+        - List the kinds of blocks, with a key for each and what is special
+            about it.
+        - Say how far the player sees, and what hides the edge, such as fog.
+        - Say that the same seed gives the same world, and what is saved, which
+            is the changes, the player and the seed.
+        - Say what a person sees when they move faster than the world loads. A
+            hole in the ground is never acceptable.
+    practice:
+        - Store a chunk as a small list of its block kinds and an index for each
+            block. A chunk of one kind needs no array.
+        - Merge equal faces into larger ones when the count of triangles is the
+            measured problem. With varied blocks or light at each corner the
+            gain is small.
+        - A change at the border of a chunk makes the mesh of the neighbour old
+            too.
+        - Floor division gives the chunk of a negative coordinate. Normal
+            division rounds toward zero and gives a seam at the origin.
+        - Features that cross a border, such as a tree, come from a rule that
+            each chunk can evaluate alone for its neighbours.
+        - Draw opaque blocks first, then water and glass from far to near. Skip
+            chunks outside the view.
+        - For smooth land use one method such as surface nets on a field of
+            distances. Levels of detail need a way to close the cracks between
+            two levels.
+    check:
+        - Go through negative coordinates and over chunk borders, and look for
+            holes, seams and doubled faces.
+        - Make the same chunk twice in another order, and compare the blocks.
+        - Change a block at a border, save, start again, and look at both sides.
+        - Measure the longest frame while the player moves at full speed, not
+            the average frame.

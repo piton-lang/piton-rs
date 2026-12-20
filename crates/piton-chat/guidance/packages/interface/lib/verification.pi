@@ -1,0 +1,230 @@
+use @piton/guidance
+from ./access import AccessibilityBasics
+from ./interaction import EditableRowsReview, KeyboardFocus
+from ./states import
+    MotionDesign,
+    ResponsiveLayout,
+    StateCatalogue
+
+// Verification of rendered interfaces, motion and interface review.
+export verification-guidance VisualVerification:
+    discipline: InterfaceEvidence
+    summary:
+        Checking an interface by its rendered output: screenshots, the state
+        most likely to break, keyboard paths, and honesty about what was seen.
+    brief:
+        Judge the interface by its rendered output, capturing the normal state
+        and the state most likely to break, such as the longest text, the empty
+        list, the error or the narrowest size. Walk the main path by keyboard
+        and trigger one failure and its recovery. A saved screenshot is not a
+        seen one, so claim a visual result only for an image you looked at, and
+        in a headless session name the visual claims that remain unobserved.
+    roles: [implementer, reviewer]
+    words: [screenshot, screenshots, pixel, pixels, visual, visually, rendering, rendered]
+    see: [@{VisualCheckProcedure}, @{MotionEvidence}, @{InterfaceReview}]
+    text:
+        Judge the interface by what it renders, not by the code that should
+        render it. Capture the normal state and the state most likely to break:
+        the longest text, the empty list, the error, the narrowest size. Walk
+        the main path with the keyboard and trigger one failure and its
+        recovery. For pixel-sensitive work, fix the platform, scale, fonts and
+        viewport before you compare.
+
+        A screenshot that a tool saved is not one you saw. Claim a visual result
+        only when the image reached you and you looked at the relevant region.
+        In a headless or text-only session, check what can be checked (layout
+        logic, text, the accessibility tree, draw commands) and state which
+        visual claims remain unobserved. VisualCheckProcedure has the procedure.
+
+export practice VisualCheckProcedure:
+    discipline: InterfaceEvidence
+    summary:
+        Procedure for a visual check: which states to capture, controlling scale
+        and fonts, comparing screenshots with intent, and fallbacks when no
+        screenshot can be seen.
+    brief:
+        Write checkable expectations from the specification before capturing,
+        and compare each capture with that list. Capture normal and breaking
+        states, narrow and wide layouts, high zoom, focus after each keyboard
+        step, and the screen during live input. For pixel comparison fix
+        platform, scale, fonts, viewport, theme and clock, and find the cause of
+        a diff before updating the reference. Without images, use layout dumps
+        or the accessibility tree, and never describe the appearance as
+        verified.
+    roles: [implementer, reviewer]
+    words: [screenshot, screenshots, headless, snapshot, golden]
+    see: [@{VisualVerification}, @{StateCatalogue}, @{ResponsiveLayout}, @{KeyboardFocus}]
+    text:
+        Before you capture anything, write down what the specification says the
+        screen must show, in checkable terms: which element is dominant, which
+        state is visible, what the user can do next. Compare the capture with
+        that list, not with your memory of the code.
+    capture:
+        - The normal state with realistic content, at the real size, including
+            the application chrome.
+        - The state most likely to break: the longest label, a translated or
+            right-to-left string, many items, no items, a failure (see
+            StateCatalogue).
+        - The narrow and the wide layout, and a high display scale or zoom.
+        - Focus after each keyboard step of the main path, and the screen after
+            a failure and its recovery.
+        - The interface during real input: while typing, dragging, scrolling or
+            streaming, not only after it settles.
+    control:
+        For pixel comparison, fix the platform, the display scale, the fonts
+        (installed, not fallback), the viewport size, the theme and the clock.
+        When a comparison differs, find the cause before you update the
+        reference image. A font fallback, a scale change and a real regression
+        look alike in a diff, and only one of them is a defect.
+    savedIsNotSeen:
+        A tool can save an image that never reaches the model, or reach it at a
+        size too small to judge. Say that you looked at an image only when it
+        was in your input, and crop or zoom to the region in question for fine
+        detail such as a one-pixel border or a focus ring.
+    fallback:
+        Without a display or image input, use the evidence that remains: a
+        layout dump or accessibility tree with positions and sizes, the text
+        that the screen renders, draw commands of an immediate-mode toolkit, and
+        a test that asserts on these. Report exactly what each one proves and
+        list the visual claims that remain unobserved. Do not describe the
+        appearance as verified, and do not add a permanent test harness only to
+        close the gap unless the specification asks for it.
+
+export practice MotionEvidence:
+    discipline: Animation
+    summary:
+        Evidence that an animation looks as specified: intermediate frames,
+        paint operations, and what a passing "animation is active" test cannot
+        show.
+    brief:
+        Choose an observation that separates the specified effect from the
+        likely wrong one, because a test that the animation runs cannot tell a
+        ring from a filled disk. Capture a frame in the middle of the effect
+        with a clock the test controls, or assert on recorded drawing
+        operations. Also check a second trigger, reduced motion, and that the
+        final state does not wait for the animation. After source inspection
+        alone, state which visual claim remains unobserved.
+    roles: [implementer, reviewer]
+    words: [animation, animations, ripple, frames, keyframe, transition, flicker]
+    see: [@{MotionDesign}, @{VisualVerification}, @{InterfaceReview}]
+    text:
+        Choose an observation that tells the specified effect apart from the
+        likely wrong one. When the specification asks for a ripple that is a
+        thin expanding ring, a filled disk that grows also passes a test that
+        the animation runs, that its timer fires, and that the end state is
+        correct.
+
+        Collect evidence at the level where the difference exists. Capture a
+        frame in the middle of the effect, at a fixed time, and look at the
+        shape, because a ring has an unpainted centre. Where the toolkit records
+        drawing operations (a display list, an immediate-mode shape list, a
+        canvas recorder), assert on them: a stroked circle with a given width
+        and no fill. Drive time explicitly with a clock that the test controls,
+        so the middle frame is the same on every run and every refresh rate.
+
+        Check the behaviour around the animation too: a second trigger during
+        the effect retargets or restarts as specified, reduced motion changes
+        it, and the final state does not wait for the animation.
+    whenTestsOfAnAnimationPass:
+        Find the assertion that could distinguish the specified effect from the
+        incorrect one; a check that the animation is active is not such an
+        assertion. Inspect the actual paint path, request a frame in the middle
+        of the effect, or check the drawing operations where available. If only
+        source inspection was possible, state what the source supports (for
+        example, that the paint code strokes a circle and never fills it) and
+        which visual claim remains unobserved. Do not add a permanent testing
+        requirement merely to close that gap.
+
+export practice InterfaceReview:
+    discipline: InterfaceEvidence
+    summary:
+        Reviewing interface work against the specification: discriminating
+        checks, evidence by state and input, approving clean work, and not
+        reporting design preferences as defects.
+    brief:
+        Review against the specification, then the request, with checks that
+        separate correct from plausible, such as duplicate names for identity, a
+        throttled network for pending states, a mid-effect frame for motion and
+        the keyboard alone for focus. Report a defect only for a broken
+        requirement, lost work, misleading state, blocked keyboard or assistive
+        use, or a regression, with reproduction steps. Taste is not a defect.
+        Approve clean work plainly and say which claims rest on source alone.
+    roles: [reviewer]
+    words: [review, reviewing, ux, usability]
+    see: [@{VisualVerification}, @{MotionEvidence}, @{EditableRowsReview}, @{AccessibilityBasics}]
+    text:
+        Review against the specification and the request, in that order. For
+        each requirement that concerns the interface, find the evidence that
+        could fail if the work were wrong. A screenshot of the default state
+        confirms layout; it says nothing about a reorder, a failure or a
+        keyboard path. Pick the check that separates correct from plausible:
+        duplicate names for identity, a throttled network for pending states, a
+        mid-effect frame for motion, the keyboard alone for focus.
+
+        Report a defect when the work breaks a stated requirement, loses user
+        work, misleads the user about state, blocks keyboard or assistive
+        technology use where the project supports it, or regresses behaviour
+        that existed. Give the reproduction: the starting state, the steps and
+        what happened against what was specified.
+
+        A different spacing, color or wording that you would have chosen is not
+        a defect. Mention it as a suggestion only when it serves the stated
+        goal, and label it as optional. Guidance entries are advice: a pattern
+        from this library that the work does not follow is a finding only if it
+        causes one of the problems above.
+
+        When the evidence covers the requirements and you found no defect,
+        approve plainly. Do not invent concerns to appear thorough, and do not
+        require tests or screenshots that the specification and the brief do not
+        ask for. When you could not run or see the interface, say which claims
+        you checked in source and which remain unobserved.
+
+export practice LookAgainstTheme:
+    discipline: InterfaceEvidence
+    summary:
+        Comparing the running interface with the theme of the specification:
+        colours, sizes, spacing and states from a capture, also for a model that
+        cannot see pictures.
+    brief:
+        Take the list of checks from the theme and the screen declarations, then
+        capture the real window and go through the list, correct what differs
+        and capture again. When you cannot see pictures, measure them. Sample
+        the pixels of named surfaces and compare them with the theme, compute
+        the contrast of text, and measure gaps and alignment from the edges.
+        Report what you measured and what nobody has seen. Stop when the list
+        passes, not when it compiles.
+    roles: [implementer, reviewer]
+    words: [theme, look, appearance, styling, visual design, beautiful, screenshot, pixel, skeuomorphic, hardware look, palette, colours, colors]
+    see: [@{VisualCheckProcedure}, @{StateCatalogue}]
+    steps:
+        - Write one line for each statement of the theme and of the screen, such
+            as the window background is paper, the clock is the largest text, or
+            nothing has a shadow. Include what the look leaves out.
+        - Capture the real window with realistic data. Give the application a
+            way to render one named state to a file, if it has none, as a test
+            or a development command that the release does not show.
+        - Capture also one hover, one pressed and one focused control, and the
+            empty state.
+        - Go through the lines. Correct the theme module or the drawing code for
+            each line that fails, not the one view where you saw it.
+        - Capture again and go through the whole list, because a correction
+            moves other things.
+    measuring:
+        - Read the pixel in the middle of each surface with a small script, and
+            compare it with the colour of the theme. A difference of a few steps
+            comes from gradients or colour conversion, and a large one is a
+            default that nobody replaced.
+        - Compute the contrast of text from the darkest and the lightest pixels
+            in its area.
+        - Count the distinct colours that cover much area. Many more than the
+            theme has means that defaults remain.
+        - Find the edges of parts as runs of equal pixels in one row or column.
+            Compare the gaps with the spacing unit, and the left edges of a
+            column with each other.
+        - For depth, compare the brightness of the upper and the lower edge of a
+            part. It shows where the light comes from.
+    limits:
+        Measurement proves colours, sizes and positions. It does not prove that
+        the result is beautiful. Say which statements about the look you
+        measured and which need the eyes of the user, and name the file of the
+        capture so that they can look.

@@ -1,0 +1,134 @@
+use @piton/guidance
+
+from guidance-graphics import RealTimeScenes
+
+// What a game is, before how it runs.
+export practice GameRulesAndFeel:
+    discipline: GameDevelopment
+    companions: [GameLoop]
+    includes: [@{RealTimeScenes}]
+    summary:
+        What makes a game worth playing: the loop of the player, goals, numbers
+        to tune, controls that feel right, and feedback.
+    brief:
+        Build the smallest version that has the whole loop, where the player
+        acts, sees the result and wants the next turn. Keep each number that
+        decides the feel in one place with a name, so that it can change without
+        code. Answer each input in the same frame with a movement, a sound or a
+        light. Forgive small errors of the player. Show why the player lost.
+    words: [game, gameplay, game design, core loop, level design, encounter, onboarding, playtest, hud, difficulty, game feel, juice, score]
+    see: [@{GameLoop}]
+    sources:
+        - "The Level Design Book, Blockout. Test dimensions, traversal and
+            spatial composition cheaply.
+            https://book.leveldesignbook.com/process/blockout"
+        - "The Level Design Book, Encounter. Analyze threat arrangement, tempo,
+            sightlines and choice.
+            https://book.leveldesignbook.com/process/combat/encounter"
+        - "The Level Design Book, Playtesting. Design a session around a
+            concrete question and observable behavior.
+            https://book.leveldesignbook.com/process/blockout/playtesting"
+        - "GDC, Designing Celeste. Study iteration, progression and the
+            arrangement of short challenges.
+            https://gdcvault.com/play/1024307/Level-Design-Workshop-Designing-Celeste"
+        - "Game Accessibility Guidelines, Basic. Check remapping, readability,
+            alternate cues and common barriers.
+            https://gameaccessibilityguidelines.com/basic/"
+    forTheAuthor:
+        - Say in one sentence what the player does again and again, and why it
+            stays interesting. Then say how a round begins, how it ends and what
+            carries over to the next one.
+        - Write the rules so that two people would decide each case in the same
+            way. Include what happens when two things occur at once.
+        - Give each number that decides the feel its own key, such as the speed
+            of a run, the height of a jump, the damage or the time between
+            waves. These are defaults that the user will tune.
+        - Name the controls for each device, and say what the camera follows.
+        - Say what the player sees and hears for each important event, such as a
+            hit, a gain, a danger and a loss.
+        - Say how a new player learns the first action without a manual, and
+            what pause and a lost window focus do.
+        - Say what the player can perceive, decide and learn, with one real
+            obstacle, success, failure and a new attempt. In a game that exists,
+            stay with the behaviour that changes.
+        - Make each critical cue readable without colour alone or sound alone,
+            and keep choices for input, size of text and motion.
+        - Keep the first version small. More enemies, levels or modes come only
+            when the user asks for them.
+    practice:
+        - A jump that still works 80 to 120 ms after the edge, and a key that
+            counts when it is pressed a moment early, make the controls feel
+            fair.
+        - Use acceleration and release that differ. Equal values feel heavy or
+            slippery.
+        - Combine two or three small signals for a hit, such as a short stop, a
+            flash and a sound. Offer a way to turn off shake and flashes.
+        - Build one sequence at the real speed of movement, with landmarks,
+            warnings and consequences. Test it with plain shapes before the
+            finish.
+        - Use chance from a seed that you record, so that a run can repeat.
+    candidateCheck:
+        Play from a fresh start through failure, a new attempt and success with
+        the normal controls. Report what you played and what you did not. A
+        script shows that the end can be reached. Only a person who plays for
+        the first time shows whether the cues work.
+
+export practice GameLoop:
+    discipline: GameDevelopment
+    summary:
+        A steady simulation on any display: fixed time steps, interpolation,
+        input, pause, and large distances.
+    brief:
+        Run the simulation in fixed steps, such as 60 each second, and draw at
+        the rate of the display with a position between the last two steps.
+        Limit the steps for one frame, so that a long pause does not cause a
+        chain of slow frames. Collect input in each frame and use it in the next
+        step, so that no press is lost. Keep positions near zero for the physics
+        and the GPU, because 32-bit numbers lose precision a few kilometres
+        away.
+    words: [game loop, fixed timestep, timestep, delta time, jump, input lag, collision, ccd, rigid body, frame rate, hz, simulation, deterministic]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Glenn Fiedler, Fix Your Timestep!. Reason about fixed increments, the
+            accumulator, interpolation and runaway catch-up.
+            https://gafferongames.com/post/fix_your_timestep/"
+        - "Robert Nystrom, Game Loop. Compare event handling, update and render
+            scheduling.
+            https://github.com/munificent/game-programming-patterns/blob/master/book/game-loop.markdown"
+        - "SDL, SDL_PollEvent. Check the concrete event-pump contract when using
+            SDL3. https://wiki.libsdl.org/SDL3/SDL_PollEvent"
+        - "Box2D, Simulation. Inspect stepping, events, contacts, continuous
+            collision and solver settings for 2D projects.
+            https://box2d.org/documentation/md_simulation.html"
+        - "Jolt Physics. Study a 3D rigid body engine, character examples,
+            collision filters and jobs. https://github.com/jrouwe/JoltPhysics"
+        - "Erin Catto, Determinism. Distinguish algorithmic, multithreaded,
+            cross-platform and rollback guarantees.
+            https://box2d.org/posts/2024/08/determinism/"
+    forTheAuthor:
+        Write the action, the window of time and the result as the player meets
+        them. Say the frame rate that must hold and on what kind of computer,
+        with how many things on the screen. Say whether the same input must
+        always give the same result, as a replay or a shared game needs. Say
+        whether the game continues while its window is not active, and what
+        follows a long stall.
+    practice:
+        - Never multiply by the time of the frame in one place and count frames
+            in another.
+        - Cap the time that one frame can add, for example at 250 ms.
+        - Use each press once, also when a frame runs no step or several. Keep
+            the collection of events, the use of commands, the steps and the
+            drawing apart.
+        - Test fast bodies along their whole path, not only at the end of a
+            step. Reset the interpolation after a teleport.
+        - A jump that differs on a fast display: replay the same input with its
+            times, and count how often each step uses a press.
+        - A button that was pressed and released between two steps still counts.
+        - With large worlds, move the origin with the player and shift all
+            positions at once, or keep the position as a cell and an offset.
+    candidateCheck:
+        Run the same input at 30, 60 and 144 frames each second, with a stall
+        and a lost focus. Speed, height of a jump and time of a lap stay the
+        same, no press is lost or counted twice, and nothing passes through a
+        wall. Claim equal results on several platforms only for those that you
+        tested.

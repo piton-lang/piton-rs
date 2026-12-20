@@ -1,0 +1,523 @@
+use @piton/guidance
+
+from ./critiques import RestraintRemoveUi
+from ./direction import
+    DenseVsExpressive,
+    RedesignExisting,
+    ScreenPurpose
+
+// Visual composition and craft. Each entry owns one decision.
+export practice VisualHierarchy:
+    discipline: VisualDesign
+    companions: [GroupingAndClutter, TypographySystem]
+    verifiedBy: [VisualCheckProcedure]
+    summary:
+        Visual hierarchy: a clear first, second and third read at real size,
+        when every region competes for attention or nothing stands out.
+    brief:
+        Decide the first, second and third reads before styling, being the
+        purpose, the context that interprets it, and everything else. Use one
+        strong difference in position, scale, weight or contrast instead of
+        several weak ones. When everything competes, make secondary elements
+        recede instead of raising the primary. Judge at 100 percent zoom in the
+        real window with real data and chrome, and blur a screenshot to confirm
+        that the first shape seen is the first read.
+    roles: [author, implementer, reviewer]
+    words: [hierarchy, emphasis, prominent, prominence, focal, stands out, what matters, first read]
+    see: [@{ScreenPurpose}, @{GroupingAndClutter}, @{TypographySystem}]
+    reads:
+        Decide the reads before you style. The first read is what the screen
+        exists for. The second is the context that interprets it: the selected
+        object, the active filters, the total. The third is everything else:
+        navigation, secondary actions, metadata.
+
+        The levers are position, scale, weight, contrast, density, the space
+        around an element and colour saturation. One strong difference beats
+        three weak ones. When every region asks for attention, do not raise the
+        primary further; choose what recedes. Lower the contrast of metadata,
+        turn secondary buttons into quieter variants, drop the borders of
+        secondary panels, shrink headings that only repeat the navigation.
+    realSize:
+        Judge at 100% zoom, in the real window size, with real data and with the
+        application chrome: title bar, browser toolbar, menus, the on-screen
+        keyboard on mobile. Use long names, empty values, one item and many
+        items. A mockup seen at half size shows a hierarchy that disappears at
+        real size, and placeholder text is always the right length.
+    failureExample:
+        A dashboard has eight cards, each with a bold title, an icon in a
+        coloured square and a large coloured number. Nothing reads first. The
+        correction finds the one figure that users act on and gives it the
+        top-left position and the largest scale, then sets the other figures as
+        a compact table with aligned numbers.
+    check:
+        Blur a screenshot or look at it from a distance. The first shape you see
+        must be the first read. The reviewer names the first three things the
+        eye lands on and compares them with the purpose. Without a screenshot,
+        reason from the sizes and weights in the source and report the hierarchy
+        as unobserved.
+    author:
+        Say for each screen what a person sees first, second and third, and what
+        makes the first one stand out, such as its size, its place or its
+        contrast. One strong difference is enough. Say what stays quiet. When
+        everything on a screen is important, the specification has not decided
+        yet.
+
+export practice AlignmentAndOptics:
+    discipline: VisualDesign
+    summary:
+        Misaligned screens: shared edges, baselines, columns and repeated
+        landmarks; optical versus geometric centering of icons and glyphs.
+    brief:
+        Make each element share an edge with another, align adjacent text by
+        baseline instead of box top, align table headers with their column
+        content, and keep repeated landmarks in the same place on every screen.
+        Centre glyphs and icons optically, not by bounding box, and fix uneven
+        icon padding in the asset instead of with layout offsets. Check with the
+        layout overlay or a zoomed screenshot, at a second scale factor and with
+        the fallback font.
+    roles: [implementer, reviewer]
+    words: [misaligned, centering, centred, centered, optical]
+    see: [@{GroupingAndClutter}, @{NumbersAndAlignment}]
+    edges:
+        - Each element should share an edge with another. Count the distinct
+            left edges in a region; each extra edge is noise unless it signals
+            nesting.
+        - Align text across adjacent controls by baseline, not by the top of the
+            box. A label next to a larger input looks misplaced when their boxes
+            align and their baselines do not.
+        - In tables, a header aligns with its column content: a right-aligned
+            number column gets a right-aligned header.
+        - Keep repeated landmarks, such as search, save and the account menu, in
+            the same place on each screen. Their position is what users learn.
+    optics:
+        Geometric centering puts the bounding box in the middle; the eye judges
+        the mass. A right-pointing play triangle centred by its box looks
+        shifted left, so move it slightly toward its point. Round and pointed
+        glyphs overshoot the baseline and cap height by design. Text in a button
+        often looks low or high because the line box includes the ascender and
+        descender space of the font; centre on the cap height or the x-height.
+        An icon with uneven padding in its view box misaligns with the text
+        beside it.
+
+        Make optical corrections small and local. Prefer to correct the asset,
+        such as the view box of the icon, over an offset in the layout. A layout
+        full of magic offsets breaks at the next font or scale change.
+    check:
+        Use the layout overlay of the platform (the grid and flex overlay of
+        browser developer tools, the debug paint of egui) or zoom a screenshot
+        and draw lines along the edges. Check again at a second scale factor and
+        with the fallback font.
+
+export practice GroupingAndClutter:
+    discipline: VisualDesign
+    companions: [RestraintRemoveUi, DenseVsExpressive]
+    verifiedBy: [VisualCheckProcedure]
+    summary:
+        A screen feels cluttered, busy or noisy: grouping by proximity, fewer
+        containers and repeated labels, boundaries only for real changes of
+        context.
+    brief:
+        When a screen feels busy, name what users look for, then remove
+        everything that encodes nothing, such as containers around single
+        fields, nested boxes, repeated labels and colour that marks no state.
+        Restore a lost relationship with the cheapest device, an aligned edge or
+        tighter grouping. Keep space inside groups visibly smaller than between
+        groups, use boundaries only for real changes of context such as a pane
+        that receives keys, and keep the active pane and selection distinct
+        without colour.
+    roles: [author, implementer, reviewer]
+    words: [cluttered, clutter, noisy, crowded, overwhelming, busy, too busy, chaotic, simplify, messy]
+    see: [@{VisualHierarchy}, @{AlignmentAndOptics}, @{GeneratedUiFailures}, @{RestraintRemoveUi}]
+    whenBusy:
+        Look at the full-size screen with real content and name what the user is
+        trying to find or compare there. Then remove, temporarily, everything
+        that encodes nothing: containers around single fields, boxes inside
+        boxes, a label repeated in each cell under a column that already names
+        it, subtitles that restate the heading, icons that repeat their label,
+        and colour that marks no state.
+
+        Read the screen again. Where a relationship is now hard to see, restore
+        it with the cheapest device: an aligned edge, tighter space inside the
+        group, a clear difference between labels and values. Bring a container
+        back only where it marks a real change of context.
+    proximity:
+        Space inside a group must be visibly smaller than space between groups.
+        When the two are equal, proximity says nothing and the screen needs
+        borders to say it instead, which is how clutter grows. Use a small
+        spacing scale with distinct steps rather than values chosen per element.
+    boundaries:
+        A boundary earns its place when the context changes: a pane that
+        receives keyboard commands, a region that scrolls on its own, a modal
+        context, a different object. In a workstation keep the boundaries that
+        tell users which pane will receive a command. Cards suit independent
+        objects that users move, select or drag; they do not suit the fields of
+        one form.
+    check:
+        Confirm that the active pane, the current selection and failures stay
+        distinguishable without colour, for example in a greyscale screenshot.
+        Compare the element count before and after; the goal is the same
+        information with fewer marks.
+    author:
+        Say which things belong together and which stay apart, and whether
+        space, a line or a surface separates them. Give each fact one place on
+        the screen. When a screen holds too much, decide what moves one step
+        away and name the way to reach it.
+
+export practice TypographySystem:
+    discipline: VisualDesign
+    summary:
+        A small type system: purposeful text roles, line height, wrapping and
+        truncation, readable line length, font fallback and density.
+    brief:
+        Define a handful of text roles such as body, label, heading, data and
+        code, each with a fixed size, weight, line height and colour, and map
+        every literal font size to one. Merge roles that look nearly alike.
+        Limit prose to roughly 45 to 75 characters per line. Decide wrap or
+        truncate per element, truncate paths in the middle and never truncate
+        prices, statuses or warnings. Test the font fallback for every script,
+        with the main font missing.
+    roles: [implementer, reviewer]
+    words: [typography, typeface, font, fonts, truncation, truncated, ellipsis]
+    see: [@{NumbersAndAlignment}, @{VisualHierarchy}]
+    textRoles:
+        Define a handful of text roles, each with a job: body, label, heading,
+        data, code. Give each a size, weight, line height and colour. Two roles
+        that look almost alike read as a mistake; merge them or make the
+        difference clear. Search the code for literal font sizes; each should
+        map to a role.
+    lines:
+        Headings and single-line labels take a tighter line height than
+        paragraphs. Prose needs a limited line length, because the eye loses the
+        next line on long ones; the typographic convention is roughly 45 to 75
+        characters. Tables and code follow their content instead.
+    wrapping:
+        Decide per element whether text wraps or truncates. Names, descriptions
+        and messages usually wrap. Truncate only where identity survives. The
+        end of a file path is often its distinctive part, so truncate in the
+        middle there. Never truncate a price, a status or a warning. When text
+        truncates, keep the full value reachable. Test with long compound words,
+        URLs without break points, and scripts without spaces between words,
+        such as Thai and Chinese.
+    fallback:
+        The font stack must cover each script in the content. A fallback font
+        has other metrics, so mixed-script lines change height and x-height, and
+        a late-loading web font moves the layout. Test with the fallback in use
+        and with the main font missing. Mark the language of content, so that
+        the platform picks a suitable font for it.
+    density:
+        Dense tools use smaller sizes and fewer weights. Keep them legible, and
+        let alignment rather than size carry the structure.
+
+export practice NumbersAndAlignment:
+    discipline: VisualDesign
+    summary:
+        Numbers in interfaces: tabular figures, right-aligned comparable
+        amounts, decimals, units and locales, and why phone numbers and
+        identifiers are not numbers.
+    brief:
+        Use tabular figures for compared columns and live counters, and check
+        that the font actually has them. Right-align amounts with equal decimals
+        from a currency-aware formatter, with the shared unit in the header.
+        Treat phone numbers, order numbers, postcodes and versions as strings,
+        left-aligned and kept as entered. Format with the locale at display
+        time, never parse a displayed string back, and never mark a negative
+        value with red alone.
+    roles: [implementer, reviewer]
+    words: [tabular, decimals, currency, prices, amounts, digits]
+    see: [@{TypographySystem}, @{AlignmentAndOptics}]
+    figures:
+        Use tabular figures (digits of equal width) for columns that users
+        compare and for values that update in place, such as timers and
+        counters. Proportional digits make columns ragged and make a live
+        counter jitter. On the web this is font-variant-numeric with
+        tabular-nums, which works only when the font has the tnum feature; check
+        the font, not only the CSS. Monospace fonts in terminals and code views
+        are tabular already.
+    amounts:
+        Right-align amounts in a column, with the same number of decimals, so
+        that digit places line up and magnitude reads at a glance. Align the
+        header the same way. Put a shared unit in the header, not in each cell.
+        Take decimals and currency notation from a currency-aware formatter,
+        because currencies differ in minor units; do not hard-code two places.
+    identifiers:
+        Phone numbers, order numbers, postcodes, account numbers and versions
+        are strings that happen to contain digits. Right alignment suggests
+        magnitudes to compare, grouping separators corrupt them, and parsing
+        them as numbers drops leading zeros. Left-align them, keep them as
+        entered, and use monospace where users compare them character by
+        character.
+    locales:
+        Decimal and grouping separators, digit shapes and the position of the
+        currency sign depend on the locale. Format at display time with the
+        locale facilities of the platform, such as Intl.NumberFormat on the web,
+        and never parse a displayed string back into a value. Numbers inside
+        right-to-left text keep their left-to-right order. Show a negative value
+        with its sign or the convention of the domain, not with red alone.
+    check:
+        Render one column with a small value, a large value, a negative value, a
+        value with the maximum decimals and a long identifier beside it, in two
+        locales. The decimal points must align and the identifier must be
+        unchanged.
+
+export practice ColorRoles:
+    discipline: VisualDesign
+    companions: [ContrastInContext]
+    summary:
+        Colour with semantic jobs: selection versus keyboard focus versus hover,
+        active, success, warning, disabled and destructive, and meaning without
+        colour.
+    brief:
+        Give each colour one job and name its token by the job, not the hue.
+        Keep selection, what the next command acts on, distinct from keyboard
+        focus, where keys go, and keep focus visible on top of selection; hover
+        is the weakest signal. Keep destructive colour on the action itself.
+        Render every combination of states that can occur on one element, pair
+        every colour meaning with a second cue such as text, an icon or a shape,
+        and verify in greyscale.
+    roles: [author, implementer, reviewer]
+    words: [colour, colours, color, colors, hover, selected, color picker, colour picker, swatch, swatches, palette]
+    see: [@{ContrastInContext}, @{DenseVsExpressive}]
+    jobs:
+        Give each colour one job and name its token by the job, not the hue, so
+        that a theme can remap it.
+
+        - Selection marks what the next command acts on. It persists.
+        - Keyboard focus marks where keystrokes go. It can differ from the
+            selection and must stay visible on top of it.
+        - Hover is transient pointer feedback and the weakest signal.
+        - Active or pressed is momentary. Current location (this page, this tab,
+            the active pane) is a separate, persistent signal.
+        - Success, warning and error report outcomes. Destructive marks an
+            action before it happens, so keep it on the action itself rather
+            than on the surroundings.
+        - Disabled says unavailable. It reduces emphasis, but text that users
+            need, such as why the control is unavailable, stays readable.
+    collisions:
+        Selection and focus in the same blue leave the user unsure which row
+        Enter will act on. Hover in the selection colour makes a passing pointer
+        look like a selection. A brand accent equal to the link or selection
+        colour makes brand surfaces look clickable. List the states that can
+        occur together on one element, such as selected, focused, hovered and in
+        error, and render each combination.
+    withoutColour:
+        Pair each meaning with a second cue: text, an icon, a shape, weight,
+        position or a pattern. A status gets its word, a selection gets a mark
+        or a bar as well as a fill, an invalid field gets its message, and a
+        chart series gets a direct label or a pattern. For web work this is WCAG
+        success criterion 1.4.1. A red outline versus a green one is not a
+        second cue, however strong the contrast.
+    check:
+        Take a greyscale screenshot, or simulate colour-vision deficiency with
+        the developer tools, and confirm that every state is still distinct.
+    author:
+        Name each colour by its job, and give each job its own look.
+
+        - Selection, keyboard focus and hover can occur together, so each must
+            be visible beside the others.
+        - Success, warning, error and danger need a word or a shape too, because
+            some people cannot tell the colours apart.
+        - Say whether the accent colour is for actions, for selection or for the
+            brand. One colour for all three says nothing.
+
+export practice ContrastInContext:
+    discipline: VisualDesign
+    summary:
+        Contrast in real combinations: text on transparent surfaces, overlays
+        and images, each theme, selected rows, disabled and placeholder text,
+        and how to measure it.
+    brief:
+        Check contrast where text actually sits, not on swatches. Text on
+        translucent surfaces, grey text on selected rows, focus rings on brand
+        surfaces, placeholder text and each separate theme are frequent
+        failures. Measure after compositing over the real or worst background,
+        against 4.5 to 1 for normal text and 3 to 1 for large text and control
+        indicators on the web. Without a rendering, compute from the tokens and
+        report variable backgrounds as unverified.
+    roles: [implementer, reviewer]
+    words: [contrast, unreadable, illegible, legibility, translucent, overlay]
+    see: [@{ColorRoles}, @{ImageryAndAssets}]
+    combinations:
+        A palette with good swatches still fails in combination. Check where
+        text actually sits.
+
+        - Text on a translucent surface depends on what is behind it, such as a
+            map, a photograph or scrolling content. Give the text a solid or
+            sufficiently opaque backing, or check the worst background.
+        - Secondary grey text on the fill of a selected row is a frequent
+            failure, and so is a focus ring on a brand-coloured surface.
+        - Each theme is its own palette. Dark themes are not an inversion of
+            light ones, and high-contrast modes of the system may override
+            yours.
+        - Placeholder text counts as text. Disabled controls are exempt from the
+            WCAG text ratio, but text that users must read to understand why a
+            control is unavailable is not decoration.
+    reference:
+        For web work, WCAG 2.2 asks for 4.5:1 for normal text and 3:1 for large
+        text (success criterion 1.4.3), and 3:1 for the parts of controls, state
+        indicators and focus indicators that users need to identify them
+        (1.4.11). The ratios are not rounded. Native and terminal interfaces
+        follow the guidance of their platform, but the same measurement shows
+        whether text is readable.
+    measure:
+        Measure the colours after compositing. Blend translucent colours over
+        the actual background, or sample a screenshot at the lightest and
+        darkest point behind the text, and compute the ratio with a contrast
+        tool. Use the specified colours rather than anti-aliased edge pixels. A
+        reviewer without a rendered screen computes the ratios from the tokens
+        and reports any variable background as unverified.
+
+export practice DepthAndEdges:
+    discipline: VisualDesign
+    summary:
+        Elevation, borders, shadows, clipping, corner radii, icon weight and
+        mixed assets; when depth clarifies interaction and when it only
+        decorates.
+    brief:
+        Give depth only to what floats, such as menus, popovers, dialogs, drag
+        previews and sticky headers, and keep page content flat. Separate
+        regions with one device among space, border and background, not all
+        three, and snap hairlines to physical pixels. Render floating layers
+        above clipping containers so that shadows, focus rings and popovers are
+        not cut off. Keep radii concentric and on a small scale, and use one
+        icon family that matches the text weight.
+    roles: [implementer, reviewer]
+    words: [shadow, shadows, elevation, radius, radii, border, borders, clipped]
+    see: [@{GroupingAndClutter}, @{ImageryAndAssets}]
+    depth:
+        Depth says "this is above the page, it can move, or it will go away".
+        Give it to what floats: menus, popovers, dialogs, drag previews, and a
+        sticky header while content scrolls under it. Keep what belongs to the
+        page flat. A shadow on every card makes nothing float.
+
+        Separate regions with one device: space, a border or a change of
+        background, not all three. In dense tables and panes a hairline border
+        costs less space than a shadow. A one-pixel logical line at a fractional
+        scale factor can blur or vanish; snap it to physical pixels and check at
+        more than one scale.
+    clipping:
+        A scroll container or clip rectangle cuts off shadows, focus rings and
+        popovers at its edge. Focus an element at the edge of a scrolling
+        region, and open a menu near the edge of a pane. Render floating layers
+        in an overlay layer above their pane.
+    shapes:
+        Keep radii on a small scale. Inside a rounded container, make the inner
+        radius the outer radius minus the padding, so that the curves stay
+        concentric. Large radii on small elements make pills, and pills read as
+        tags or status. Sharp and round corners mixed at random look like two
+        systems.
+    icons:
+        Use icons from one family, with a stroke weight close to the weight of
+        the adjacent text. Mixed families, with other stroke widths, grids or
+        fill styles, look borrowed. When filled versus outline encodes a state,
+        such as the current tab, use that encoding everywhere.
+    character:
+        Screenshots, illustrations and photographs in different styles need a
+        shared treatment, such as a consistent crop and frame, or they must stay
+        apart. Keep the distinctive treatment of a product for a few places, not
+        every region.
+
+export practice ImageryAndAssets:
+    discipline: VisualDesign
+    summary:
+        Images and illustration with a purpose: aspect ratio, focal point,
+        cropping, missing or slow images, high-density assets and negative
+        space.
+    brief:
+        Use images that show the thing itself, explain the product or support
+        the task, and never stretch one. Choose cover with a set focal point or
+        contain per kind of content, and test portrait, panorama and very small
+        uploads. Reserve the space before the image loads, show a placeholder of
+        the final shape, and fall back to something meaningful such as initials
+        instead of a broken-image glyph. Give informative images text
+        alternatives and hide decorative ones.
+    roles: [author, implementer, reviewer]
+    words: [photo, photos, photography, thumbnail, thumbnails, illustration, crop, cropping]
+    see: [@{ContrastInContext}, @{RedesignExisting}]
+    purpose:
+        Each image should show the thing itself (the product, the person, the
+        place), explain how the product works, or support the task, as a map or
+        a preview does. Decorative stock imagery above a work surface costs
+        space and attention. The author records which images are content that
+        must appear and where provided assets come from; the implementer decides
+        the rest.
+    cropping:
+        Never stretch an image. Choose the policy per kind of content. A cover
+        crop fills its frame and cuts the edges, so set the focal point (on the
+        web, object-position with object-fit cover). A contain fit shows
+        everything with empty bands, which suits documents, diagrams and product
+        shots where every edge matters. Uploaded images arrive in any shape:
+        test portrait, panorama and very small images, and faces near the edge.
+    loading:
+        Reserve the space before the image loads, with its dimensions or an
+        aspect ratio, so that the layout does not jump. Show a neutral
+        placeholder of the final shape while it loads. When it fails, show a
+        meaningful fallback, such as initials for an avatar or an icon with the
+        name for a product, not a broken-image glyph. Supply raster assets at
+        the densities of high-resolution displays and prefer vector formats for
+        icons.
+    space:
+        Empty space around the primary element gives it emphasis; on an
+        expressive surface it is part of the composition, not waste. In a
+        workstation spend it sparingly, where it separates groups.
+    textAlternatives:
+        An image that carries information needs a text alternative; a decorative
+        one is hidden from assistive technology. AccessibilityBasics has the
+        details.
+    author:
+        Say what each picture is for, its proportions, what must stay visible
+        when it is cropped, and what a person sees before it loads or when it is
+        missing. Say where pictures, icons and fonts come from, and under which
+        licence. Do not specify a picture that nobody has and nobody will make.
+
+export practice GeneratedUiFailures:
+    discipline: VisualDesign
+    summary:
+        Common failures of generated interfaces: nested cards, repeated
+        overlines, equal buttons, a hero above the work, gradients, icon tiles,
+        vague status pills, faint labels, filler copy, excess padding.
+    brief:
+        For each element of a generated screen, ask what the user would lose
+        without it. Defaults that usually fail are nested cards for fields,
+        overlines that double headings, equally weighted buttons, a tall hero
+        above the work, decorative gradients, arbitrary icon tiles, ambiguous
+        status pills, faint tiny labels, filler copy and excess padding in
+        tools. Keep a treatment only when it does a job, such as cards for
+        independent objects or equal buttons for truly equal choices.
+    roles: [implementer, reviewer]
+    words: [bland, templated, overdesigned, cliche, cliched]
+    see: [@{GroupingAndClutter}, @{VisualHierarchy}, @{DenseVsExpressive}, @{RestraintRemoveUi}]
+    question:
+        For each element of a generated screen, ask what the user would lose
+        without it. These treatments are not banned; each one fails when it is a
+        default and works when it does a job.
+    failures:
+        - Nested cards for every field. Containment on containment adds edges
+            and padding and says nothing about grouping. Cards help when each
+            holds an independent object that users move, select or open.
+        - Repeated overlines, a small capitalized label above each heading. They
+            double the headings. They help in a long page where the label names
+            a category that changes between sections.
+        - Equally prominent buttons. Without a primary action the user must read
+            every button. Equal weight is right when the choices are truly
+            equal, such as keeping one of two conflicting versions.
+        - A tall hero above a work surface. It pushes the work below the fold of
+            every visit. It suits a public landing page and a first-run screen.
+        - Gratuitous gradients. They decorate, compete with content and lower
+            the contrast of text on them. A gradient helps when it shows a
+            continuous value, as in a heat scale, or on a brand surface of a
+            public page.
+        - Unrelated icons in coloured squares. They slow recognition when the
+            icons are arbitrary and the colours mean nothing. They help when the
+            icons are learned, such as file types, and each colour marks a
+            consistent category.
+        - Ambiguous status pills. The same pill shape for tags and states, green
+            for everything that is not an error. Pills work for a few defined,
+            mutually exclusive states, each with its word.
+        - Tiny low-contrast labels. They save space and cost reading. Quiet
+            metadata is fine when it stays legible and the task does not depend
+            on it.
+        - Filler copy ("Manage your settings with ease"). It adds a line to read
+            and tells nothing. Copy helps when it states a consequence, a
+            requirement or the next step.
+        - Excess padding. In a tool it hides rows and moves controls apart.
+            Generous space suits reading surfaces and expressive pages.

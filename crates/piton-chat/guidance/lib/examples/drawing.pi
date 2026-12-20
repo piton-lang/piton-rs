@@ -1,0 +1,247 @@
+use @piton/guidance
+
+export example DrawingApplication:
+    discipline: Rendering
+    summary:
+        Organizing, extending and refactoring a specification, without adding
+        what nobody asked for.
+    words: [drawing, editor, tool, canvas, vector, bezier, bézier, drawing application]
+    request:
+        A vector drawing app with a select tool and a pen tool,
+        Escape to cancel, and undo.
+    judgments:
+        - Explicit: a select tool, a pen tool, Escape cancels, undo.
+        - Necessary delegated decisions: how each tool works at the level that
+            the user sees, which tool is active at start, and how shapes look by
+            default. The specification states them, and the reply names them.
+        - Engineering details left to the implementer: rendering technique,
+            module layout and data structures.
+        - Not added: redo, resizing, a limit on the history, shortcuts for the
+            tools, more tools, and any framework restriction. The user asked for
+            none of them. The reply can offer redo as a next step.
+    monolith:
+        This weak version puts the whole application into one anchor. The
+        relationships between the tools, the drawing and the history are
+        invisible to the harness, so a focused query returns everything, and
+        each later change marks the whole application as changed.
+
+        ```piton
+        \\\
+        // spec/index.pi
+        export anchor DrawingApp:
+            description: A vector drawing app.
+            features:
+                - A select tool. Click selects a shape, and dragging moves it. Escape
+                    cancels a drag.
+                - A pen tool. Click adds a point, and Enter ends the path. Escape
+                    cancels the path.
+                - Ctrl+Z undoes the last change.
+        \\\
+        ```
+    organized:
+        The good version gives each concept an anchor in its own file. The tools
+        share their rules through an abstract anchor. The application composes
+        the parts. The tools refer to the document, and the document refers to
+        nothing above it. A person who reads only the names of the files knows
+        what the application is made of. Each statement traces back to the
+        request or to a decision that the result needs.
+
+        ```piton
+        \\\
+        // spec/index.pi
+        from ./Sketchpad export Sketchpad
+        from ./document/Drawing export Drawing
+        from ./document/History export History
+        from ./document/Selection export Selection
+        from ./document/Shape export Shape
+        from ./interaction/PenTool export PenTool
+        from ./interaction/SelectTool export SelectTool
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/Sketchpad.pi
+        from ./document/Drawing import Drawing
+        from ./document/History import History
+        from ./interaction/PenTool import PenTool
+        from ./interaction/SelectTool import SelectTool
+
+        export anchor Sketchpad:
+            description:
+                A vector drawing app. The user draws and edits shapes on
+                one page.
+            parts:
+                - The document is one @{Drawing}, and @{History} undoes changes to it.
+                - A toolbar offers @{SelectTool} and @{PenTool}. One tool is active at a
+                    time. The select tool is active at start.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/document/Drawing.pi
+        from ./Shape import Shape
+
+        export anchor Drawing:
+            description: The page and the paths on it, in stacking order.
+            rules:
+                - The page starts empty.
+                - A new shape goes on top.
+            shapes: @{Shape}
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/document/Shape.pi
+        export anchor Shape:
+            description: A path that the pen tool drew.
+            appearance: A black stroke of 2 pixels and no fill.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/document/Selection.pi
+        from ./Shape import Shape
+
+        export anchor Selection:
+            description: The shape that the select tool acts on.
+            items: Zero or one @{Shape}.
+            rules: A blue outline surrounds the selected shape.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/document/History.pi
+        export anchor History:
+            description: Undo of each change to the drawing.
+            rules: Ctrl+Z, or Cmd+Z on macOS, undoes the last completed change.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/interaction/Tool.pi
+        from ../document/History import History
+
+        export abstract anchor Tool:
+            description: A mode of the pointer, chosen in the toolbar.
+            rules:
+                - Escape cancels the gesture in progress and keeps the state before it.
+                - Each completed gesture is one step of @{History}.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/interaction/SelectTool.pi
+        from ../document/Selection import Selection
+        from ./Tool import Tool
+
+        export anchor SelectTool extends Tool:
+            description: Selects and moves shapes.
+            gestures:
+                - Click on a shape makes it the @{Selection}. Click on the empty page
+                    clears the selection.
+                - Dragging the selected shape moves it.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/interaction/PenTool.pi
+        from ./Tool import Tool
+
+        export anchor PenTool extends Tool:
+            description: Draws paths point by point.
+            gestures:
+                - Click adds a point to the path in progress.
+                - Enter ends the path. A path needs at least two points; Enter with
+                    fewer cancels it.
+        \\\
+        ```
+    extension:
+        The later request is: add an eraser. The new tool gets its own file,
+        extends the shared abstract anchor and writes only its own gesture. The
+        rules of Tool apply without a copy. The index exports it, and the
+        toolbar of Sketchpad refers to it. The diff shows one added and one
+        modified anchor, and nothing else.
+
+        ```piton
+        \\\
+        // spec/interaction/EraserTool.pi
+        from ./Tool import Tool
+
+        export anchor EraserTool extends Tool:
+            description: Removes shapes by stroking over them.
+            gestures:
+                - Dragging removes each shape that the pointer touches.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/Sketchpad.pi
+        from ./document/Drawing import Drawing
+        from ./document/History import History
+        from ./interaction/EraserTool import EraserTool
+        from ./interaction/PenTool import PenTool
+        from ./interaction/SelectTool import SelectTool
+
+        export anchor Sketchpad:
+            description:
+                A vector drawing app. The user draws and edits shapes on
+                one page.
+            parts:
+                - The document is one @{Drawing}, and @{History} undoes changes to it.
+                - A toolbar offers @{SelectTool}, @{PenTool} and @{EraserTool}. One tool
+                    is active at a time. The select tool is active at start.
+        \\\
+        ```
+    refactor:
+        The later request is: make the selection outline and the pen preview the
+        same accent colour, and let me change it in one place. Two declarations
+        would each name a blue. The accent becomes data in a palette, and both
+        copy it. The diff shows Palette as added and the two declarations as
+        modified.
+
+        ```piton
+        \\\
+        // spec/design/Palette.pi
+        export anchor Palette:
+            description: The named colours of the app. Each is a hex sRGB value.
+            accent: #2F6BFF
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/document/Selection.pi
+        from ../design/Palette import Palette
+        from ./Shape import Shape
+
+        export anchor Selection:
+            description: The shape that the select tool acts on.
+            items: Zero or one @{Shape}.
+            rules: An outline of colour {Palette.accent} surrounds the selected shape.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/interaction/PenTool.pi
+        from ../design/Palette import Palette
+        from ./Tool import Tool
+
+        export anchor PenTool extends Tool:
+            description: Draws paths point by point.
+            gestures:
+                - Click adds a point to the path in progress, which shows in the colour
+                    {Palette.accent} until it ends.
+                - Enter ends the path. A path needs at least two points; Enter with
+                    fewer cancels it.
+        \\\
+        ```

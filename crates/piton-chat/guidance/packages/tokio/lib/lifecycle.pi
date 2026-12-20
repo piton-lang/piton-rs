@@ -1,0 +1,167 @@
+use @piton/guidance
+
+// Task ownership, locks and cancellation in Tokio.
+
+export practice TaskOwnership:
+    discipline: AsyncRustDevelopment
+    summary:
+        Who owns a spawned Tokio task: JoinHandle and JoinSet, how errors and
+        panics reach the caller, shutdown with cancellation tokens, and work
+        that dropping a handle does not stop.
+    roles: [implementer, reviewer]
+    words: [joinhandle, joinset, detached, shutdown]
+    owner:
+        Every spawned task needs an owner that holds its handle, observes its
+        result and stops it. When a JoinHandle is dropped, its task is detached
+        and keeps running, and its error or panic is lost. A JoinSet owns a
+        group, and dropping the JoinSet aborts all of its tasks. The engineering
+        package's ResourceOwnership entry has the general rule; this is the
+        Tokio form.
+    errors:
+        A task returns its own Result. Awaiting the handle gives a JoinError
+        around it, so check both layers: is_panic and is_cancelled on the
+        JoinError, then the task's error. Report the error to the code that can
+        act on it, through the handle or a channel. A log line is the minimum
+        for work that nobody awaits, not the design.
+    shutdown:
+        - Give the work a CancellationToken from tokio_util (child_token for a
+            subtree). Tasks select on cancelled() at their await points and
+            finish cleanly: flush, close, send a final status.
+        - The owner cancels, then awaits the tasks for a bounded time, then
+            aborts the rest. abort stops a task only at its next await.
+        - A blocking loop on spawn_blocking checks is_cancelled between steps;
+            abort has no effect on it (BlockingWork).
+    dropDoesNotStop:
+        Dropping a handle or a future does not stop a detached task, a
+        spawn_blocking closure, an OS thread, a child process without
+        kill_on_drop, or a request that the server already received. List these
+        for each feature that cancels, and give each one an explicit stop path
+        or an honest status.
+    review:
+        Search the change for spawn calls whose handle is discarded. For each
+        one, ask where its error goes and what stops it on shutdown.
+
+export practice LocksAcrossAwait:
+    discipline: AsyncRustDevelopment
+    summary:
+        MutexGuard held across await: future cannot be sent between threads, or
+        a deadlock; std Mutex versus tokio Mutex versus an owner task.
+    roles: [implementer, reviewer]
+    words: [mutex, mutexguard, deadlock, guard]
+    choose:
+        - A std::sync::Mutex suits a short synchronous section: read or change a
+            few fields and release. It is faster than the async mutex and is the
+            usual choice inside async code.
+        - A tokio::sync::Mutex is for a guard that must stay held across an
+            await, such as a connection used for one exchange. Its lock is
+            slower, and every waiter waits for the whole await.
+        - An owner task suits a resource with its own lifetime: one task holds
+            the connection or the cache and receives commands on a channel.
+            Nobody holds a lock across an await, and shutdown has one place.
+    example:
+        The tempting version takes the guard, awaits a fetch, then applies the
+        result.
+
+        ```rust
+        \\\
+        // Fragment: Cache and Client are types of the application.
+        async fn refresh(cache: Arc<std::sync::Mutex<Cache>>, client: Client) -> anyhow::Result<()> {
+            let mut guard = cache.lock().unwrap();
+            let fresh = client.fetch(guard.version()).await?;
+            guard.apply(fresh);
+            Ok(())
+        }
+        \\\
+        ```
+
+        In tokio::spawn this fails with "future cannot be sent between threads
+        safely", because the std guard is not Send and lives across the await.
+        Where it does compile (a current-thread runtime, or a future that is
+        awaited directly), a second task that locks the same mutex blocks its
+        worker thread until the fetch ends, and on one thread the program
+        deadlocks. Switching to tokio::sync::Mutex compiles, but it still holds
+        every reader for the whole network call. Release the guard before the
+        await instead:
+
+        ```rust
+        \\\
+        // Fragment.
+        async fn refresh(cache: Arc<std::sync::Mutex<Cache>>, client: Client) -> anyhow::Result<()> {
+            let version = cache.lock().unwrap().version();
+            let fresh = client.fetch(version).await?;
+            cache.lock().unwrap().apply_if_newer(version, fresh);
+            Ok(())
+        }
+        \\\
+        ```
+
+        The state can change during the await, so the second lock applies the
+        result only if the cache is still at the version that was fetched
+        (StaleWorkerResults has the same idea for UI state). Use a block to end
+        a guard's scope before an await; it shows the scope more clearly than an
+        explicit drop.
+    check:
+        The clippy lint await_holding_lock finds std guards across an await when
+        the project runs clippy. A test with two concurrent refreshes on a
+        current-thread runtime shows the deadlock in the first version.
+
+export practice CancellationSafety:
+    discipline: AsyncRustDevelopment
+    summary:
+        In a loop, tokio::select! loses data: which futures are cancel safe, a
+        partially read message or partially written request, and why a timeout
+        cannot prove a request had no effect.
+    roles: [implementer, reviewer]
+    words: [select, cancellation, cancelled, cancel]
+    rule:
+        When one branch of select! completes, the other futures are dropped. A
+        future that has made partial progress loses it. Tokio documents the
+        cancel safety of each method; check it for the version in use. recv on
+        an mpsc receiver, accept, read and read_buf are cancel safe. read_exact,
+        read_to_end, read_to_string and write_all are not, and Mutex::lock
+        or Semaphore::acquire lose their place in the queue.
+    partialRead:
+        A loop selects between a shutdown token and read_exact for a
+        length-prefixed frame. Shutdown or a timer fires halfway through a
+        frame; the bytes already read are gone, and the next read starts in the
+        middle of a message. Keep the buffer outside the loop and parse whole
+        frames from it, so a dropped read loses nothing:
+
+        ```rust
+        \\\
+        // Fragment: parse_frame takes a whole frame from the front of buf, or returns None.
+        let mut buf = bytes::BytesMut::new();
+        loop {
+            tokio::select! {
+                _ = shutdown.cancelled() => break,
+                read = socket.read_buf(&mut buf) => {
+                    if read? == 0 {
+                        break;
+                    }
+                    while let Some(frame) = parse_frame(&mut buf)? {
+                        handle(frame).await?;
+                    }
+                }
+            }
+        }
+        \\\
+        ```
+
+        A codec stream from tokio_util, or a reader task that sends whole
+        messages on a channel, gives the same property.
+    partialWrite:
+        Do not race write_all against another branch: a dropped write leaves
+        half a request on the wire, and the peer reads garbage. Finish the
+        write, then check for shutdown, or give the connection to one writer
+        task that owns it.
+    timeouts:
+        A timeout drops the request future. The server may have received and
+        applied the request anyway, so an elapsed timeout means the outcome is
+        unknown, not that nothing happened. Do not retry a non-idempotent
+        request on that basis, and do not report it as not done; the networking
+        package's RetryDecisions entry covers the next step.
+    pinnedFuture:
+        To keep one future across iterations, such as an overall deadline,
+        create it before the loop, pin it with tokio::pin! and select on a
+        mutable reference to it. A future created inside the loop starts again
+        on each iteration.

@@ -14,6 +14,7 @@ pub mod manifest;
 pub mod modules;
 pub mod output;
 pub mod plan;
+pub mod quiet;
 pub mod reach;
 pub mod space;
 pub mod transpile;

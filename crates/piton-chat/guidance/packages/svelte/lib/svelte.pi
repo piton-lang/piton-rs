@@ -1,0 +1,68 @@
+use @piton/guidance
+
+// Svelte 5 and SvelteKit 2. The dependencies of the project select them.
+export practice SvelteRunes:
+    discipline: SvelteDevelopment
+    summary:
+        Svelte 5 state: $state, $derived and $effect, props and bindings, values
+        that do not update, effects that run again and again, keyed lists.
+    brief:
+        Compute values with $derived, and keep $effect for things outside
+        Svelte, such as the DOM, timers and analytics, with a cleanup function.
+        An effect that writes state to keep it equal to other state is a defect.
+        An effect follows only what it reads before the first await. Give each
+        block a key that is the id of the record. Use the syntax of the
+        installed major version, and do not mix it with $: and export let in one
+        component.
+    roles: [implementer, reviewer]
+    dependencies: [svelte]
+    words: [svelte, runes, $state, $derived, $effect, $props, reactive, reactivity]
+    see: [@{SvelteKitBoundaries}]
+    practice:
+        - Objects and arrays in $state are proxies, and a change inside them
+            updates the view. $state.raw updates only after an assignment, which
+            suits large data that you replace.
+        - A value that you destructure from a proxy does not update. Read it
+            through the object, or use $derived.
+        - State that a .svelte.ts module exports cannot be assigned from another
+            module. Export an object or functions.
+        - A child changes a prop only when it is $bindable. Otherwise it calls a
+            function that it got.
+        - In Svelte 5 event handlers are attributes, such as onclick, and
+            snippets with render replace slots.
+    check:
+        Run svelte-check. Change, sort and delete rows of a list with inputs in
+        them, and open and close the component two times to find a missing
+        cleanup.
+
+export practice SvelteKitBoundaries:
+    discipline: SvelteDevelopment
+    summary:
+        SvelteKit server and browser: secrets in the bundle, data of one user
+        that another user sees, load functions, form actions and authorization.
+    brief:
+        A module variable on the server is shared by all users, so never keep
+        the data of a user in it. Use event.locals for the request and a store
+        with a session for the rest. Put secrets and database code in files with
+        .server in the name or below $lib/server. Load reads and has no side
+        effects, and form actions write. Check the rights in each action,
+        endpoint and load, because a layout does not protect what is below it.
+    dependencies: ["@sveltejs/kit"]
+    words: [sveltekit, load function, form action, hooks, endpoint, locals, ssr, hydration]
+    see: [@{SvelteRunes}]
+    author:
+        - For each page say who may open it and what an unknown person gets.
+        - Say what a form shows while it sends, after an error and after a
+            success, and whether it works without JavaScript when that matters.
+    practice:
+        - Values from load on the server go to the browser whole. Select the
+            fields, and never return a row with a password hash.
+        - Use $derived for what you compute from data, because the component
+            stays when only the parameters of the route change.
+        - Throw redirect and error outside a try block that catches everything.
+        - Return fail with the typed values, so that the form keeps them.
+        - Code that uses window runs in onMount or an effect, not during the
+            render on the server.
+    check:
+        Sign in as two users in two browsers and compare the pages. Call each
+        action and endpoint directly without a session.

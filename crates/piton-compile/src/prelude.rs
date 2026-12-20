@@ -21,6 +21,10 @@ pub const PLUGIN_PACKAGE: &str = "@piton/plugin";
 /// The module path of the Piton files of the bundled test plugin. They hold the
 /// `test` and `test-config` keywords.
 pub const TEST_PACKAGE: &str = "@piton/test";
+/// The module path of the guidance package. Its keywords declare the
+/// guidance of Piton Chat: the bundled library, the guidance packages and
+/// the guidance of a project.
+pub const GUIDANCE_PACKAGE: &str = "@piton/guidance";
 /// The module path of the declaration of the bundled test plugin. It is a usual
 /// module. Thus the plugin host compiles it as the configuration compiles the
 /// declaration of an installed plugin.
@@ -148,6 +152,10 @@ const BELAY_MUSE: &str = include_str!("../../../plugins/belay/pi/adapters/Muse.p
 // constructs of Belay do.
 const PLUGIN_ANCHOR: &str = include_str!("../../../spec/scope/plugins/anchors/Plugin.pi");
 
+// `@piton/guidance`. It comes from the specification that describes it.
+// piton: GuidancePackages
+const GUIDANCE_ANCHORS: &str = include_str!("../../../spec/scope/tooling/cli/anchors/Guidance.pi");
+
 // The Piton files and the declaration of the bundled test plugin. The plugin
 // host embeds its behaviour, in TypeScript.
 const TEST_INDEX: &str = include_str!("../../../plugins/test/pi/index.pi");
@@ -195,6 +203,7 @@ fn modules() -> &'static [(&'static str, &'static str)] {
                 ("@piton/belay/adapters/OpenCode", BELAY_OPENCODE),
                 ("@piton/belay/adapters/Muse", BELAY_MUSE),
                 (PLUGIN_PACKAGE, PLUGIN_ANCHOR),
+                (GUIDANCE_PACKAGE, GUIDANCE_ANCHORS),
                 (TEST_PACKAGE, TEST_INDEX),
                 ("@piton/test/Test", TEST_TEST),
                 ("@piton/test/TestConfig", TEST_CONFIG),
@@ -252,6 +261,11 @@ pub fn package_source(path: &str) -> Option<&'static str> {
         })
 }
 
+/// Each bundled module of the compiler, with its source.
+pub fn module_sources() -> &'static [(&'static str, &'static str)] {
+    modules()
+}
+
 /// The packages that a project can import by name: the packages of the
 /// compiler, then the packages that the plugin host registered.
 pub fn package_roots() -> Vec<&'static str> {
@@ -272,8 +286,8 @@ pub fn is_package_path(path: &str) -> bool {
 
 /// The packages of the compiler that a project can import by name.
 /// `package_roots` adds the packages that the plugin host registers.
-pub const PACKAGE_ROOTS: [&str; 5] =
-    [CONFIG_PACKAGE, BELAY_PACKAGE, PACKAGING_PACKAGE, PLUGIN_PACKAGE, TEST_PACKAGE];
+pub const PACKAGE_ROOTS: [&str; 6] =
+    [CONFIG_PACKAGE, BELAY_PACKAGE, PACKAGING_PACKAGE, PLUGIN_PACKAGE, TEST_PACKAGE, GUIDANCE_PACKAGE];
 
 #[cfg(test)]
 mod tests {

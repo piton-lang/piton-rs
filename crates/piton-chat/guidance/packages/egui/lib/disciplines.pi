@@ -1,0 +1,18 @@
+use @piton/guidance
+
+// The discipline of this package. The dependencies egui and eframe, or a
+// task that names them, recognize it.
+export discipline EguiDevelopment:
+    within: InterfaceWork
+    summary:
+        egui and eframe: immediate-mode interfaces, stable ids, input ownership,
+        themes, drawn surfaces, painting, repaint and idle CPU, and frame cost.
+    dependencies: [egui, eframe, egui_extras, egui-winit, egui-wgpu]
+    words:
+        - egui
+        - eframe
+        - immediate mode
+        - immediate-mode
+    implies: [VisualDesign, InteractionDesign, Performance]
+    entries: [Egui, EguiIds, EguiRepaintAndIdle, EguiTheme]
+    package: guidance-egui

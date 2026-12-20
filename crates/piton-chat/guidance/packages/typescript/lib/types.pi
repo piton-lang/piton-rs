@@ -1,0 +1,137 @@
+use @piton/guidance
+
+from ./promises import PromiseOwnership
+
+// TypeScript types at boundaries and for states.
+export practice UnknownAtBoundaries:
+    discipline: TypeScriptEngineering
+    summary:
+        Data from fetch, JSON.parse or localStorage typed with any or cast
+        with as: parse unknown input at the boundary, because compile-time types
+        are not runtime guarantees.
+    roles: [implementer, reviewer]
+    words: [unknown, zod, valibot, cast, untyped, typeguard]
+    see: [@{UnionsAndNarrowing}, @{PromiseOwnership}]
+    boundary:
+        The compiler erases every type. JSON.parse and response.json() return
+        any, and any spreads silently: assign it to a User and the compiler
+        believes you. A server that sends an error body, an older record from
+        localStorage after a deploy, or a missing field then fails far from the
+        boundary, as "cannot read properties of undefined" in a render function,
+        and the message names nothing useful.
+
+        Treat each value that crosses into the program as unknown: responses,
+        storage, URL parameters, environment variables, postMessage and worker
+        messages, and values in a catch clause. Convert it once, at the
+        boundary, into a domain type with a parser that checks the fields the
+        code reads and names the bad field in its error. After that point, trust
+        the type and do not check again in every function.
+
+        Use the validator that the project already has (zod, valibot, ajv, types
+        generated from an OpenAPI schema with a runtime check). For one small
+        shape without such a library, a hand-written parser is fine; do not add
+        a dependency for it. Check the status of a response before you parse its
+        body as success data.
+    fragment:
+        ```ts
+        \\\
+        // Fragment: one parser at the fetch boundary.
+        type User = { id: string; name: string };
+
+        function parseUser(value: unknown): User {
+          if (typeof value !== "object" || value === null) {
+            throw new Error("user: expected an object");
+          }
+          const v = value as Record<string, unknown>;
+          if (typeof v.id !== "string") throw new Error("user.id: expected a string");
+          if (typeof v.name !== "string") throw new Error("user.name: expected a string");
+          return { id: v.id, name: v.name };
+        }
+
+        const res = await fetch(`/api/users/${encodeURIComponent(id)}`);
+        if (!res.ok) throw new Error(`load user: HTTP ${res.status}`);
+        const user = parseUser(await res.json());
+        \\\
+        ```
+    limits:
+        An as cast is acceptable directly after a check that the compiler cannot
+        follow, as in the fragment, and as const and satisfies are compile-time
+        only and safe. Values that the same program created in memory need no
+        validation. Under strict (useUnknownInCatchVariables), a catch variable
+        is unknown, because code can throw any value; narrow it with instanceof
+        Error before reading message. The reason passed to a promise's .catch
+        callback is still typed any, so treat it the same way.
+    check:
+        In the diff, search for ": any", "as " and "!" on values that came from
+        I/O. Feed the parser an error body, a missing field and null, and read
+        the message it gives.
+
+export practice UnionsAndNarrowing:
+    discipline: TypeScriptEngineering
+    summary:
+        State modelled with boolean flags and optional fields that allow
+        impossible combinations: use discriminated unions, narrow nullable
+        values, and make switches exhaustive with never.
+    roles: [implementer, reviewer]
+    words: [discriminated, union, unions, narrowing, exhaustive, nullable, nullish]
+    see: [@{UnknownAtBoundaries}]
+    unions:
+        A shape such as loading: boolean with optional data and error allows
+        combinations that mean nothing, such as loading with an error and old
+        data. Each consumer then tests the fields in a different order, and one
+        screen shows a spinner over stale rows while another shows an error next
+        to results. Write the real states as a union with a literal
+        discriminant, and put each field only in the variants where it exists.
+        The compiler then refuses to read data before a check of status.
+
+        Decide the variants from what the interface must show. If old results
+        stay visible during a refresh, that is its own variant that carries the
+        data, not a loading flag beside it. The interface package's state
+        catalogue (StateCatalogue) lists which states usually differ.
+    fragment:
+        ```ts
+        \\\
+        // Fragment: one variant per real state, and an exhaustive switch.
+        type Search =
+          | { status: "idle" }
+          | { status: "loading"; query: string }
+          | { status: "refreshing"; query: string; items: Item[] }
+          | { status: "loaded"; query: string; items: Item[] }
+          | { status: "failed"; query: string; error: string };
+
+        function assertNever(value: never): never {
+          throw new Error(`unhandled variant: ${JSON.stringify(value)}`);
+        }
+
+        function label(s: Search): string {
+          switch (s.status) {
+            case "idle": return "";
+            case "loading": return `Searching for ${s.query}`;
+            case "refreshing":
+            case "loaded": return `${s.items.length} results`;
+            case "failed": return s.error;
+            default: return assertNever(s);
+          }
+        }
+        \\\
+        ```
+    nullability:
+        With strictNullChecks, narrow before use with an if, ?. or ??. Prefer ??
+        to || for defaults: count || 10 replaces a real 0, and an empty string
+        is also falsy. A non-null assertion (value!) is a claim with no check;
+        where absence is a defect, throw an error that names the value.
+        noUncheckedIndexedAccess types arr[i] and record lookups as possibly
+        undefined and catches real bugs; it suits a new project, but switching
+        it on in an existing one produces many errors, so do not do it inside an
+        unrelated change.
+    limits:
+        Use an optional field when absence is an ordinary, independent value,
+        such as a middle name. A union pays off when fields depend on each other
+        or flags exclude each other. A user-defined type predicate (value is T)
+        is not checked by the compiler; a wrong predicate lies to every caller.
+        Since TypeScript 5.5 the compiler infers simple predicates, so
+        arr.filter((x) => x !== undefined) narrows on its own.
+    check:
+        Add a variant on a scratch copy and run the type check: every switch and
+        every consumer that must handle it should fail. A default branch that
+        returns a value instead of assertNever hides those sites.

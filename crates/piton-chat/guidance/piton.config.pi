@@ -1,0 +1,6 @@
+use @piton/config
+
+// The guidance library of Piton Chat. The binary embeds these files, and
+// the harness compiles them with its own Piton compiler.
+export piton-config Config:
+    root: ./lib

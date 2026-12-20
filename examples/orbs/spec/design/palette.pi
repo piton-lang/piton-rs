@@ -1,0 +1,6 @@
+export anchor Palette:
+    description: The named colours of the product. Each is a hex sRGB value.
+    blue: #2F6BFF
+    magenta: #E0409A
+    teal: #14C8B2
+    ink: #10131A

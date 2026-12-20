@@ -1,0 +1,35 @@
+use @piton/guidance
+
+
+export practice GeoWorksEnsemble:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of GeoWorks Ensemble on DOS: compact Motif bevels in two greys,
+        with bright icons of 16 colours.
+    brief:
+        Use a mid-grey Motif with thin bevels and a dark grey title. Keep the
+        controls small and dense. Use the bright 16 colours only for icons and
+        displays.
+    roles: [author, implementer, reviewer]
+    words: [geoworks, geoworks ensemble, pc geos]
+    structure:
+        - The title bar is dark grey, with a menu box and an express menu at the
+            left, and help, minimize and maximize boxes at the right.
+        - The file manager has a row of large icon buttons at the bottom for
+            drives, views and the waste basket.
+        - The menu bar has underlined key letters and is inside the window.
+    controls:
+        - Buttons have thin bevels and bold text. Menus that open from a button
+            have a small raised bar.
+        - Radio marks are diamonds. Selected rows are dark grey with white text.
+            The scroll bar is narrow, with triangular arrows.
+    palette:
+        - The colour #A8A8A8 is for all panels, with #FCFCFC and #545454 as the
+            edges.
+        - The colour #545454 is also for the active title and selection, and
+            #000000 for text.
+        - The accents are the bright colours of 16-colour VGA, such as #00A8A8,
+            #5454FC and #FC5454.
+    type:
+        - A small, bold sans serif is for labels, buttons and menus.

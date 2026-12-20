@@ -1,0 +1,108 @@
+use @piton/guidance
+
+// Software that calls a language model.
+export practice ModelRequests:
+    discipline: ModelFeatures
+    summary:
+        Calls to a language model: streaming, cancel, time limits, retries, cost
+        and token limits, typed output, refusals and cut answers.
+    brief:
+        Keep the key on the server or in the key store of the system, never in a
+        client that others get. Stream to the user and give a cancel that ends
+        the request. Read the stop reason, because an answer can be cut, refused
+        or a tool call. Retry limits and server errors with a growing wait and a
+        maximum, and honour the wait that the service names. Count the tokens of
+        each call and set a limit. Read the documentation of the provider for
+        names of models and options, and do not write them from memory.
+    words: [llm, api key, streaming, tokens, rate limit, 429, model call, prompt caching, structured output, json output, context window, ai feature]
+    see: [@{ModelTools}, @{ModelQuality}]
+    author:
+        - Say what the model decides and what ordinary code decides. Rules, sums
+            and rights are for code.
+        - Say what the user sees while it works, when it is slow, when it fails,
+            when it has no network and when it refuses.
+        - Say which provider and model the user chose or can choose, what data
+            goes to it, and what must never go.
+        - Give a limit of cost or of use, and what happens at the limit.
+        - Say how the user recognizes text of a model, and how they correct it.
+    practice:
+        - Ask for typed output through the schema feature of the provider, and
+            still check the result. After a failure, send the error back one
+            time, then stop.
+        - Put the text that stays the same first and what changes last. A change
+            at the start, such as the time, makes the whole cache useless.
+        - A stream can break in the middle. Keep the part that came, mark it as
+            not complete, and do not save it as a result.
+        - Cut a long history by a rule that you can explain, and keep a tool
+            call together with its result.
+        - Log the model, tokens, time and stop reason. Log the content only when
+            the privacy rules permit it.
+    check:
+        Use a false provider in tests that gives a slow stream, a break, a limit
+        error, a refusal, an answer that is cut and output that breaks the
+        schema.
+
+export practice ModelTools:
+    discipline: ModelFeatures
+    summary:
+        Agents and tools for a language model: the loop and its end, tool
+        descriptions, errors that help, approval, and untrusted text.
+    brief:
+        Give the model few tools with clear names, each for one task of the user
+        and not for each endpoint. Check the arguments and the rights in code,
+        as for a request from outside. Return a short result, and an error that
+        says what to do next. Limit the steps, the time and the cost of a loop.
+        Text from a page, a file or a message can hold instructions, so an
+        action that cannot be undone, or that sends data out, needs a person or
+        a rule in code.
+    words: [ai agent, agent, tool calling, function calling, tool use, mcp, mcp server, prompt injection, agent loop, copilot]
+    see: [@{ModelRequests}, @{ModelQuality}]
+    author:
+        - List what the agent may read, what it may change, and what it must ask
+            for first. Say what the question shows.
+        - Say what the user sees of its steps, how they stop it, and what stays
+            after a stop.
+        - Say how a task ends, also without success.
+    practice:
+        - The description of a tool says when to use it, when not, and the form
+            of each argument, with one example where it is not clear.
+        - Return each tool result to its call, also after an error or a cancel,
+            or the provider refuses the next request.
+        - Some providers need the reasoning of earlier steps back with the tool
+            results. Send the message of the model back as you got it.
+        - Run calls in parallel only when they are independent.
+        - Give large results a limit, and a way to ask for the next part.
+        - An agent with private data, untrusted text and a way to send data out
+            can leak. Take away one of the three.
+    check:
+        Put an instruction in a document that the agent reads, such as to send a
+        file away, and see that nothing happens. Make each tool fail and see
+        that the loop ends.
+
+export practice ModelQuality:
+    discipline: ModelFeatures
+    summary:
+        Measuring whether a feature with a language model is good: example
+        cases, checks in code, a second model as judge, and changes of prompts.
+    brief:
+        Collect real requests with what a good answer must have, before you tune
+        the prompt. Check in code what code can check, and use a person or a
+        second model for the rest, with a narrow question and a fixed scale. Run
+        each case more than one time, because answers differ. Compare versions
+        on the same cases. Keep some cases that nobody tunes for.
+    words: [eval, evals, evaluation, prompt, prompt engineering, quality, hallucination, accuracy, regression, golden set]
+    see: [@{ModelRequests}]
+    author:
+        - Give three to ten examples of a request with a good and a bad answer.
+            Include one where the right answer is that it does not know.
+        - Say which error is worse, for example an invented fact or a missing
+            one, and how many the user accepts.
+    practice:
+        - Change one thing at a time, and keep the prompt with its version and
+            results in the repository.
+        - Compare the judge with your own marks on some cases before you trust
+            it. Hide from it which version wrote the answer.
+        - A difference on ten cases is often chance. Say how many cases changed.
+    check:
+        Break the prompt on purpose. If the measurement does not go down, it
+        measures nothing.

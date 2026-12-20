@@ -1,0 +1,21 @@
+use @piton/guidance
+from ./concurrency import GoConcurrency
+from ./errors import GoErrorsAndInterfaces
+
+export language-guidance Go:
+    discipline: GoEngineering
+    roles: [implementer, reviewer]
+    summary:
+        Go in this project: the go.mod version, wrapped errors, small
+        interfaces, goroutines with owners and context cancellation.
+    languages: [go]
+    see: [@{GoConcurrency}, @{GoErrorsAndInterfaces}]
+    orientation:
+        Read the go line of go.mod first. It decides which standard library APIs
+        you may use and some semantics: loop variables are per iteration only in
+        modules that declare go 1.22 or later. Run go version and go list -m all
+        for the toolchain and dependency versions. Handle each error where it
+        occurs and wrap it with context. Give each goroutine an owner that can
+        stop it through a context. Run gofmt, go vet and go test on the changed
+        packages, with -race when concurrency changed. GoConcurrency and
+        GoErrorsAndInterfaces hold the details.

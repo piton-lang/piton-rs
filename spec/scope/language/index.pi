@@ -7,6 +7,11 @@ from ./types import Types
 from ./variables import Variables
 
 export anchor Language:
+    description:
+        The .pi language: values and types, variables, anchors and inheritance,
+        expressions and operators, references, and modules with imports and
+        exports.
+
     Overview: @{LanguageOverview}
     Types: @{Types}
     Variables: @{Variables}

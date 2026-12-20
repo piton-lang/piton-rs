@@ -1,0 +1,48 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline DesktopApplications:
+    within: InterfaceWork
+    summary:
+        Desktop applications: platform conventions, windows and menus,
+        keyboard-first work, scale factors, the UI thread and native feel.
+    dependencies: [egui, eframe, iced, gtk, gtk4, relm4, slint, tauri, winit, druid, xilem, floem, fltk, PySide6, PyQt6, wxPython, electron]
+    words:
+        - desktop
+        - desktop application
+        - desktop app
+        - native application
+        - native app
+        - feel native
+        - menubar
+        - menu bar
+        - hidpi
+    synonyms:
+        - [native desktop, feel native, native feel, feel like a native, native look, desktop application, desktop app]
+        - [professional desktop, professional application, pro app, creative application, creative tool]
+    implies: [VisualDesign, InteractionDesign, InterfaceEvidence]
+    entries: [DesktopUi, WindowConventions, UiThreadWork]
+    package: guidance-desktop
+
+export discipline DesktopShipping:
+    within: InterfaceWork
+    summary:
+        The release of a desktop application: installers, icons, signing,
+        notarization, updates, and the folders for settings and data.
+    dependencies: [cargo-packager, cargo-bundle, self_update, electron-builder, pyinstaller, briefcase]
+    words:
+        - installer
+        - code signing
+        - notarization
+        - notarize
+        - dmg
+        - msi
+        - appimage
+        - flatpak
+        - auto update
+        - app icon
+        - package the app
+        - ship the app
+        - distribute the app
+    entries: [PackagingAndSigning, ApplicationData]
+    package: guidance-desktop

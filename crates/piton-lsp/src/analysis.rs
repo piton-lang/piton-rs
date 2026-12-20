@@ -967,8 +967,7 @@ fn symbol_is_live(
     reachability: &reach::Reachability,
     symbol: Symbol,
 ) -> bool {
-    let entry = compilation.resolution.entry;
-    if module_exports(compilation, entry, symbol) {
+    if compilation.entry().is_some_and(|entry| module_exports(compilation, entry, symbol)) {
         return true;
     }
     reachability

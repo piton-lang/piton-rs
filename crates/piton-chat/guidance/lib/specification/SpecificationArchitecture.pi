@@ -1,0 +1,86 @@
+use @piton/guidance
+
+from ./ApplicationParts import ApplicationParts
+from ./DataModeling import DataModeling
+from ./Inheritance import Inheritance
+from ./Relationships import Relationships
+
+
+// piton: SpecificationAuthoring.files
+export practice SpecificationArchitecture:
+    discipline: SpecificationDesign
+    summary:
+        Engineering a specification as a codebase: files, anchors, ownership and
+        boundaries.
+    brief:
+        Put the files of one area in one folder, named after the area; a small
+        tool needs none. The anchor of the application says what the parts are
+        and how they work together, and does not hold them. To find the boundary
+        of an anchor, ask which code must be checked again if a statement
+        changes. Start each anchor with a description that is clear alone,
+        because an anchor that refers to it shows only that. Dependencies point
+        one way, from the application to shared anchors.
+    roles: [author]
+    see: [@{ApplicationParts}, @{Relationships}, @{Inheritance}, @{DataModeling}]
+    principles:
+        - Use one name for each concept, in the words of the domain.
+        - Before you add an anchor, search for one that has the same purpose.
+        - The files can match the structure of the code where that helps the
+            reader, but that is not a goal.
+
+    files:
+        - Put the files of one area in one folder, named after the area. A small
+            tool needs no folders.
+        - The index exports the main anchors. The anchor of the application says
+            what the parts are and how they work together. Neither holds the
+            whole application.
+
+        For example, a vector drawing application of moderate size could grow
+        into this structure. It is not a template.
+
+        ```text
+        \\\
+        spec/
+            index.pi
+            Sketchpad.pi
+            document/      Drawing.pi, Shape.pi, Selection.pi, History.pi
+            interaction/   Tool.pi, SelectTool.pi, PenTool.pi
+            interface/     Workspace.pi, Toolbar.pi, Inspector.pi
+            design/        Palette.pi
+        \\\
+        ```
+    anchors:
+        - If two sentences cannot describe an anchor, divide it.
+        - Divide a long anchor by concept, give each part its own name and
+            purpose, and refer to the parts. Do not make it shorter with denser
+            text or lost requirements, and do not divide it into numbered parts.
+        - To find the boundary, ask which code must be checked again if a
+            statement changes. If the answer is a different component, the
+            statement belongs in a different anchor. The implementer gets each
+            changed anchor whole, with each anchor that extends it or copies
+            from it, so the anchor is the unit of change.
+        - Do not make an anchor for each sentence, button or requirement.
+        - Start each anchor with a description of one or two sentences that is
+            clear alone. An anchor that refers to this one shows the implementer
+            only that description.
+        - Make a property for each type of information, and use the same name
+            for it everywhere. These names serve most anchors: description,
+            behaviour, rules, examples, interface, data, technology,
+            performance, errors.
+        - Use a permanent name. NoteSearch stays correct. NewSearch does not.
+    values:
+        - Use a list for separate statements, such as behaviours and rules. Each
+            item is one complete statement.
+        - Use a nested block when a property has named parts that a reader looks
+            for, such as the fields of a record, layout and motion.
+        - Use prose for one idea, a reason or a quality.
+    boundaries:
+        - Dependencies point one way. The application refers to its areas, and
+            the areas refer to shared anchors. A shared anchor never refers to
+            the anchors that use it.
+        - Keep the relations between areas few. Two areas that refer to many of
+            each other's anchors are one area, or a concept between them is
+            missing.
+        - A change in one area must not cause changes in many others. A large
+            anchor, or a value that many anchors copy without need, makes each
+            small change large.

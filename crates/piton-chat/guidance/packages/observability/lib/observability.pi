@@ -1,0 +1,156 @@
+use @piton/guidance
+
+// The entry point of logs, traces and metrics. Keep it short.
+export domain-guidance Observability:
+    discipline: ObservabilityPractice
+    summary:
+        Logs, traces and metrics that show which step was slow or failed,
+        without private data.
+    roles: [implementer, reviewer]
+    dependencies: [tracing, tracing-subscriber, opentelemetry, log, prometheus, sentry, @opentelemetry/api, @sentry/node, prom-client, sentry-sdk, opentelemetry-api, prometheus-client]
+    see: [@{SlowStepDiagnosis}, @{PrivateTelemetry}, @{PartialMetrics}]
+    orientation:
+        Instrument for the question that someone asks during a failure: which
+        step, which input, how often. Prefer structured fields to formatted
+        text. Keep span and metric names stable and few; put ids in fields,
+        never in names or metric labels, where each new value creates a new
+        series. Never record credentials or the text of private conversations.
+        To check, cause one failure and follow it from the first signal to the
+        step and the cause.
+
+export practice SlowStepDiagnosis:
+    discipline: ObservabilityPractice
+    summary:
+        Which part of a workflow was slow or failed: spans, correlation ids,
+        queue time vs service time, counts with denominators, percentiles.
+    roles: [implementer, reviewer]
+    words: [latency, span, spans, correlation, percentile, p99, bottleneck, traceparent]
+    see: [@{PartialMetrics}]
+    steps:
+        Give each step of a slow operation its own span: the wait in a queue,
+        the wait for a pool connection, the query, the outside call, the
+        rendering. Record sizes as fields (rows, bytes, items), because a step
+        that is slow for ten thousand rows and fast for ten is a different
+        problem from a step that is always slow. Do not wrap every function;
+        spans in a tight loop add cost and bury the signal.
+
+        ```rust
+        \\\
+        // Fragment: tracing with the Instrument trait in scope.
+        let span = tracing::info_span!("import_batch", batch_id = %batch.id, rows = batch.rows.len());
+        import(batch).instrument(span).await?;
+        \\\
+        ```
+
+        In Rust a span does not follow work into tokio::spawn by itself. Attach
+        it with instrument, or the spawned work appears with no parent.
+    queueTime:
+        Record when the work was queued and when it started. A request that took
+        four seconds may have waited almost all of that for a worker, a lock or
+        a pool connection. A faster handler then changes nothing; more capacity
+        or less contention does.
+    correlation:
+        Create an id at the entry, or accept the W3C traceparent header from the
+        caller, and carry it through async tasks, message headers of a queue and
+        the environment of a subprocess. Return it in error responses, so that a
+        report from a user leads to the trace.
+    counts:
+        - A count needs its denominator. Thirty failures mean little without the
+            number of attempts; count attempts and outcomes together, with the
+            outcome as a label.
+        - Report latency as percentiles with the sample count. An average hides
+            the slow tail, and a p99 of a few dozen samples is noise.
+        - Record an error once, on the span where it happened. Logging it at
+            each level on the way up makes one failure look like five; the
+            engineering package covers where errors are handled in
+            ErrorBoundaries.
+    procedure:
+        Take one slow instance, read its trace or its step timings, and find the
+        longest child. Decide whether that time is waiting (queue, lock,
+        network) or working (CPU), because the remedies differ. For CPU work,
+        continue with a profiler as RuntimePerformance describes. Measure the
+        same operation after the change.
+    check:
+        Slow one step on purpose in a test or against a slow dependency, and
+        confirm that the trace puts the time in that span and that the
+        correlation id appears in the error that the caller receives.
+
+export practice PrivateTelemetry:
+    discipline: ObservabilityPractice
+    summary:
+        Actionable errors and telemetry without credentials, personal data or
+        full private conversations; error reporters, sampling and retention.
+    roles: [author, implementer, reviewer]
+    words: [telemetry, pii, sampling, retention, sentry, anonymize]
+    see: [@{SlowStepDiagnosis}]
+    actionable:
+        An actionable error names the operation, the step, the kind of failure,
+        ids that locate the data, the version and sizes. It does not need the
+        content. A record that a request with two attachments and a long prompt
+        failed with a rate limit at the provider call is useful; the prompt
+        itself is a liability.
+    neverRecord:
+        - Credentials, authorization headers, cookies and keys.
+        - Full bodies of requests and responses that carry user content, whole
+            conversation transcripts and file contents.
+        - Personal identifiers. Use an internal opaque id. A hash of a value
+            from a small set, such as a numeric id or a phone number, can be
+            reversed by trying every value.
+    hiddenPaths:
+        - Error text often embeds the input, as in a message that quotes the
+            whole JSON that failed to parse. Describe the input (its length, the
+            position of the error) instead.
+        - Error reporters can attach request bodies, local variables and
+            breadcrumbs. Read the configuration of the installed SDK: Sentry
+            SDKs have an option for personal data that is off by default and a
+            hook that runs before each event is sent.
+    sampling:
+        Sampling at the start of a trace drops the rare failing trace with the
+        successes. Keep every error and sample the successes. Sampling also
+        reduces how much private data is stored.
+    author:
+        Whether a product collects telemetry at all, what the user consents to,
+        and how long data is kept are product decisions for the specification.
+        An implementer does not add telemetry that sends data off the machine,
+        or choose a retention period, without them.
+    check:
+        Run a failure path with a console or file exporter and read the whole
+        exported event. Search it for a fake secret and for a marker sentence
+        that you put into the user content.
+
+export practice PartialMetrics:
+    discipline: ObservabilityPractice
+    summary:
+        Unknown is not zero: partial data, missing sources, incomplete time
+        windows, empty denominators and honest confidence in reports.
+    roles: [author, implementer, reviewer]
+    words: [unknown, partial, incomplete, nan, denominator, confidence]
+    see: [@{SlowStepDiagnosis}]
+    unknownIsNotZero:
+        A source that did not report, a failed collection or a counter that
+        restarted is unknown. Shown as zero, it says that nothing happened, and
+        a dashboard shows a drop that never occurred. Keep absence explicit in
+        the type (an Option, a null with a reason) and in the display (a dash
+        with an explanation). The author decides what the user sees for unknown
+        values.
+    partialData:
+        - A sum over the sources that reported is a lower bound. Label it with
+            its coverage, such as 12 of 15 regions reporting.
+        - The current hour or day is incomplete. Plotted beside complete
+            periods, it looks like a fall.
+        - A rate with a zero denominator is undefined, not 0 % and not 100 %.
+            Show the count beside the rate.
+        - Counters reset when a process restarts. Compute rates with the
+            functions of the metrics system that handle resets; do not sum raw
+            counter values across restarts.
+    yourOwnReports:
+        The same rule applies to a report about your own work. Tests that did
+        not run are not tests that passed. Say which checks ran and passed,
+        which failed and which you did not run.
+    check:
+        Stop one source in a test and confirm that the output shows unknown or
+        partial, with its coverage, and not a value of zero.
+    author:
+        Say what a number in a report counts, over which time, and what it shows
+        when data is missing. Missing is not zero. Say how an incomplete period
+        looks.

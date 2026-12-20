@@ -1,0 +1,341 @@
+use @piton/guidance
+from ./access import AccessibilityBasics
+from ./interaction import
+    FormSubmission,
+    KeyboardFocus,
+    ListsAndTables,
+    SearchAndFilters,
+    StableRowIdentity,
+    TextInputAndShortcuts
+from ./verification import MotionEvidence
+
+// States of an interface: empty, loading, failure, progress, removal, motion, size and language.
+export practice StateCatalogue:
+    discipline: InteractionDesign
+    summary:
+        Empty, no results, loading, refreshing, partial, offline, permission
+        denied, stale and failed states: which ones to separate and the recovery
+        each one needs.
+    brief:
+        Separate states only when the user should understand or do something
+        different. Distinguish initial empty from no matches, loading from
+        refreshing, and partial success, offline, inaccessible, stale and failed
+        from each other, and give each its cause and the recovery for that
+        cause. Keep old content visible while refreshing, retry only the failed
+        part, keep user input after a failure, and offer a generic Retry only
+        when retrying is the remedy.
+    words: [empty, offline, skeleton, stale, unauthorized, forbidden, placeholder]
+    see: [@{AsyncFeedback}, @{SearchAndFilters}, @{FormSubmission}]
+    text:
+        Separate two states when the user should understand something different
+        or do something different. Do not separate them for completeness: a list
+        that loads in a moment needs no skeleton, and an application without
+        sharing has no "inaccessible" state. For each state that does exist,
+        name the cause and offer the recovery for that cause. A generic
+        "Something went wrong" with Retry is right only when retry is the
+        remedy.
+    states:
+        - Initial empty. No records exist yet. Explain what will appear and
+            offer the first action. This is the only state for onboarding copy.
+        - No matches. Records exist, but the search or filters exclude them.
+            Repeat the query and offer to clear it.
+        - Loading. Nothing to show yet. Reserve the layout so content does not
+            jump in; show an indicator only if the wait is noticeable.
+        - Refreshing. Old content is shown while new content loads. Keep it
+            usable and mark it as updating; do not blank it.
+        - Partial success. Some parts loaded or some items saved. Show what
+            worked, name what failed, and retry only the failed part.
+        - Offline. The network is unavailable. Say what still works (cached
+            data, queued edits) and recover by itself when the connection
+            returns.
+        - Inaccessible. The resource exists but the user lacks permission, or
+            the session expired. Say whom to ask or offer to sign in again; do
+            not show "not found" unless hiding existence is the security policy.
+        - Stale. The data is old or the source changed. Show its age when that
+            matters to a decision, and offer a refresh.
+        - Failed. The operation did not complete. Name the cause in the user's
+            terms, keep the user's input, and offer the recovery that fits:
+            retry, fix the input, or contact someone.
+    check:
+        Produce each state that the screen has, with the network throttled, cut,
+        and returning errors, and with an account that lacks permission. Each
+        one reads differently and offers its own way out.
+    author:
+        For each screen, decide which states exist and write what each one shows
+        and offers. Use only those that the user would understand differently.
+
+        - Nothing yet, with the first action.
+        - No match, with a way to clear the filter.
+        - Loading, and refreshing with the old content in view.
+        - A part failed, with what worked and a retry for the rest.
+        - No connection, with what still works.
+        - Failed, with the cause in plain words and the action that repairs it.
+
+export practice AsyncFeedback:
+    discipline: InteractionDesign
+    summary:
+        Feedback for slow operations: spinner or progress bar, fake percentages,
+        elapsed time, cancel that does not cancel, partial results while
+        waiting.
+    brief:
+        Drive a percentage only from a real total; otherwise show an
+        indeterminate indicator that says what is happening, with the elapsed
+        time for long work. Block only what depends on the result. Before
+        offering Cancel, find out what it stops, and say so when the server
+        continues. Keep partial results and retry only the failed part, and end
+        with what was produced, where it is and what failed.
+    words: [progress, spinner, cancel, cancellation, cancelled, upload, uploading, pending, loader]
+    see: [@{StateCatalogue}, @{FormSubmission}, @{DestructiveActions}]
+    text:
+        Drive progress from a real activity source. A percentage needs a known
+        total, such as the bytes of an upload, the items of a batch or the steps
+        of a fixed pipeline. When there is no total, show an indeterminate
+        indicator with what is happening ("Indexing 1,204 files") and the
+        elapsed time for long work. A percentage made from a timer stalls at 99
+        and teaches users that the indicator lies.
+
+        State the scope. A spinner on the button that started the work says that
+        only this action waits; a full-screen overlay says that nothing else can
+        happen, which is rarely true. Block only what really depends on the
+        result, and say what the user can do meanwhile.
+
+        Make Cancel mean what it says. Before you show it, find out what
+        cancelling stops: the request on the client, the job on the server, or
+        nothing but the indicator. If the server continues, say so ("Stops
+        waiting. The export continues on the server."), or do not offer Cancel.
+        After cancel, state what remains: work already done, partial files, a
+        half-applied batch.
+
+        Keep partial results. If 40 of 50 items uploaded before a failure, show
+        the 40 as done and offer to retry the 10. Show results as they arrive
+        when they are useful alone, such as search hits or test results.
+
+        End with a useful outcome: what was produced, where it is, and what
+        failed. Avoid a success message that disappears before it can be read
+        when the outcome matters.
+    check:
+        Make the operation slow and make it fail halfway. Check that the
+        indicator moves only with real work, that Cancel stops what it claims,
+        and that the finished part remains available.
+    author:
+        For each operation that can take longer than a second, say what the user
+        sees, what they can still do, and whether they can cancel it. Say what
+        cancel keeps and what it undoes. Ask for a percentage only when the
+        total is known.
+
+export practice DestructiveActions:
+    discipline: InteractionDesign
+    summary:
+        Delete, discard and overwrite: undo or confirmation dialog, commit
+        points, unsaved drafts, interruption, focus after removal, safe retry.
+    brief:
+        Find the commit point first and use the recovery the product already
+        has, never an invented undo or trash. Prefer undo for frequent
+        recoverable actions, and keep confirmation for rare, irreversible, large
+        ones that name the object and consequence on a verb button. Keep drafts
+        on interruption, let a deferred delete complete or roll back on quit,
+        move focus to a neighbour after removal, and treat deleting an already
+        removed item, addressed by identity, as success.
+    words: [delete, deleted, undo, confirmation, discard, irreversible, destructive, overwrite]
+    see: [@{KeyboardFocus}, @{StableRowIdentity}, @{AsyncFeedback}, @{FormSubmission}]
+    text:
+        Decide the commit point first: the moment after which the action has
+        effects outside the interface (a server delete, a sent message, an
+        overwritten file). Everything before the commit point can be undone
+        cheaply; everything after it needs a product mechanism such as a trash,
+        a version history or a reverse operation. Use what the product already
+        supports, and do not invent an undo or a trash that the specification
+        does not have.
+
+        Prefer undo to confirmation for frequent actions whose effect is
+        recoverable. A confirmation dialog on every delete trains users to press
+        OK without reading, so it fails at the one time it matters. Keep
+        confirmation for actions that are rare, irreversible and large, and make
+        it specific: name the object and the consequence ("Delete project Atlas
+        and its 312 files"), and label the button with the verb, not "OK". For
+        the most severe actions, asking the user to type the name is
+        justifiable; for ordinary ones it is friction.
+
+        Treat interruption as normal. Closing a window, navigating away or
+        losing the connection with unsaved work should keep a draft, or ask
+        once, by what the product supports. A deferred delete (undo window) must
+        complete or roll back cleanly if the application quits during the
+        window.
+
+        After removal, move focus to a sensible neighbour (KeyboardFocus) and
+        announce the result where a screen reader would not otherwise know.
+        Retry of a destructive request must be safe: deleting an item that is
+        already gone is success, not an error, and the request identifies the
+        item by identity, never by position.
+    check:
+        Delete an item, undo, and delete again quickly; delete while offline;
+        close the window during the undo window. Each path ends with a known
+        state and focus in a sensible place.
+    author:
+        Name each action that destroys something. Say whether it can be undone
+        and for how long, or whether it asks first and what the question says.
+        Prefer undo to a question for a common action. Say what happens to
+        unsaved work when a window closes.
+
+export practice MotionDesign:
+    discipline: Animation
+    verifiedBy: [MotionEvidence]
+    summary:
+        Animations and transitions: continuity, origin and destination,
+        interruption and retargeting, frame-rate independence, reduced motion,
+        repeated input.
+    brief:
+        Use motion to show where something came from and where it went, and keep
+        motion in repeated work short and quiet. Apply the state change at once
+        and animate only the presentation. Drive animation by elapsed time, not
+        frame count, and on new input retarget from the current position and
+        velocity without queuing. End or retarget when the animated item changes
+        externally, and under reduced motion replace movement with a cross-fade
+        or an instant change while keeping meaningful feedback.
+    words: [animation, animations, animated, animate, transition, transitions, easing, motion, spring, smooth]
+    see: [@{MotionEvidence}, @{AccessibilityBasics}]
+    text:
+        Use motion to show where something came from and where it went: a panel
+        that grows out of its button, a deleted row whose neighbours close the
+        gap, an item that travels to its new place after a sort. Motion that
+        shows no relationship is decoration, and decoration repeated a hundred
+        times a day becomes a delay. Productive motion (state changes in work
+        that repeats) is short and quiet; expressive motion belongs to rare
+        moments such as a first launch or a completed milestone.
+
+        Motion is interruptible. New input in the middle of an animation, such
+        as a second click, a reversed toggle or a new sort, changes its
+        destination at once, and repeated input never queues animations. The
+        state is the truth and the animation only displays it, so a second
+        action or an external update always sees the final state.
+
+        Respect the platform's reduced-motion setting. Replace movement and
+        scaling with a cross-fade or an instant change; keep feedback that
+        carries meaning, such as a progress indicator.
+    author:
+        State which changes animate and what each one shows, that motion can be
+        interrupted, and what reduced motion does. Put the durations, and a feel
+        such as a spring with little overshoot, in the theme one time. One or
+        two durations serve most applications. Leave curves and clocks to the
+        implementer unless the feel depends on them.
+    practice:
+        Make every animation a function of elapsed time, not of frame count, so
+        it lasts the same at 60, 120 and 144 frames per second and under load.
+        Read the platform's frame time or a monotonic clock.
+
+        On new input, retarget from the current position and velocity toward the
+        new destination. Do not finish the old animation first, and do not jump
+        to the start.
+
+        Apply the change of state at once and animate the presentation. If the
+        item that is animating is removed or changed by someone else, the
+        animation ends or retargets; it does not hold a stale copy.
+    check:
+        Click rapidly, reverse the action mid-animation, change the frame rate
+        or add load, and turn on reduced motion. The interface ends in the right
+        state each time. For evidence about the motion itself, see
+        MotionEvidence.
+
+export practice ResponsiveLayout:
+    discipline: VisualDesign
+    summary:
+        Layout under narrow, medium, wide and zoomed sizes: what collapses
+        first, long labels, keeping the primary work area usable.
+    brief:
+        Adapt at the width where each region stops working, not at device sizes.
+        Protect the primary work area and give way elsewhere first by collapsing
+        inspectors, turning sidebars into overlays and moving secondary columns
+        into a detail view, without making anything unreachable. Let controls
+        grow for long and translated labels, and truncate only text available in
+        full elsewhere. Keep open panels, scroll position, selection and drafts
+        across a breakpoint.
+    words: [responsive, breakpoint, breakpoints, narrow, mobile, viewport, reflow, zoom, zoomed]
+    see: [@{ListsAndTables}, @{Localization}, @{AccessibilityBasics}]
+    text:
+        Let content pressure decide the layout, not a device list. Find the
+        width at which each region stops working (labels wrap badly, a table
+        column becomes unreadable, the work area drops below a useful size) and
+        adapt there. A narrow desktop window, a phone and a laptop at a high
+        display scale can all give the same width, so design for the width.
+
+        Protect the primary work. Decide which region is the reason for the
+        screen (the editor canvas, the message list, the table) and give way
+        everywhere else first: inspectors collapse to a toggle, sidebars become
+        overlays, secondary columns move into a detail view, toolbars move
+        overflow commands into a menu. Remove nothing the user needs; move it
+        one step further away and keep it reachable by keyboard.
+
+        Long labels are pressure too. Translations, user names and file names
+        grow; buttons with fixed widths cut them. Let controls grow, wrap labels
+        in two lines where that reads well, and truncate only text with a full
+        version available elsewhere. Do not size a layout around English.
+
+        Changing the layout must not lose state: an open inspector, a scroll
+        position, a selection or a draft survives a resize across a breakpoint.
+    check:
+        Look at the screen at a narrow, a medium and a wide size, and at a high
+        display scale or browser zoom, with long and translated text. The
+        primary work stays usable at each size and nothing becomes unreachable.
+    author:
+        Give the smallest window that must work, and say what gives way first
+        when space is short and what never does. Say what extra space is for,
+        such as a wider work area or more columns.
+
+export practice Localization:
+    discipline: InteractionDesign
+    summary:
+        Interfaces in other languages: text expansion, RTL layout, mixed
+        scripts, Thai line breaking, font fallback, time zones and locale
+        formatting of dates and numbers.
+    brief:
+        Format dates, numbers, currencies, plurals and sorting with the
+        platform's locale facilities, and build messages from whole translatable
+        sentences with placeholders. Store instants in UTC and show them in the
+        relevant zone, but never shift a date without a time. Let containers
+        grow for long translations. Mirror right-to-left layouts with start and
+        end instead of left and right, isolate mixed-direction text, and
+        segment, truncate and move the cursor by grapheme cluster for Thai.
+    words: [rtl, localization, localisation, localized, translation, translations, bilingual, thai, arabic, hebrew, timezone, locale, locales]
+    see: [@{ResponsiveLayout}, @{TextInputAndShortcuts}]
+    text:
+        Format with the locale, never by concatenation. Dates, times, numbers,
+        currencies, lists and plurals differ by locale, and so does sorting. Use
+        the formatting and collation facilities of the platform (on the web the
+        Intl family; elsewhere the locale library that the project already
+        uses), and build messages from whole translatable sentences with
+        placeholders, since word order changes between languages.
+
+        Store instants in UTC and present them in the user's time zone, or in
+        the zone that the data belongs to when that is what matters (a flight
+        departs in local airport time). Label the zone when two can be confused.
+        A date without a time (a birthday, a due day) is not an instant; do not
+        shift it across zones.
+
+        Translated text is often longer than English, and some scripts need more
+        line height. Let containers grow, and test with real translations or a
+        pseudo-locale that lengthens strings.
+
+        Right-to-left languages mirror the layout: navigation, alignment,
+        directional icons such as back arrows, and the order of progress.
+        Numbers, code, media controls and logos keep their direction. Use start
+        and end in layout, not left and right. Mixed text, such as an English
+        product name inside an Arabic sentence, needs bidirectional isolation,
+        or punctuation lands on the wrong side.
+
+        Thai, Lao and Khmer do not separate words with spaces, so line breaking
+        and word selection need dictionary-based segmentation from the platform
+        or a text library. Thai stacks combining vowel and tone marks on a base
+        letter, so truncate, count and move the cursor by grapheme cluster,
+        never by byte or code point, or marks separate from their letters and
+        clip at the line top. Give each script a font that covers it, and check
+        that fallback fonts align on the baseline and do not change line height
+        unexpectedly.
+    check:
+        Show the screen in a long language, in an RTL language and with Thai
+        text, with a time zone different from the server's. Nothing clips,
+        mirrors wrongly or shows a wrong hour.
+    author:
+        Say which languages the interface has, and whether one of them reads
+        from right to left. Say which formats follow the user, such as dates,
+        numbers and units. With one language, say only which one. Do not add
+        others.

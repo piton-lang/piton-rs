@@ -1,0 +1,11 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline AsyncRustDevelopment:
+    within: LanguagesAndRuntimes
+    summary:
+        Async Rust: runtimes, blocking, cancellation, backpressure and tasks.
+    dependencies: [tokio, async-std, smol]
+    words: [tokio, async rust, async runtime, futures]
+    entries: [AsyncRust]
+    package: guidance-tokio

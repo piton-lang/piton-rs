@@ -1,0 +1,30 @@
+use @piton/guidance
+from ./contracts import HttpContracts
+from ./retries import RetryDecisions
+
+export domain-guidance Networking:
+    discipline: NetworkServices
+    summary:
+        HTTP and API clients: contracts, timeouts, retries, pagination and
+        partial failure.
+    roles: [author, implementer, reviewer]
+    dependencies: [reqwest, hyper, axum, actix-web, tonic, tokio-tungstenite, express, fastify, koa, aiohttp, httpx, requests, fastapi, flask]
+    words: [http, https, websocket, endpoint, grpc]
+    see: [@{HttpContracts}, @{RetryDecisions}]
+    orientation:
+        Every remote call can succeed, fail, or end with an unknown outcome.
+        Decide which of the three the caller sees before you write the client.
+        Give each request a deadline that the caller can cancel, and treat each
+        response body as untrusted input that you validate at the boundary.
+        Retry only when a repeat cannot do the work twice.
+    leaves:
+        HttpContracts covers status codes, error bodies and pagination.
+        RetryDecisions covers timeouts, idempotency keys, backoff and the
+        unknown outcome after a write. ApiVerification (bundled) covers how to
+        prove a contract.
+    author:
+        For each remote service, say what the application needs from it and what
+        the user sees when it is slow, refuses or is not there. Say what still
+        works without a connection. A repeated request must not do a payment or
+        a message twice; say so where it matters. Keep the address and the
+        version of an outside interface in one declaration.

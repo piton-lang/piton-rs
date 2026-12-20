@@ -1,0 +1,4 @@
+use @piton/config
+
+export piton-config Config:
+    root: ./spec

@@ -1,0 +1,39 @@
+use @piton/guidance
+
+
+export practice MacSystem7:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Macintosh System 7: the black and white Macintosh with thin
+        colour in the window frames and icons.
+    brief:
+        Keep the line drawing of the first Macintosh, and add pale lavender and
+        grey only to frames, scroll bars and icons. The content stays white and
+        the text stays black.
+    roles: [author, implementer, reviewer]
+    words: [classic mac, system 7, mac os 7]
+    structure:
+        - The layout is that of the earlier Macintosh. The menu bar adds a help
+            menu and an application menu at the right.
+        - Title bar stripes are dark grey on pale grey. The close, zoom and size
+            boxes have a lavender bevel.
+    controls:
+        - Buttons, check boxes and menus stay black and white and flat. The
+            default button has a thick outline.
+        - Pop-up menus are white boxes with a hard shadow and a black triangle.
+        - Scroll bars have a pale grey trough and a lavender thumb. Dialog
+            frames have a thin lavender bevel.
+    palette:
+        - The colour #FFFFFF is for content, menus and dialogs, and #000000 for
+            text and outlines.
+        - The colour #EEEEEE is for title bars and troughs.
+        - The colour #CCCCFF is for frame parts and icons, with #A3A3D7 as its
+            darker tone.
+        - The colour #777777 is for stripes and the ground of the screen.
+    type:
+        - Chicago is for menus, titles and buttons, and Geneva is for icon names
+            and lists.
+    icons:
+        - Icons keep the black outline and get a light fill with a small amount
+            of shade.

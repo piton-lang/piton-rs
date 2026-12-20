@@ -1,0 +1,202 @@
+use @piton/guidance
+
+// Verification strategies. The kind of change selects them, and the brief
+// sets the depth that the user wants.
+export practice VerificationPrinciples:
+    discipline: Verification
+    summary:
+        What verification establishes, how to choose it, and how to report it.
+    brief:
+        Derive success from the governing declarations before checking, and
+        remember that compiling shows validity while only observed behaviour
+        shows correctness. Scale verification to risk and scope. A new
+        behaviour needs a check that fails without it, a defect needs its
+        reproduction to pass plus a look at neighbouring behaviour, and a
+        refactor needs unchanged behaviour. Never weaken or skip checks,
+        investigate failures instead of retrying, respect the brief's depth,
+        and report observations apart from assumptions.
+    roles: [implementer, reviewer]
+    principles:
+        - Know what success means before you check. Derive the checks from the
+            governing declarations: their behaviour, rules, examples and errors.
+        - Compilation shows that code is valid. Behaviour shows that it is
+            correct. A feature is verified when its specified behaviour was
+            observed, by a test or by running the software.
+        - Choose verification in proportion to the risk and the scope. A
+            configuration change needs its effect checked, not an audit of the
+            application.
+        - Keep existing tests and constraints. Never weaken, skip or delete a
+            check to make it pass.
+        - A failure is information. Investigate it; do not retry until it passes
+            by chance.
+        - Report what you observed apart from what you assume. Name each check
+            that you could not run and why.
+        - Respect the depth that the execution brief sets. When it skips
+            verification, run none, and say so.
+    choosing:
+        - A new behaviour needs a check that would fail without it.
+        - A defect needs its reproduction to pass, and a look at the
+            neighbouring behaviour that the correction could change.
+        - A refactor needs the existing behaviour to stay the same, by the
+            existing tests or by a comparison before and after.
+        - Do not generate a test for each declaration. Test the behaviour that
+            could plausibly be wrong.
+
+export verification-guidance DefectVerification:
+    discipline: DefectDiagnosis
+    summary:
+        Verifying a defect correction: reproduce, correct, confirm, look for
+        regressions.
+    brief:
+        Reproduce the defect before correcting it, and keep the reproduction
+        as a test when the project has tests. Confirm it passes afterwards for
+        the reason you expect, not by chance. Check neighbouring behaviour,
+        meaning the same function with other inputs and the callers of the
+        changed code. A correction that only suppresses the symptom is not
+        verified.
+    tasks: [repair]
+    words: [bug, defect, regression, crash, wrong, sometimes, reproduce]
+    steps:
+        - Reproduce the defect before the correction, where that is practical,
+            and keep the reproduction as a test when the project has tests.
+        - Confirm that the reproduction passes after the correction, for the
+            reason that you expect.
+        - Check the behaviour next to the defect: the same function with other
+            inputs, and the callers that depend on the changed code.
+        - A correction that only suppresses the symptom is not verified.
+
+export verification-guidance AlgorithmVerification:
+    discipline: Verification
+    summary:
+        Verifying algorithms and geometry: boundaries, invariants, numerics and
+        properties.
+    brief:
+        Test boundaries such as empty input, one element, range limits, zero
+        and negative values, and the largest realistic sizes. Assert
+        invariants that hold for every input and cover degenerate cases like
+        collinear points, zero-length segments, singular matrices and
+        identical keys. Use tolerances suited to magnitudes, never float
+        equality. Turn the specification's worked examples into tests, add
+        property tests where invariants are easy to state, and check round
+        trips, composition order and inverses.
+    words: [algorithm, geometry, geometric, numeric, numerical, calculation, compute, rounding, interpolation, intersection, transform, matrix, parser, parse, sort, schedule]
+    dependencies: [nalgebra, glam, cgmath, euclid, kurbo, lyon, numpy, scipy, mathjs, decimal, rust_decimal]
+    checks:
+        - Boundary conditions: empty input, one element, the limits of each
+            range, zero, negative values and the largest sizes the software
+            meets.
+        - Invariants that hold for each input, such as a sum that is preserved
+            or an order that is total. Check them in tests.
+        - Degenerate cases: collinear points, zero-length segments, coincident
+            vertices, a singular matrix, identical keys.
+        - Numerical stability: tolerances that suit the magnitudes, no equality
+            on floating point, and no catastrophic cancellation on the paths
+            that matter.
+        - Representative inputs from the domain, and the worked examples of the
+            specification as tests.
+        - Property-based tests where an invariant is easy to state and the input
+            space is large.
+        - Transformations: round trips, composition order and the inverse.
+
+export verification-guidance InterfaceVerification:
+    discipline: InterfaceEvidence
+    summary:
+        Verifying user interfaces: run the application, inspect what it shows,
+        exercise interactions.
+    brief:
+        Run the actual application where the environment allows and inspect
+        what it renders with a screenshot, headless browser or project tools.
+        Exercise the interactions the specification names, including
+        cancellation, empty states and errors, and compare layout, wording,
+        feedback and motion with its concrete requirements. Check hover,
+        focus, disabled and loading states and the transitions between them. A
+        build is not a visual check, so say plainly when you could not see the
+        interface.
+    words: [ui, interface, screen, layout, button, dialog, window, panel, toolbar, menu, widget, page, form, animation]
+    dependencies: [egui, eframe, iced, gtk, gtk4, slint, tauri, winit, react, vue, svelte, solid-js, preact, angular, @angular/core, tkinter, PySide6, PyQt6]
+    checks:
+        - Run the actual application where the environment allows it, and look
+            at what it renders: a screenshot, a headless browser or the tools of
+            the project.
+        - Exercise the interactions that the specification names, including
+            cancellation, empty states and errors.
+        - Compare layout, wording, feedback and motion with the concrete
+            requirements of the specification.
+        - Check the states and transitions: hover, focus, disabled, loading, and
+            the change between them.
+        - Say plainly when you could not run or see the interface. A build is
+            not a visual check.
+
+export verification-guidance ApiVerification:
+    discipline: Verification
+    summary:
+        Verifying APIs and data systems: contracts, errors, state, persistence,
+        concurrency.
+    brief:
+        Check that each operation accepts and returns what the specification
+        says, including status codes and error shapes, and that invalid input,
+        missing resources, conflicts and dependency failures give the
+        specified result. Confirm data survives what it must and failed
+        operations leave no partial state. Where the system is concurrent,
+        test two writers, a retry and an interrupted operation. Ensure
+        existing clients and stored data keep working, or that the
+        specification defines their migration.
+    words: [api, endpoint, http, rest, graphql, rpc, database, persistence, storage, migration, schema, queue, cache, transaction, protocol]
+    dependencies: [axum, actix-web, rocket, warp, hyper, tonic, reqwest, sqlx, diesel, rusqlite, sea-orm, redis, express, fastify, koa, next, prisma, typeorm, drizzle-orm, flask, django, fastapi, sqlalchemy]
+    checks:
+        - Contract: each operation accepts and returns what the specification
+            says, including status codes and error shapes.
+        - Errors: invalid input, missing resources, conflicts and failures of a
+            dependency give the specified result.
+        - State transitions and persistence: data survives what it must survive,
+            and a failed operation leaves no partial state.
+        - Concurrency where the system has it: two writers, a retry, an
+            operation that a cancel interrupts.
+        - Compatibility: existing clients and stored data keep working, or the
+            specification says how they migrate.
+
+export verification-guidance PerformanceVerification:
+    discipline: Performance
+    summary:
+        Verifying performance with representative measurements, cold and warm.
+    brief:
+        Measure on a representative workload whenever performance matters, and
+        never claim an improvement without a measurement. Keep cold and warm
+        behaviour apart, separating the first run and caches from the steady
+        state. Locate the bottleneck with a profiler or timing before
+        optimizing. Keep runtime performance separate from the speed of the
+        build and test cycle.
+    words: [performance, latency, throughput, benchmark, fps, slow, fast, memory]
+    checks:
+        - Measure when performance matters, on a representative workload. Do not
+            claim an improvement without a measurement.
+        - Keep cold and warm behaviour apart: the first run, caches, and the
+            steady state.
+        - Find the bottleneck with a profiler or timing before you optimize.
+        - Keep runtime performance apart from the speed of the build and test
+            cycle.
+
+export verification-guidance AdversarialReview:
+    discipline: Verification
+    summary: A deeper review that searches for significant defects in one area.
+    brief:
+        Read the focus area completely along with what it depends on. For each
+        requirement, ask how the code could fail through unusual input,
+        ordering, concurrency, dependency failure, limits or unconsidered
+        states, and try to construct a concrete failing case from the code or
+        a permitted check. A suspicion without a case is a risk, not a defect.
+        Hunt missing behaviour as hard as wrong behaviour, and report only
+        what you can support.
+    roles: [reviewer]
+    tasks: [adversarial]
+    method:
+        - Read the focus area of the brief completely, with what it depends on.
+        - For each requirement, ask how the code could fail it: unusual input,
+            ordering, concurrency, failure of a dependency, a limit, a state the
+            author did not consider.
+        - Try to construct a concrete failing case for each suspicion, from the
+            code or by a permitted check. A suspicion without a case is a risk,
+            not a defect.
+        - Look for missing behaviour as hard as for wrong behaviour.
+        - Still report only what you can support, at a proportionate
+            significance.

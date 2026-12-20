@@ -2,7 +2,7 @@
 
 ## Description
 
-Command invokable by the cli by running piton <command>
+Slices like [Slice](../tooling/cli/Slice.md#slice), and cites what one adapter's build compiles instead of the source.
 
 ## Command Name
 
@@ -22,7 +22,7 @@ adapter: A Belay target the project builds, like `claude-code`. The slice cites 
 
 ## Plugin
 
-Added by the Belay plugin. It slices like [Slice](../tooling/cli/Slice.md#slice), and cites what one adapter's build compiles instead of the source.
+Added by the Belay plugin.
 
 ## Citing
 

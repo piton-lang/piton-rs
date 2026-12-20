@@ -5,4 +5,5 @@ export test Update:
         You should be able to run `piton --update` and it'll self-update from
         whatever the latest release is.
 
+    against: both
     tags: [update]

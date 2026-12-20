@@ -1,0 +1,524 @@
+use @piton/guidance
+
+// The build entries of the Rust package: Cargo, rebuilds, disk and build scripts.
+// Only RustBuild is selected. The other entries wait for retrieval.
+
+export domain-guidance RustBuild:
+    discipline: BuildSpeed
+    companions: [TargetDirectory, CargoTimings, RebuildCauses, CompileCost, CargoInvestigation]
+    summary:
+        Slow Rust builds, rebuilds after tiny edits, slow relinking or a growing
+        target directory: where to start.
+    brief:
+        Measure what Cargo did before changing anything, and name the build kind
+        and the phase that costs the time. An unchanged build that compiles
+        anything is a rebuild problem, a cheap check followed by a slow link is
+        a linking problem, and a slow first build is about dependencies and
+        features. Never run cargo clean, delete the target directory or edit
+        global Cargo configuration to diagnose. Claim faster builds only with
+        before and after measurements of the same build kind.
+    roles: [implementer, reviewer]
+    words: [relink, relinking, rebuild, rebuilds, rebuilding, recompile, recompiles, recompiling, incremental, timings, rustflags, linker, compile time, compilation takes, compile takes, slow build, build time]
+    practice:
+        Measure what Cargo did before you change anything. Name the build kind
+        (first build, unchanged second build, or one edited file) and the phase
+        that costs the time. An unchanged build that compiles anything is a
+        rebuild problem, a cheap check followed by a slow link is a linking
+        problem, and a slow first build is about dependencies and features. Each
+        needs a different fix.
+
+        Keep the warm cache: it is your evidence and the developer's time. Do
+        not run cargo clean, delete a target directory or edit global Cargo
+        configuration to diagnose. Ordinary feature work does not justify a
+        build-tuning campaign. Tune when the user asks or when the build blocks
+        the task.
+    reviewer:
+        Ask for before and after measurements of the same build kind, and read a
+        claim of faster builds without them as a guess.
+    see: [@{BuildAnatomy}, @{CargoInvestigation}, @{CargoTimings}, @{RebuildCauses}, @{TargetDirectory}, @{CompileCost}, @{BuildScripts}, @{SpecDataInBuild}]
+
+export practice BuildAnatomy:
+    discipline: BuildSpeed
+    summary:
+        Where Rust build time goes: first build, unchanged build and one-file
+        edit; build scripts, proc macros, type checking, codegen, linking, test
+        binaries.
+    brief:
+        Measure the first build, an unchanged second build and a one-file edit
+        separately, with the same command and profile, and report which kind is
+        slow. If cargo check is fast and cargo build is slow, the cost is in
+        codegen or linking. An edit in a crate low in the graph reruns rustc for
+        every dependent crate and relinks every binary, so it costs more than
+        the same edit in the binary crate. A slow cargo test can be a fast build
+        followed by slow tests.
+    roles: [implementer, reviewer]
+    words: [codegen, linking, monomorphization]
+    phases:
+        - Resolution and download read Cargo.lock and fetch crates. They cost
+            time once per lock change and need the network. A build that prints
+            Updating or Downloading on each run has a lock file or registry
+            problem, not a compiler problem.
+        - A build script is compiled, then run. Its run can cost more than its
+            compile, and it runs again whenever one of its declared inputs
+            changes (BuildScripts).
+        - A procedural macro crate compiles for the host and runs inside rustc.
+            Every crate that uses it waits for it, so syn-heavy derive crates
+            often sit on the critical path of a first build.
+        - The front end parses, expands macros, resolves names and checks types
+            and borrows. cargo check stops here. If check is fast and build is
+            slow, the cost is in the next two phases.
+        - Code generation lowers to LLVM and emits object code. Generic code
+            pays once per concrete instantiation (CompileCost).
+        - Linking joins the objects of a final binary. Each edit anywhere in the
+            graph relinks every binary that depends on the edited crate. Debug
+            information makes the link larger.
+        - Tests add binaries. Each file in tests/ is its own crate with its own
+            link, and the unit tests of a library are another. Doc tests compile
+            separately; the edition and the toolchain decide how they are
+            grouped.
+        - Execution is the last phase. A slow cargo test can be a fast build
+            followed by slow tests: look at when the first test starts.
+    buildKinds:
+        - The first build is dominated by the number of dependencies, their
+            features, proc macros, build scripts and available parallelism.
+            Incremental compilation does not help it.
+        - An unchanged second build should report every unit as fresh and finish
+            quickly. Any unit that compiles again is a rebuild to explain
+            (RebuildCauses).
+        - A one-file edit recompiles the edited crate incrementally, then Cargo
+            runs rustc again for each crate that depends on it, then it relinks.
+            Incremental compilation limits the work in those crates but does not
+            remove it. So an edit in a crate low in the graph costs more than
+            the same edit in the binary crate.
+    checks:
+        Measure each kind separately, with the same command and profile. For an
+        edit, change one function body in a representative file, build, and
+        record which units compiled (cargo build -v lists them) and how long
+        check, build and the link took. Report the kind that is slow; "the build
+        is slow" without the kind leads to the wrong fix.
+
+export practice CargoInvestigation:
+    discipline: BuildSpeed
+    summary:
+        Inspecting a Cargo workspace before build tuning: settings, target
+        directory, active features, toolchain; what cargo check -p, cargo tree
+        and --timings can and cannot show.
+    brief:
+        Before running anything that changes the setup, read the root Cargo.toml
+        and its profiles, every .cargo/config.toml including the one in
+        CARGO_HOME, RUSTFLAGS and other CARGO variables, the toolchain, and who
+        shares the target directory. cargo check -p shows only front-end cost
+        and can enable a different feature set, rebuilding shared dependencies.
+        cargo tree shows why a feature is on, not its cost, and --timings shows
+        what compiled, not why. Never switch toolchain to get a flag, because
+        that makes the build cold.
+    roles: [implementer, reviewer]
+    words: [rustflags, toolchain]
+    inspect:
+        Read the setup before you run anything that changes it.
+
+        - The workspace: the root Cargo.toml, its members and default-members,
+            its resolver and its profiles. Cargo reads profiles only from the
+            workspace root.
+        - The settings: .cargo/config.toml in the working directory and its
+            parents, and config.toml in CARGO_HOME, which applies to every
+            project of the user. Then the environment: RUSTFLAGS,
+            CARGO_ENCODED_RUSTFLAGS, CARGO_TARGET_DIR, CARGO_INCREMENTAL and any
+            CARGO_BUILD_ or CARGO_PROFILE_ variables.
+        - The toolchain: rust-toolchain.toml, rustup show where rustup is used,
+            and rustc -vV. A toolchain change makes every crate cold.
+        - The target directory: where it is (the default is target/ at the
+            workspace root), its size, and which other tools or worktrees share
+            it (TargetDirectory).
+    commands:
+        - cargo check -p NAME type-checks one package and what it depends on. It
+            tells you whether the front end is slow. It says nothing about
+            codegen or linking. It can enable a different feature set from a
+            whole-workspace build, so it may rebuild shared dependencies, and
+            switching between the two can rebuild them each time.
+        - cargo tree -e features -i CRATE shows which packages enable which
+            features of CRATE. It tells you why a heavy feature is on, not what
+            it costs.
+        - cargo tree -d lists crates in more than one version. Each version
+            compiles separately on a first build. It shows only the host
+            platform unless you pass --target all, and it does not show whether
+            a duplicate is expensive.
+        - cargo build --timings (also cargo check --timings) records one run as
+            an HTML report (CargoTimings). It shows what compiled and when, not
+            why it compiled.
+        - cargo build -v prints each unit as fresh or compiled. Recent Cargo
+            versions add a Dirty line with the reason, such as a changed file or
+            changed rustflags. Older versions need the fingerprint log
+            (RebuildCauses).
+        - Focused tests build less: cargo test -p NAME --lib for unit tests, or
+            cargo test -p NAME --test FILE for one integration test file, with a
+            test name filter. A plain cargo test links every test binary of the
+            selection.
+    versions:
+        Flags change between releases. Check a flag in cargo help for the
+        installed version before you depend on it; -Z flags need nightly. Do not
+        switch toolchain to get a flag: the switch makes the build cold and
+        changes the thing you measure.
+
+export practice CargoTimings:
+    discipline: BuildSpeed
+    summary:
+        Reading a cargo --timings report: the chain that delays completion,
+        build scripts, rebuilt units and idle cores; why the sum of crate times
+        misleads.
+    brief:
+        Start at the unit that finished last and walk back through what it
+        waited for, because that chain sets the wall-clock time. A long crate
+        that runs beside other units costs little, while a shorter crate on the
+        chain costs all of its time. Few active units with many waiting means a
+        serial chain, and units waiting for a CPU mean saturation, so remove
+        work instead of adding parallelism. A report of an unchanged build that
+        shows units is already a finding.
+    roles: [implementer, reviewer]
+    words: [timings]
+    reading:
+        cargo build --timings writes target/cargo-timings/cargo-timing.html and
+        keeps a timestamped copy of earlier runs next to it. Only the units that
+        compiled in that run appear, so a report of an unchanged build that
+        shows units is already a finding.
+
+        Start at the end. Find the unit that finished last, usually the binary
+        or the test binary, and walk back through what it waited for. Hovering a
+        unit highlights the units that its completion unblocked, so hover the
+        units that ended just before a unit started. That chain decides the
+        wall-clock time. A crate that takes a long time while other units run
+        beside it costs little; a shorter crate on the chain costs all of its
+        time.
+
+        Read the concurrency graph under the units. Long stretches where few
+        units are active and many wait for dependencies mean a serial chain: one
+        crate that most of the graph depends on, a proc macro, or a build script
+        (orange). Stretches where units wait for a free CPU mean the machine is
+        saturated, so more parallelism will not help; less work will. The bar of
+        a binary includes its link; a long binary bar with a short front end in
+        cargo check --timings points at codegen and linking.
+
+        Compare like with like: two runs of the same kind and command, because
+        units finish in a different order each time. Rustc's own threads during
+        codegen are not in the graph.
+    failureExample:
+        A report of a first build shows a derive crate at 8 seconds and the
+        agent proposes to remove the derive from the workspace. The bar ran
+        early, beside a dozen other units, and nothing waited for it. The chain
+        was the application crate: a long codegen bar after every other unit,
+        then the link. Every edit also recompiled and relinked that crate, so
+        the candidate to measure was there: a stable part split out of it, or
+        fewer generic instantiations in it.
+
+export practice RebuildCauses:
+    discipline: BuildSpeed
+    summary:
+        Cargo rebuilds after every tiny edit or on an unchanged build:
+        environment churn, build-script inputs, generated timestamps, feature
+        unification, profiles, flags and target triples.
+    brief:
+        Check an unchanged second build first. If a build script reruns or a
+        crate recompiles without an edit, find the reason in the Dirty lines of
+        cargo build -v or in the fingerprint log. Usual causes are tools that
+        share a target directory with different RUSTFLAGS or features, missing
+        or self-watching rerun-if-changed paths, generated output with
+        timestamps or unstable order, and switching between package and
+        workspace builds. Duplicate dependency versions do not cause rebuilds.
+        Never erase the warm cache with cargo clean.
+    roles: [implementer, reviewer]
+    words: [rebuild, rebuilds, rebuilding, recompiles, fingerprint]
+    situations: [edit build, edit compile, unchanged build, change recompile, build again, complete build, full build, entire build]
+    whenEveryTinyEditIsSlow:
+        First look at what Cargo did on an unchanged second invocation. If a
+        build script runs again, or a crate compiles again, with no edit, you
+        have a rebuild cause to find. If the second build is a clean no-op and
+        only an edit is slow, look at the crates downstream of the edit and at
+        the link (BuildAnatomy). For a script that runs each time, check whether
+        it watches its own output, a broad directory or an environment variable
+        that changes between runs. If generated Rust contains a timestamp or an
+        unstable order, remove that churn before you change crate boundaries.
+        Then make one controlled edit before and after the fix, and record what
+        actually rebuilt. Do not erase the warm-cache evidence with cargo clean.
+    causes:
+        - Environment churn. Two tools build in the same target directory with
+            different RUSTFLAGS, features or variables: the terminal and the
+            editor's check, or a script that exports a variable. Each tool
+            invalidates the other's work, so builds alternate between fast and
+            slow. A variable read by env! or by a rerun-if-env-changed line has
+            the same effect when its value changes between runs.
+        - Build-script inputs. A rerun-if-changed path that does not exist makes
+            the script run on each build. A script without any rerun-if line
+            runs again when any file of the package changes. A script that
+            watches a directory it writes into triggers itself.
+        - Generated output that changes on each run: a timestamp, a random seed,
+            a hash map iteration order or an absolute path. The bytes change, so
+            every dependent crate compiles again.
+        - Feature unification. Building one package and then the whole workspace
+            can enable different features of a shared dependency, and that
+            dependency and everything above it compile again on each switch.
+            Keep the command the same while you iterate.
+        - Profiles, flags and targets. Release and dev builds are separate. A
+            changed profile setting, RUSTFLAGS value or toolchain invalidates
+            every crate. An explicit --target, even the host triple, builds into
+            its own directory. Switching back later may or may not find the old
+            artifacts; either way, the first build under new settings is cold
+            and the disk grows.
+        - Duplicated dependency versions make first builds longer; they do not
+            cause rebuilds. Do not chase them for an incremental problem.
+        - A background process that touches files, such as a formatter on save
+            or a file sync tool, changes timestamps and triggers work.
+    diagnose:
+        Recent Cargo prints the reason for each rebuilt unit in a Dirty line of
+        cargo build -v. Where it does not, set CARGO_LOG to the fingerprint
+        module at info level for the build that should have been fresh. The
+        module path has changed between Cargo versions, so take it from the
+        Cargo FAQ entry on rebuilds for the installed version. The log explains
+        only the run that it records.
+
+export practice TargetDirectory:
+    roles: [implementer, reviewer]
+    discipline: BuildSpeed
+    summary:
+        A large or growing Rust target directory: incremental compilation versus
+        disk, who shares the directory, and targeted cleanup instead of deleting
+        caches.
+    brief:
+        Treat a large target directory as a working cache. Measure with du which
+        subdirectory grows and find who shares it, such as an editor, other
+        worktrees or CI, before proposing anything. Clean narrowly with cargo
+        clean -p, --profile or --target after --dry-run, and only with the
+        user's agreement, never the whole directory or ~/.cargo. Less debug
+        information or disabled incremental compilation trades debugging or edit
+        speed for disk, so propose it separately with measured sizes and in
+        project configuration.
+    words: [incremental, disk, target directory, enormous, huge, disk space, disk usage, target dir]
+    tradeoff:
+        Cargo spends disk to save build time. It keeps artifacts per profile,
+        target and configuration, incremental data for workspace crates in the
+        dev profile, and debug information by default in dev. A large target
+        directory is usually a working cache. Deleting it moves the cost to the
+        next build of every developer and agent that uses it.
+    inspect:
+        Measure before you propose anything. Use du on target/ and on its
+        subdirectories (debug/deps, debug/incremental, debug/build, release, any
+        directory named after a target triple) to see which part grows. Find out
+        who uses the directory: an editor, other worktrees through
+        CARGO_TARGET_DIR or build.target-dir, CI scripts. Growth in one profile
+        or triple that nobody uses any more is a different finding from growth
+        in the active dev build.
+    actions:
+        - Reuse on purpose. Worktrees of one repository can share a target
+            directory to avoid cold builds, at the cost of a lock: concurrent
+            builds wait for each other. Separate directories avoid the wait and
+            cost disk. Choose with the user, and write it in project
+            configuration, not in the user's global Cargo config.
+        - Clean narrowly, and only with the user's agreement. cargo clean -p
+            NAME, --release, --profile NAME, --target TRIPLE and --doc remove
+            one part; --dry-run shows what would go. Never delete ~/.cargo,
+            other projects' target directories, or the whole target directory as
+            a routine step. Recent Cargo cleans its global download cache by
+            itself.
+        - Smaller artifacts are a project decision. Less debug information in
+            the dev profile shrinks the directory and the link, but it changes
+            the debugging experience for everyone. Propose it with the measured
+            size; do not slip it into an unrelated change.
+        - Incremental compilation costs disk and saves rebuild time. Turning it
+            off to save space makes each edit slower. Cargo turns it off by
+            default when the CI variable is set.
+
+export practice CompileCost:
+    discipline: BuildSpeed
+    summary:
+        Rust compile cost of public API churn, generic instantiation, large
+        derives and broad features; non-generic inner functions; when not to
+        switch to dyn or split crates.
+    brief:
+        Keep frequently edited code out of crates that many others depend on,
+        since a change to public API reruns rustc for every dependent. Move a
+        large generic body into a non-generic inner function when several caller
+        types instantiate it, but not for a tiny body or one caller type. Check
+        cargo tree -e features before disabling a default feature. Do not switch
+        generics to dyn or split modules into crates by default, and measure the
+        build kind a change should improve before and after.
+    roles: [implementer, reviewer]
+    words: [monomorphization, instantiation, generics, compile time, dependencies, dependency]
+    costs:
+        - Public API churn. A change to what a crate exports makes rustc run
+            again for every crate that depends on it. Keep frequently edited
+            code in the crate that uses it, or behind a stable interface.
+        - Generic instantiation. Each concrete type of a generic function gets
+            its own copy in codegen, in the crates that use it. A large generic
+            body called with many types multiplies the work. Tools such as cargo
+            llvm-lines, if installed, show which functions emit the most code.
+        - Large derives. Serde, clap and similar derives expand into a lot of
+            code for each type. Many derived types in a crate that changes often
+            cost on each edit.
+        - Broad features. A default feature of a dependency can pull in crates
+            and proc macros the project never calls. Check with cargo tree -e
+            features before you turn one off, and confirm the project builds and
+            tests pass without it.
+    innerFunction:
+        When a generic wrapper only converts its argument, move the body into a
+        non-generic function. The body then compiles once, and only the thin
+        conversion is instantiated per type. The standard library's fs::read is
+        written this way.
+
+        ```rust
+        \\\
+        use std::path::Path;
+
+        pub fn load_config(path: impl AsRef<Path>) -> std::io::Result<Config> {
+            fn inner(path: &Path) -> std::io::Result<Config> {
+                let text = std::fs::read_to_string(path)?;
+                Ok(Config::parse(&text))
+            }
+            inner(path.as_ref())
+        }
+        \\\
+        ```
+
+        The fragment assumes a Config type with a parse function. It pays when
+        the body is large and the callers use several types. For a two-line body
+        or one caller type, it adds noise for no gain.
+    limits:
+        Do not replace generics with trait objects by default: dyn changes the
+        API, adds indirect calls and can block inlining in hot code
+        (RustHotPaths covers hot code). Do not split every module into a crate:
+        each crate adds a unit, a metadata step and a dependency edge, and a
+        split helps only when it takes frequently edited code off the chain or
+        out of the recompiled set. Before such a change, name the expected
+        benefit, measure the build kind it should improve, and measure again
+        after.
+
+export practice BuildScripts:
+    discipline: BuildSpeed
+    summary:
+        Deterministic Rust build.rs: complete rerun-if-changed and
+        rerun-if-env-changed inputs, added or missing files, output written only
+        on change; a script rerun versus recompilation and relinking.
+    brief:
+        Declare with rerun-if lines every file, listed directory and environment
+        variable the script reads, and nothing more. Cargo does not expand
+        globs, and a missing watched path reruns the script on every build, so
+        watch the narrowest real directory and never one the script writes into.
+        Write to OUT_DIR only when the content changes, with sorted,
+        deterministic bytes and no timestamps. A script rerun, a regeneration, a
+        recompilation and a relink are separate events, so observe each before
+        claiming work is skipped.
+    roles: [implementer, reviewer]
+    words: [rerun, buildscript]
+    situations: [compile time data, compile time constant, build time data, build generate]
+    inputs:
+        Declare every input that the output depends on, and nothing more.
+
+        - Each file that the script reads, including files reached through
+            imports. For Piton sources, piton-build declares each file that
+            piton compile reports as a dependency, so a hand-written list of the
+            entry files is not needed and is usually incomplete.
+        - A directory that the script lists, so that an added or removed file
+            reruns the script. Cargo scans a watched directory recursively by
+            modification time, so watch the narrowest directory, never the
+            package root or a directory that the script writes into.
+        - Each environment variable that the script reads, with
+            rerun-if-env-changed. Variables that Cargo sets for the script, such
+            as TARGET, need no line.
+        - Without any rerun-if line, Cargo reruns the script when any file of
+            the package changes. One line switches to the declared list.
+    failureExample:
+        A script prints rerun-if-changed for assets/*.json. Cargo does not
+        expand globs, so it watches a path that does not exist, and a missing
+        path makes the script run on every build. The same happens when the
+        script watches a file that it creates only sometimes. Watch the assets
+        directory instead, and fail with a clear message when a required file is
+        missing.
+    output:
+        - Write into OUT_DIR, and only when the content changes: compare the new
+            text with the file and skip the write when they are equal
+            (piton-build has write_if_changed). An unchanged file keeps its
+            modification time.
+        - Make the bytes depend only on the inputs. Sort directory listings
+            (read_dir has no defined order), iterate a BTreeMap or a sorted list
+            instead of a HashMap, and leave out timestamps, random values, user
+            names and host names.
+        - Keep checkouts portable: build paths from CARGO_MANIFEST_DIR, use
+            forward slashes in generated relative paths, and do not put an
+            absolute path into a file that is committed.
+        - The cargo:: prefix needs Rust 1.77 or later. A crate with an older
+            minimum Rust version uses the single-colon form.
+    fourEvents:
+        A script rerun, a regeneration, a recompilation and a relink are
+        separate events. Observe each one before you promise that a change
+        skips work: cargo build -v shows whether the script ran and which units
+        compiled; a hash of the generated file before and after shows whether it
+        was regenerated with new bytes; the modification time of the final
+        binary shows the relink. Cargo's handling of a rerun whose output did
+        not change depends on its fingerprinting, so report what the installed
+        toolchain did, not what it should do.
+
+export practice SpecDataInBuild:
+    discipline: SpecificationDesign
+    summary:
+        Spec-defined palettes, strings, shortcuts or tables compiled into Rust
+        with piton-build: invalid values, stale snapshots, and proof that a
+        changed value reaches the generated code.
+    brief:
+        Compile spec-owned structured data such as palettes, string tables and
+        shortcuts with piton-build in the build script, mapping each value to a
+        native Rust type and writing with write_if_changed into OUT_DIR, and
+        extend an existing script instead of adding a mechanism. Reject invalid
+        or unknown values with the Export error and never fall back to a
+        default. Use the generated names everywhere and delete the typed copies.
+        Keep a snapshot only when the project decided to build without the Piton
+        compiler; then commit it with every spec edit the build reads. Show a
+        changed value in the generated constant.
+    roles: [implementer, reviewer]
+    words: [palette, shortcuts, snapshot]
+    when:
+        Use build-time generation for structured data that the specification
+        owns and the code reuses: a palette, a string table, shortcut bindings,
+        a table of limits. For one incidental constant, a constant with a
+        landmark comment that names the declaration is enough (SpecificationData
+        in the bundled library describes both forms). If the crate already has a
+        build script with piton-build, extend it instead of adding a second
+        mechanism.
+    mechanism:
+        - The function Export::load_without_snapshot runs piton compile with
+            --dependencies on the source file, declares each Piton file that the
+            values come from as a rerun-if-changed input, and declares the PITON
+            variable that names the program.
+        - A snapshot path is for a project that decided to build without the
+            Piton compiler. Each build with Piton then writes a JSON snapshot of
+            the values and a fingerprint of each dependency file. Commit it. A
+            build without Piton reads the snapshot, and fails when a dependency
+            changed after the snapshot was made.
+        - The build script chooses the native types: rust::hex_bytes for a
+            colour, a Duration for milliseconds, an enum for a closed set of
+            names. It writes with write_if_changed into OUT_DIR, and a module
+            includes the file. The application has no Piton dependency at run
+            time and reads plain constants, so runtime performance is the same
+            as with hand-written constants. Do not replace them with data parsed
+            at startup.
+    invalidValues:
+        Check each value in the script and return the error of the Export (its
+        error method names the file and the value path). Match a closed set of
+        names exhaustively and reject the unknown ones. Never fall back to a
+        default colour or an empty string: a fallback turns a typo in the
+        specification into a silent visual bug.
+    staleSnapshots:
+        Any edit of a dependency file, even of prose, changes its fingerprint
+        and so the snapshot. A spec change committed without its refreshed
+        snapshot builds on a machine with Piton and fails on one without it,
+        such as CI. Commit the two together, and treat a snapshot diff in review
+        as expected for every spec edit that the build reads.
+    demonstrate:
+        - Change one colour in the specification, build, and show the new
+            constant in the generated file (it is in the out directory of the
+            package under target/debug/build) and in the snapshot.
+        - Edit only a description in a file that the build reads. Show that the
+            script ran, that a hash of the generated file is identical before
+            and after, and that only the snapshot changed. Then report what
+            cargo build -v says about recompilation; do not assume it.
+        - Edit a file that is not in the snapshot's dependency list, and show
+            that the script did not run.
+        - Make one value invalid and show the error that names the file and the
+            path. Restore it.

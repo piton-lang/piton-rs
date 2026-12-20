@@ -1,0 +1,12 @@
+use @piton/config
+use @piton/packaging
+
+// The guidance package go. Install it with piton tether guidance:go.
+export piton-config Config:
+    root: ./lib
+    packages:
+        - {Package}
+
+piton-package Package:
+    name: guidance-go
+    root: ./lib

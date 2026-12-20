@@ -1,0 +1,15 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline WebInterfaces:
+    within: InterfaceWork
+    summary:
+        Web interfaces: semantic HTML, CSS layout, browser behaviour, forms,
+        routing and web accessibility.
+    dependencies: [react-dom, vue, svelte, solid-js, preact, nuxt, astro]
+    // The window of an Electron or a Tauri application is a web page.
+    technologies: [electron, tauri]
+    words: [browser, frontend, front-end, css, html, web page, website, web app, web application]
+    implies: [VisualDesign, InteractionDesign]
+    entries: [WebUi]
+    package: guidance-web

@@ -1,0 +1,34 @@
+use @piton/guidance
+
+
+export practice Kde2:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of KDE 2 on Linux around 2002: warm beige controls, a bright
+        blue title, a photo backdrop and a full panel at the bottom.
+    brief:
+        Use warm beige surfaces with thin bevels and a bright blue window frame.
+        Put one panel at the bottom with a menu, launchers, numbered desktops,
+        windows and a digital clock.
+    roles: [author, implementer, reviewer]
+    words: [kde 2, kde2, kde 2.2, old kde]
+    structure:
+        - The title bar has the icon and a pin at the left, then the title, and
+            square buttons at the right.
+        - The panel has a menu button, small launchers, numbered boxes for the
+            desktops, the list of windows, small status icons and a clock like a
+            segment display.
+    controls:
+        - Buttons are beige with a thin bevel, and the default button has a dark
+            outline. Check boxes have an X.
+    palette:
+        - The colour #E2DCCE is for controls and panels, with #BCB7AB as the
+            shade.
+        - The colour #4670E9 is for the active frame, and #D5DEEE for a page
+            with a message.
+    type:
+        - Helvetica in a small size is for all text, and bold for important
+            names.
+    icons:
+        - Icons are bright objects in perspective with a soft shadow.

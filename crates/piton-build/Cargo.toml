@@ -1,0 +1,11 @@
+[package]
+name = "piton-build"
+description = "Turns resolved Piton values into native constants at build time"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# Source order of keys makes the output follow the specification.
+serde_json = { version = "1", features = ["preserve_order"] }

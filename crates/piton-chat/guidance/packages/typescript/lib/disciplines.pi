@@ -1,0 +1,13 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline TypeScriptEngineering:
+    within: LanguagesAndRuntimes
+    summary:
+        TypeScript and JavaScript: types for invariants, modules, errors,
+        runtime boundaries, Node, Vite and Vitest.
+    languages: [typescript, javascript]
+    dependencies: [vite, vitest, tsx, typescript]
+    words: [typescript, javascript, node.js, nodejs, deno, vite, vitest, tsconfig]
+    entries: [TypeScript, NodeRunsTypeScript, ViteAndVitest]
+    package: guidance-typescript

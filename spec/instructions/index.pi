@@ -1,2 +1,3 @@
 from ./Comments export CommentLanguage
 from ./Commits export CommitAttribution
+from ./Specification export SpecificationFirst

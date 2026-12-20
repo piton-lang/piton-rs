@@ -18,18 +18,31 @@ piton --version, and the version the language server reports to an editor, is th
 piton --update replaces the piton that runs with the latest release, from the same place install.sh installs from: the GitHub releases of piton-lang/piton-rs, or PITON_DOWNLOAD_BASE when it is set. It finds the latest version from the redirect of releases/latest, downloads the archive the edge build publishes for this platform and architecture, checks it against its sha256 file, and puts the binary in the archive where the running piton is. The new binary is written beside the old one and renamed over it, so a failed update leaves the old one working; on Windows the old one is moved aside first, and on macOS the quarantine flag is cleared. Its outcome names the old and new versions. When piton is already the latest release, or newer than it, nothing is replaced and the outcome says so. It downloads with curl or wget and unpacks with tar or unzip, as install.sh does, and fails with an error naming what is missing when none is installed.
 --update is a flag of piton itself, not a command, and takes no command with it. It is not [Update](./package-management/Update.md#update), which updates the project's packages and never the piton binary.
 
+## Without Command
+
+`piton` alone opens [Chat](./Chat.md#chat), as `piton chat` does, when stdin and stdout are terminals. Else it prints the help, so a script never waits for an interface. `piton --help` always prints the help.
+
 ## Commands
 
+- [Associations](./Associations.md#associations)
+- [Baseline](./Diff.md#baseline)
 - [Build](./Build.md#build)
+- [Chat](./Chat.md#chat)
 - [Check](./Check.md#check)
 - [Compile](./Compile.md#compile)
+- [Diff](./Diff.md#diff)
 - [Format](./Format.md#format)
+- [GuidancePreview](./Guidance.md#guidance-preview)
+- [GuidanceStatus](./Guidance.md#guidance-status)
 - [Loc](./Loc.md#loc)
 - [Lsp](./Lsp.md#lsp)
+- [Mcp](./Mcp.md#mcp)
 - [PluginsCli](./Plugins.md#plugins-cli)
+- [Query](./Query.md#query)
 - [Reach](./Reach.md#reach)
 - [Remove](./package-management/Remove.md#remove)
 - [Slice](./Slice.md#slice)
+- [Source](./Associations.md#source)
 - [Tether](./package-management/Tether.md#tether)
 - [Untether](./package-management/Untether.md#untether)
 - [Update](./package-management/Update.md#update)

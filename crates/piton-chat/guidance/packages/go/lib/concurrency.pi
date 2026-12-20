@@ -1,0 +1,67 @@
+use @piton/guidance
+
+// Goroutine owners, context lifetimes, early exit and errgroup.
+export practice GoConcurrency:
+    discipline: GoEngineering
+    summary:
+        Go goroutine leaks and context cancellation: blocked senders after an
+        early return, errgroup, pipelines and context lifetimes.
+    roles: [implementer, reviewer]
+    languages: [go]
+    words: [goroutine, goroutines, channel, channels, errgroup, pipeline, waitgroup, leak, leaks]
+    ownership:
+        Before you write go func, name the code that waits for the goroutine
+        and the event that ends it. A goroutine blocked forever on a send or a
+        receive is a leak: it holds its memory and everything it references,
+        and nothing reports it. The engineering entry ResourceOwnership covers
+        the general rule; this entry covers the Go mechanics.
+    earlyExit:
+        The common leak is a consumer that stops early. It returns on the
+        first error or the first match, and the producer blocks on its next
+        send with nobody to receive. Let every send also watch for
+        cancellation, and let the consumer cancel when it leaves. A buffer as
+        large as the number of sends also frees the senders, but only when
+        that number is known in advance. Only the sender closes a channel; a
+        second close or a send after close panics.
+    example:
+        ```go
+        \\\
+        // Fragment. The producer stops when the consumer cancels ctx.
+        func produce(ctx context.Context, items []Item) <-chan Item {
+            out := make(chan Item)
+            go func() {
+                defer close(out)
+                for _, it := range items {
+                    select {
+                    case out <- it:
+                    case <-ctx.Done():
+                        return
+                    }
+                }
+            }()
+            return out
+        }
+        // Consumer: ctx, cancel := context.WithCancel(parent)
+        // defer cancel() ends the producer on every return path.
+        \\\
+        ```
+    contexts:
+        Pass the context as the first parameter and do not store it in a
+        struct. Call the cancel function of every derived context, usually
+        with defer; go vet reports a lost cancel. A request context ends with
+        the request, so work that must outlive it needs its own owner and
+        lifetime. Since Go 1.21, context.WithoutCancel keeps the values but
+        drops the cancellation. Do not reach for context.Background deep in
+        a call chain to escape a deadline.
+    errgroup:
+        golang.org/x/sync/errgroup runs a group of goroutines and returns the
+        first error from Wait. With WithContext, the derived context is
+        cancelled when the first function fails, so the others stop only if
+        they watch that context. SetLimit bounds how many run at once. A
+        plain sync.WaitGroup fits work that cannot fail; Go 1.25 adds
+        WaitGroup.Go, so check go.mod before you use it.
+    checks:
+        - Run go test -race on the changed packages.
+        - Test the early exit: a consumer that stops after the first item,
+            then assert that the producer goroutine ends, with the leak
+            checker the project already uses or by a count of goroutines.

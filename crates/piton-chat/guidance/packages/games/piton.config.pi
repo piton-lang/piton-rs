@@ -1,0 +1,14 @@
+use @piton/config
+use @piton/packaging
+
+// The guidance package games. Install it with piton tether guidance:games.
+export piton-config Config:
+    root: ./lib
+    packages:
+        - {Package}
+
+piton-package Package:
+    name: guidance-games
+    root: ./lib
+    dependencies:
+        - guidance:graphics

@@ -1,0 +1,12 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline WgpuDevelopment:
+    within: GraphicsAndGeometry
+    summary:
+        Knowledge of wgpu: surfaces, pipelines, bind groups, buffers and WGSL.
+    dependencies: [wgpu]
+    words: [wgpu, wgsl, bind group, render pipeline]
+    implies: [Rendering]
+    entries: [Wgpu]
+    package: guidance-wgpu

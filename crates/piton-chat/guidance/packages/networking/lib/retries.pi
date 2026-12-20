@@ -1,0 +1,73 @@
+use @piton/guidance
+
+// When a repeat of a remote call is safe, and how to space repeats.
+export practice RetryDecisions:
+    discipline: NetworkServices
+    summary:
+        Retry, timeout and backoff decisions: idempotency keys, jitter, retry
+        budgets and the unknown outcome after a write times out.
+    roles: [implementer, reviewer]
+    situations: [effect once, exactly once, process twice, deliver twice]
+    words: [retry, retries, backoff, jitter, timeout, timeouts, idempotent, idempotency, duplicate, duplicated]
+    firstQuestion:
+        Ask whether a repeat can do the work twice. RFC 9110 defines GET,
+        HEAD, OPTIONS, PUT and DELETE as idempotent and says a client should
+        not retry other methods automatically unless it knows the repeat is
+        safe. Trust the method only when the server honours it. A POST becomes
+        safe to repeat when the API accepts an idempotency key: create the key
+        once per logical operation, before the first attempt, and send the
+        same key on every attempt. A key made inside the loop protects
+        nothing.
+    unknownOutcome:
+        A timeout, a reset connection or a 5xx after the request body was sent
+        leaves the outcome of a write unknown: the server may have committed
+        it. Do not report it as a failure. Repeat with the same key, or look
+        the operation up by a client reference before you repeat it, or show
+        the caller that the result is pending. A connection that failed before
+        the request was sent, such as a refused connect, is safe to repeat for
+        any method.
+    eligibility:
+        Retry connection failures, 503 and 429, and honour Retry-After when the
+        server sends it. Do not retry other 4xx responses. Give the whole call
+        one deadline that covers every attempt and the waits, and give the
+        connect step its own shorter timeout. Space attempts with exponential
+        backoff and random jitter, so clients that failed together do not
+        return together. Cap the attempts.
+    oneLayer:
+        Retry in one layer only. Many SDKs and HTTP clients already retry;
+        read the client configuration before you wrap it in a loop, because
+        nested loops multiply attempts against a service that is already
+        struggling. A retry budget, such as a token bucket that refills with
+        successes, stops a client from adding load during an outage.
+    safeDecision:
+        A GET of an order times out. The call is idempotent, so repeat it with
+        backoff inside the caller's deadline.
+    duplicatingDecision:
+        A POST that creates a payment times out after the server charged the
+        card. A loop that sends the request again charges twice. The fragment
+        below makes the key once and reuses it; without key support, do not
+        retry automatically and show the outcome as unknown.
+    example:
+        ```python
+        \\\
+        # Fragment (httpx). The key is made once, outside the loop.
+        # The header name comes from the API documentation.
+        # Status handling (503, 429, Retry-After) is left out.
+        key = str(uuid.uuid4())
+        for attempt in range(MAX_ATTEMPTS):
+            try:
+                r = client.post(url, json=payment, timeout=10.0,
+                                headers={"Idempotency-Key": key})
+                break
+            except httpx.TransportError:  # includes timeouts
+                sleep(random.uniform(0, min(CAP, BASE * 2 ** attempt)))
+        else:
+            raise PaymentOutcomeUnknown(key)
+        \\\
+        ```
+    checks:
+        - Use a fake server that commits the write and then delays the answer
+            past the timeout. Assert one effect on the server and the same key
+            on each attempt.
+        - Search for retry settings in the client library and in callers, so
+            that two layers do not both retry.

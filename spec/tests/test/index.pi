@@ -1,9 +1,12 @@
+use @piton/test
+
 use ./lib
 
 export test Implementation:
     expects:
         The test behaviour and implementation is via the Piton plugin
         architecture, and the implementation is in Typescript.
+    against: both
 
 export test ExtendsTestKeyword:
     expects:
@@ -11,6 +14,7 @@ export test ExtendsTestKeyword:
         example MyTest extends Test as my-test and whether a test is declared
         with `my-test` or `extends MyTest` it will still get picked up by the
         test framework.
+    against: both
 
 export test TestAnchor:
     expects:
@@ -18,7 +22,9 @@ export test TestAnchor:
         prepend to the test so we can provide a re-used preamble for what a text
         is about.  That will be sent along with the text and used for any fix
         prompts.
+    against: both
 
 export test RunningAgentAndModel:
     expects:
         The running agent and model should be displayed when tests are run.
+    against: both

@@ -1,0 +1,53 @@
+use @piton/guidance
+
+from ./SpecificationArchitecture import SpecificationArchitecture
+from ./WhatToSpecify import WhatToSpecify
+
+export practice IntentAndEmphasis:
+    discipline: SpecificationDesign
+    summary:
+        Keeping what matters most: the primary objective, a deliberately small
+        scope, exclusions and constraints, in the specification or the brief.
+    brief:
+        Keep the relative importance of the request, not only its
+        requirements. Write the defining quality of the product in an
+        objective property of the declaration of the application, a
+        deliberately small scope in scope, and what the user ruled out in
+        excludes. A priority of this operation alone, such as to work only on
+        the animation now, goes into the priority of the execution brief, and
+        an instruction such as to skip tests goes into the brief, never into
+        the specification.
+    roles: [author]
+    tasks: [prioritized, limited-scope, exclusions]
+    words: [primary goal, main challenge, defining quality, most important, deliberately minimal, out of scope]
+    see: [@{WhatToSpecify}, @{SpecificationArchitecture}]
+    text:
+        A request carries weight as well as content. "The functionality is
+        deliberately minimal; the challenge is visual fidelity" asks for a
+        small feature set and a demanding rendering. Recorded as equal
+        requirements, it loses the part that decides where the effort goes.
+
+        - objective: the quality or the outcome that defines the product, in
+            the words of the user, on the declaration of the application.
+        - scope: what stays deliberately small, so that the implementation does
+            not grow an architecture that the product does not need.
+        - excludes: what the user ruled out, so that it never comes back as a
+            requirement or a suggestion.
+        - Behaviour to preserve belongs in the declarations that own it, stated
+            as a requirement, such as the current frame time of a view.
+
+        Use these few properties on the declaration of the application or of a
+        feature, not on each declaration, and do not invent a priority that the
+        user did not express. Durable intent goes into the specification;
+        what the user wants first in this operation goes into the brief.
+    example:
+        ```piton
+        \\\
+        // spec/app.pi
+        export anchor TodoApp:
+            description: A desktop todo application. Tasks live in memory.
+            objective: Visual fidelity to realistic glass is the defining quality.
+            scope: The features stay minimal; create, edit, complete and delete tasks.
+            excludes: Persistence, accounts, synchronization and undo.
+        \\\
+        ```

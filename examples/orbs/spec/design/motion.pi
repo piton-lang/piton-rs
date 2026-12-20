@@ -1,0 +1,5 @@
+export anchor Motion:
+    description: The shared timing of animation. Durations are in milliseconds.
+    pulsePeriodMs: 4200
+    driftPixelsPerSecond: 12
+    easing: ease-in-out

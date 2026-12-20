@@ -1,0 +1,34 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline ModelFeatures:
+    within: ServicesAndData
+    summary:
+        Features that use a language model: requests, streaming, tools and
+        agents, typed output, cost, failures, safety and measurement of quality.
+    dependencies: ["@anthropic-ai/sdk", anthropic, openai, ai, langchain, ollama, rig-core, async-openai, "@modelcontextprotocol/sdk", mcp]
+    words:
+        - llm
+        - language model
+        - ai feature
+        - ai agent
+        - ai assistant
+        - chatbot
+        - chat with
+        - prompt
+        - embeddings
+        - rag
+        - openai
+        - anthropic
+        - claude api
+        - deepseek
+        - ollama
+        - mcp server
+        - tool calling
+        - structured output
+        - summarize with ai
+    synonyms:
+        - [llm, language model, ai model]
+        - [ai agent, agent loop, tool calling, function calling]
+    entries: [ModelRequests, ModelTools, ModelQuality]
+    package: guidance-ai

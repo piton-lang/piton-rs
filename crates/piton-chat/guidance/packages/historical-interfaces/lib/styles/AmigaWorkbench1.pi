@@ -1,0 +1,43 @@
+use @piton/guidance
+
+
+export practice AmigaWorkbench1:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Amiga Workbench 1 from 1985: four flat colours, blue ground,
+        white line frames and orange accents.
+    brief:
+        Use four flat colours only: blue, near-black, white and orange. Fill the
+        screen and the windows with the same blue, and draw frames and text in
+        white. Use no bevels, shadows or gradients.
+    roles: [author, implementer, reviewer]
+    words: [amiga, amiga workbench, workbench 1, amigaos, amiga style]
+    structure:
+        - One white bar crosses the top of the screen. It shows the system title
+            and the free memory, and has the two depth gadgets at the right.
+        - A window title bar has a close gadget at the left, the title after it,
+            and two depth gadgets at the right. Horizontal lines fill the rest
+            of the bar.
+        - A disk window has a vertical orange and dark gauge at its left edge
+            that shows how full the disk is. Scroll arrows are at the far ends
+            of the bars.
+    controls:
+        - A button is a blue rectangle with a white outline and white text.
+        - A selected choice becomes orange. A slider is an outlined box with a
+            small white triangle.
+        - Requesters and the Preferences screen have a near-black ground with
+            blue panels.
+    palette:
+        - The colour #0050A0 is the ground of the screen, the windows and the
+            buttons.
+        - The colour #F0F0F0 is for frames, text and title bars.
+        - The colour #000020 is for outlines and the ground of requesters.
+        - The colour #F08000 is for selection, gauges and the one warm part of
+            an icon.
+    type:
+        - One fixed-width bitmap font has tall, narrow letters. Labels are in
+            mixed case, without bold or italic.
+    icons:
+        - Icons are large, flat and frontal, such as a drawer, a disk and a bin.
+            They use the same four colours, with the label below.

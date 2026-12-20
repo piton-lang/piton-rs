@@ -194,7 +194,11 @@ pub struct SlowJob {
 impl SlowJob {
     pub fn run(self) -> SlowResult {
         let started = std::time::Instant::now();
-        let diagnostics = crate::analysis::slow_diagnostics(&self.compilation, &self.index, &self.reached);
+        let mut diagnostics = crate::analysis::slow_diagnostics(&self.compilation, &self.index, &self.reached);
+        // Implementation associations name files. A file that is not there
+        // is a warning at the property that names it.
+        let model = piton_query::Model::new(&self.compilation);
+        diagnostics.extend(piton_dev::associations::diagnostics(&model, &self.compilation.project.root));
         SlowResult {
             generation: self.generation,
             diagnostics,

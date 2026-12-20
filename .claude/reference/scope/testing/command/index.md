@@ -19,10 +19,11 @@ targets: Optional. Which tests to run: a test's name, or a file or directory hol
 ```
 agent: Which tool judges the tests [ claude | codex | opencode | muse ]
 model: The model that judges the tests, `-m` for short, given to the tool as `piton agent --model` gives it; given with no model, it lists the models of the agent and runs nothing; given a value that is not one of the models, it lists the models that contain it, else all of them, and runs nothing
-against: What every test is judged against [ spec | code | both ]
+against: What every test is judged against instead of what it says [ spec | code | both ]
 jobs: How many tests run at once
 serial: Run one test at a time, the same as `--jobs 1`
 list: Print the tests that would run, grouped by file, without running them
+json: Print each event as one JSON line
 tags: Only run tests whose tags match an expression, like `--tags "((save and editor) not slow) or smoke"`
 ```
 
@@ -105,6 +106,10 @@ Added by the test plugin, bundled with the compiler. Its arguments, below, are i
 ## List
 
 [TestListing](./Listing.md#test-listing)
+
+## Events
+
+[TestEvents](./Events.md#test-events)
 
 ## Colour
 

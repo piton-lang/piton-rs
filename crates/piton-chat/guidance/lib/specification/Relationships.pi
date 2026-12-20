@@ -1,0 +1,81 @@
+use @piton/guidance
+
+from ./Inheritance import Inheritance
+
+
+// piton: SpecificationAuthoring.ownership
+export practice Relationships:
+    discipline: SpecificationDesign
+    summary: Choosing a reference, inheritance, a copied value or no relation.
+    brief:
+        When anchors start to repeat text, find the cause: one uses the other,
+        both are types of one concept, or both need one value. A page needs data
+        and components, but a schema owns the fields and the components own
+        their appearance, so the page writes only how it uses them. A change of
+        a base or of a copied value marks each anchor below it as affected; a
+        reference does not.
+    roles: [author]
+    see: [@{Inheritance}]
+    choosing:
+        When anchors start to repeat text, find the cause and repair it. One
+        uses the other, both are types of one concept, or both need one value.
+        Anchors that are only in the same domain stay apart.
+    ownership:
+        An anchor does not hold everything that concerns it. A page needs data
+        and components, but a schema owns the fields, and the components own
+        their appearance and their keyboard control. The page refers to them and
+        writes only how it uses them.
+
+        ```piton
+        \\\
+        // spec/web/InvoicePage.pi
+        from ../shared/Invoice import Invoice
+        from ./components/DataTable import DataTable
+        from ./components/EmptyState import EmptyState
+
+        export anchor InvoicePage:
+            description: The page that shows the invoices of one customer.
+            data: Each row shows one @{Invoice}.
+            components:
+                - @{DataTable} shows the invoices.
+                - @{EmptyState} replaces the table when there are no invoices.
+            behaviour:
+                - The newest invoice is first.
+                - A click on a row opens the invoice.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/shared/Invoice.pi
+        export anchor Invoice:
+            description: One bill to a customer.
+            fields:
+                number: Whole number, unique, given in order.
+                date: The day on which the invoice was sent.
+                customer: The customer who pays.
+                total: Amount in whole cents.
+                paid: True or false. A new invoice is not paid.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/web/components/DataTable.pi
+        export anchor DataTable:
+            description: The table for lists of records in the web client.
+            behaviour: The arrow keys move between rows, and Enter opens a row.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/web/components/EmptyState.pi
+        export anchor EmptyState:
+            description: A short message in the place of an empty list.
+        \\\
+        ```
+    reach:
+        A relation also decides what a later change reaches. A change of a base
+        or of a copied value marks each anchor that extends or copies it as
+        affected. A change of an anchor that others only refer to does not.

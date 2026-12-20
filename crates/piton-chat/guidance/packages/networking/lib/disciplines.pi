@@ -1,0 +1,12 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline NetworkServices:
+    within: ServicesAndData
+    summary:
+        Knowledge of networking: HTTP clients and servers, timeouts, retries, websockets
+        and protocols.
+    dependencies: [reqwest, hyper, axum, actix-web, tonic, tokio-tungstenite, fastify, aiohttp, httpx, fastapi]
+    words: [http, https, websocket, endpoint, grpc, rest api, web server, http client]
+    entries: [Networking]
+    package: guidance-networking

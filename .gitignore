@@ -13,3 +13,9 @@ editors/zed/grammars/
 # The VS Code extension, packaged locally or by CI
 editors/vscode/*.vsix
 editors/vscode/dist/
+
+# Keys of a developer
+/.env
+
+# The usage ledger of Piton Chat
+/.piton/chat/

@@ -1,0 +1,68 @@
+use @piton/guidance
+
+from ./Relationships import Relationships
+
+export practice WhatToSpecify:
+    discipline: SpecificationDesign
+    summary:
+        What a specification covers, at which level of abstraction, and what it
+        leaves out.
+    brief:
+        Specify what the software is and does, and the decisions that shape the
+        result. Cover the purpose, the behaviour with its edge cases and
+        failures, the rules, examples at the boundaries, the interface and its
+        qualities, the data, and the technology where the user chose it or it
+        constrains the result. Leave out what the implementer decides and what
+        nobody asked for.
+    roles: [author, reviewer]
+    see: [@{Relationships}]
+    coverage:
+        Specify what the software is and does, and the decisions that shape the
+        result. The specification as a whole covers each of these as far as it
+        matters. Put each one in the anchor that owns it. One anchor does not
+        hold all of them, and an anchor never repeats what another one owns. See
+        Relationships for a page that refers to its data and its components.
+
+        - Purpose. What each part is for and who uses it, in one or two
+            sentences.
+        - Behaviour. What happens for each user action or input, the states, and
+            the outcomes. Include the edge cases and the failures that a user
+            would notice: empty input, limits, conflicts, lost connections,
+            invalid data, and a file that is damaged.
+        - Rules and invariants. What is always true, such as a balance that
+            never goes below zero, or titles that are unique within a list.
+        - Examples. A few concrete inputs and outputs where a rule is easy to
+            misread. Choose them at the boundaries.
+        - Interface and experience. Layout, appearance, feedback, motion, tone
+            and wording, for software with a user interface. Subjective
+            qualities are real requirements; describe them by what a person
+            sees, hears or feels. The values of the look have one owner, the
+            theme.
+        - Data. What the software keeps, for how long, and its persistence and
+            format when they matter.
+        - Technology and architecture. The language, frameworks, libraries,
+            algorithms and structure, when the user chose them, when the project
+            already uses them, or when they decide whether the result meets the
+            intent.
+        - Interfaces between parts. What each part provides to the others and
+            what it expects from them.
+        - Performance and quality targets, with numbers where possible.
+
+        Choose the level of abstraction deliberately. Say what must be true, and
+        leave how to the implementer, unless the how decides the outcome. The
+        panel refracts the scene behind it leaves the technique open. When the
+        user wants true refraction and a blur would not satisfy them, the
+        technique is part of the requirement and belongs in the specification.
+        Abstraction leaves out what does not matter. It is not vagueness about
+        what does.
+
+        Leave out these things.
+
+        - General engineering advice that fits each project, such as clean code,
+            good error handling or good tests.
+        - Step-by-step instructions, pseudocode, code, and function signatures
+            that the implementer can choose. A public interface or a file format
+            that others depend on is a requirement, not a detail.
+        - The history of the conversation. No phrases such as the user now
+            wants, updated, new, previously or instead. Write the current truth.
+        - Features, options and future extensions that nobody asked for.

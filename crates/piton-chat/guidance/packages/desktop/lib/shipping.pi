@@ -1,0 +1,82 @@
+use @piton/guidance
+
+// The way of a desktop application to its users.
+export practice PackagingAndSigning:
+    discipline: DesktopShipping
+    summary:
+        Installers for macOS, Windows and Linux: bundles, icons, signing,
+        notarization, SmartScreen, and updates.
+    brief:
+        Build each package on its own system in CI from one version number. On
+        macOS sign with a Developer ID certificate and the hardened runtime,
+        notarize, and staple the ticket. On Windows sign the program and the
+        installer; a new file can still show a SmartScreen warning until it has
+        a reputation, and an EV certificate no longer avoids that. On Linux an
+        AppImage built on an old system runs on most. Install the package on a
+        clean machine before a release.
+    words: [installer, package, packaging, ship, shipping, distribute, distribution, release, signing, code signing, notarize, notarization, dmg, msi, appimage, deb, flatpak, app icon, auto update, updater]
+    see: [@{ApplicationData}]
+    author:
+        - Name the systems and their oldest versions, the form of the package
+            for each, and where the user gets it.
+        - Give the name of the application, its permanent identifier and what
+            the icon shows. The identifier cannot change later without loss of
+            settings.
+        - Say whether it updates itself, when it asks, and what happens to open
+            work during an update.
+        - Say which file types it opens and whether it starts with the system.
+    practice:
+        - Sign from the inside to the outside, first the libraries and helpers
+            and then the bundle. A change after the signature breaks it.
+        - Embed the icon in all sizes that the system needs, an .icns on macOS
+            and an .ico on Windows. A window icon alone does not change the
+            launcher.
+        - A Windows program with a window sets windows_subsystem in Rust, or it
+            opens a console.
+        - On Linux give a desktop entry, icons of the theme and an application
+            id that equals the id of the window.
+        - An updater checks a signature with a key that is in the program, and
+            replaces the files only after the check. Keep the private key
+            outside the repository.
+        - cargo-packager makes app, dmg, NSIS, msi, deb and AppImage files for
+            Rust. Tauri has its own bundler.
+    missing:
+        Certificates, accounts and their costs belong to the user. Prepare the
+        configuration with names of environment variables, and say exactly what
+        they must get. Never make a build look signed when it is not.
+    check:
+        Download the package with a browser on a machine that never had the
+        application, and open it. Files that you copy do not get the quarantine
+        mark that a download gets.
+
+export practice ApplicationData:
+    discipline: DesktopShipping
+    summary:
+        Where a desktop application keeps settings, data, caches and logs, and
+        how an installed program finds its assets.
+    brief:
+        Use the folders of the platform for configuration, data, cache and logs,
+        through a library, under the permanent identifier. Never write beside
+        the program, because an installed folder is read-only. Find assets
+        relative to the program or embed them, never relative to the working
+        folder. Put a version in each stored file and convert old ones after a
+        copy.
+    words: [settings file, config directory, app data, application data, where to store, save location, user data, cache, logs, assets path, installed]
+    see: [@{PackagingAndSigning}]
+    author:
+        - Say where the work of the user is. It is either in files that they
+            choose, or in the application, and then say how they export and back
+            it up.
+        - Say what stays after the program is removed, and what a new version
+            does with the data of an old one.
+    practice:
+        - On Linux the folders come from the XDG variables, on macOS from
+            Library/Application Support, and on Windows from AppData. Roaming is
+            for small settings and Local is for caches and large data.
+        - A cache can disappear at any time, and the program still works.
+        - Read a file of a newer version without a change of it, or refuse it
+            with a clear message. Never write it back in the old form.
+    check:
+        Start the installed program from a different folder and from the
+        launcher. Start it with a data folder that is not there, with one from
+        the previous version and with one that is read-only.

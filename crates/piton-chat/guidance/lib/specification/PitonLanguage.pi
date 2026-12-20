@@ -1,0 +1,114 @@
+use @piton/guidance
+
+// piton: SpecificationAuthoring.delivery
+// The whole reference of the language. Each prompt of the author has it.
+export core-guidance PitonLanguage:
+    summary:
+        The Piton language for authors: anchors, values, modules, relationships
+        and the silent traps.
+    part: piton
+    order: 6
+    roles: [author]
+    language:
+        Piton is a declarative language. A specification is a tree of .pi files
+        below the specification root that piton.config.pi names, usually spec/.
+        The entry file, usually spec/index.pi, exports the main declarations.
+
+        ```piton
+        \\\
+        // spec/Note.pi
+        export anchor Note:
+            description: One Markdown note in the library.
+            fields:
+                title: Text, unique within the library.
+                body: Markdown text.
+                modified: The time of the last save.
+            untitledName: Untitled
+            rules:
+                - A note without a title shows as {Note.untitledName} in lists.
+                - Two notes cannot have the same title. A save that would
+                    duplicate a title adds a number, as in Ideas 2.
+        \\\
+        ```
+
+        - An anchor is a named declaration. Name anchors with nouns of the
+            domain, in PascalCase.
+        - A line `key: value` declares a property. A key holds letters, digits,
+            underscores and hyphens, never spaces. Write keys in camelCase. Each
+            anchor needs at least one property.
+        - A value is prose, a list, or a nested block of properties. Indentation
+            is the structure, four spaces for each level.
+        - Prose can continue on more lines at the same indentation. The lines
+            join into one paragraph, and a blank line starts a new one. A long
+            value starts on the line after its key, indented one more level.
+        - A list item starts with `- `. A long item continues on lines indented
+            deeper than its hyphen. A continuation line at the indentation of
+            the hyphen breaks the list.
+        - Square brackets give a short list on one line: `[title, body]`.
+        - A line that starts with two slashes is a comment. Comments do not
+            reach the implementer. Never put a requirement in a comment.
+        - true, false, null and plain numbers such as 25 are typed values. The
+            value 25 minutes is prose.
+        - implementation and verification can name source files and tests. Do
+            not write them: the specification comes before the code and stays
+            true when the files move. Keep those that a project has already.
+    relationships:
+        Relationships are part of the structure. The harness and the implementer
+        can see them; prose that only mentions another declaration is invisible
+        to both.
+
+        - `\ @{Name} \` or `\ @{Name.property} \` refers to another declaration
+            that this one uses, contains or depends on. The implementer receives
+            the description of the target beside this declaration. The reference
+            does not copy any text.
+        - `anchor Child extends Base:` gives Child each property of Base. With
+            `extends A, B` the child gets the properties of both, and B wins
+            where they share a key. A change of a base changes each declaration
+            that extends it.
+        - A child overrides a property when it declares the same key. The new
+            value replaces the whole inherited value. To add items to an
+            inherited list, start the child list with the line `+
+            \ {super.rules} \` and add items below it.
+        - An abstract anchor exists only to be extended, and is never built
+            itself. Thus `\ @{Name} \` to an abstract anchor is an error in a
+            project that builds its specification. Refer to a concrete anchor:
+            the child that applies, or the anchor that chooses between the
+            children. To name the whole kind, write its name as text. In an
+            abstract anchor, `shortcut:: string` without a value declares a
+            property that each concrete child must give. The compiler reports a
+            child that leaves it out.
+        - `\ {Name.property} \` copies a value into its place. Use it for a
+            value that must be the same in several places, such as a limit or a
+            colour. Do not copy whole sentences into other sentences; refer
+            instead.
+        - piton_query shows where each property of a declaration comes from:
+            declared there, inherited, overridden or required by a base.
+    modules:
+        - Each file is a module. A declaration is private to its file unless it
+            starts with export.
+        - `from ./file import Name` imports an exported declaration. Paths are
+            relative to the file and leave out .pi, as in `from
+            ../document/selection import Selection`. A directory name alone
+            means its index.pi.
+        - In the index, `from ./file export Name` imports a declaration and
+            exports it again.
+        - A file that the entry does not reach through imports is not part of
+            the project build. Import each file from the index or from a file
+            that the index reaches.
+    traps:
+        These mistakes are valid Piton. They give no error and silently change
+        the meaning, so check each line that you write for them.
+
+        - A prose line that starts with a word, a colon and a space becomes a
+            key, as in `Note: the order matters`. This also applies to the
+            continuation lines of a list item. Reword the line, for example to
+            `The order matters.`
+        - A prose line that starts with a hyphen and a space becomes a list
+            item. A prose line that starts with a plus sign joins the lines
+            above it.
+        - Put each exact text, such as a message, in backticks, so that its
+            start and its end are clear. They are not part of the text. When the
+            text itself contains backticks, add in words where they are.
+        - Braces are expressions everywhere, also in prose and in backticks. A
+            name in braces must be a declaration. A JSON object in braces is not
+            text. Describe JSON and code shapes in words or as a list of fields.

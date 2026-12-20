@@ -1,0 +1,42 @@
+use @piton/guidance
+
+
+export practice Windows3:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Windows 3.0 and 3.1: white windows, a navy title, grey
+        bevelled buttons and Program Manager with icon groups.
+    brief:
+        Use white content and a flat navy title with centred bold text. Give a
+        bevel only to push buttons, scroll bars and the title buttons. Put
+        programs as icons in group windows inside one main window.
+    roles: [author, implementer, reviewer]
+    words: [windows 3.1, windows 3.0, windows 3.11, windows 3, win31]
+    structure:
+        - The main window contains child windows that overlap inside it. There
+            is no taskbar, and minimized windows are icons at the bottom of the
+            screen.
+        - The title bar has a grey box with one bar at the left, and separate
+            down and up arrow buttons at the right.
+        - Menus are white with underlined key letters. The window frame is thin,
+            with marks near the corners.
+    controls:
+        - Buttons are grey with a black outline, notched corners and a two-pixel
+            shade at the right and the bottom. The default button has a thicker
+            outline.
+        - Lists and fields are flat white boxes with a black outline. Check
+            boxes have an X.
+        - Scroll bars have a light grey trough and grey bevelled arrows and
+            thumbs.
+    palette:
+        - The colour #FFFFFF is for windows, menus and dialogs.
+        - The colour #000080 is for the active title and selection.
+        - The colour #C0C0C0 is for buttons and the ground of the screen, and
+            #808080 for shade.
+        - The colour #000000 is for text and outlines.
+    type:
+        - A bold bitmap sans serif such as MS System is for menus, titles and
+            buttons. A small sans serif is for icon names.
+    icons:
+        - Icons have 32 by 32 pixels, 16 strong colours and a black outline.

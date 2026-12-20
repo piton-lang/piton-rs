@@ -1,0 +1,55 @@
+use @piton/guidance
+
+
+export practice CdeMotif:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of the Common Desktop Environment and Motif on Unix
+        workstations of the 1990s: thick bevels, coloured frames and a front
+        panel.
+    brief:
+        Build all things from slabs of one mid-tone colour with bevels of two
+        pixels. Give the whole frame of the active window a strong colour. Put a
+        front panel with large icons and a workspace switch at the bottom of the
+        screen.
+    roles: [author, implementer, reviewer]
+    words: [cde, motif style, motif look, common desktop environment, solaris desktop, osf motif, dtwm, openwindows]
+    structure:
+        - The front panel is a raised bar at the bottom centre. It has large
+            icons, small arrows that open subpanels upward, and a block of
+            workspace buttons in the middle.
+        - The frame goes fully around the window and has notches near the
+            corners. The title bar has a menu box with one short bar at the
+            left, a centred title, and minimize and maximize boxes at the right.
+        - The menu bar is a raised strip in the window, with Help at the far
+            right. A thin groove separates the content from the row of buttons.
+    controls:
+        - Push buttons are raised slabs with centred text. The default button is
+            inside a sunken outline.
+        - An option menu is a raised button with a small raised bar at its
+            right. A radio button is a small round or diamond shape that sinks
+            and fills with the active colour.
+        - Text fields and lists are sunken. A selected list row is black with
+            light text.
+        - Scroll bars have a sunken trough, a raised slider and triangular
+            arrows with their own bevels.
+        - A thin outline in the active colour shows the focus.
+    palette:
+        - The palette is a set that the user selects, so the bevel colours come
+            from each base colour. The values below are from the default of
+            Solaris.
+        - The colour #AEB2C3 is for panels, #DCDEE5 for light edges and #5D6069
+            for dark edges.
+        - The colour #9397A5 is for sunken areas of icons.
+        - The colour #FFF7E9 is for text fields and lists.
+        - The colour #B24D7A is for the active frame, the focus and the marks
+            that are on.
+        - The colour #63639C is for secondary controls, and #574C8F for the
+            backdrop.
+    type:
+        - A medium-weight sans serif is used for all labels. Bold is rare. Text
+            in fields is fixed-width.
+    icons:
+        - Icons are small pictures with light from the top left, in muted
+            colours. A repeated texture in two close tones fills the backdrop.

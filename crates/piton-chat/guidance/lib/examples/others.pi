@@ -1,0 +1,386 @@
+use @piton/guidance
+
+export example DesktopApplication:
+    discipline: DesktopApplications
+    summary:
+        Turning a vague request with a named quality into a concrete
+        specification.
+    words: [desktop, timer, window, desktop application, desktop app]
+    request:
+        A small desktop pomodoro timer in Rust, something calm, and a list of
+        what I finished today.
+    judgments:
+        - Explicit: desktop, Rust, a pomodoro timer, calm, a list of what was
+            finished today.
+        - Necessary delegated decisions: the lengths of focus and break, the
+            signal at zero, what an entry of the list is, and whether the list
+            survives a restart. Each is written down and named in the reply.
+        - Reasonable defaults: the GUI toolkit, the window size, the colours and
+            the one fade, chosen to make calm concrete.
+        - Not added: statistics, settings, notifications, long breaks or a
+            history beyond today.
+    weak:
+        This version repeats the request and decides nothing.
+
+        ```piton
+        \\\
+        // spec/PomodoroApp.pi
+        export anchor PomodoroApp:
+            description:
+                The user wants a small desktop pomodoro timer in Rust with a
+                calm design and a list of what they finished today.
+            features: [timer, task list, calm design]
+        \\\
+        ```
+    good:
+        This version keeps each part of the request and makes it concrete. The
+        quality calm becomes colours, type, space, motion and sound, and one
+        theme holds their values.
+
+        ```piton
+        \\\
+        // spec/FocusTimer.pi
+        from ./Session import Session
+        from ./design/Theme import Theme
+
+        export anchor FocusTimer:
+            description:
+                A small desktop pomodoro timer. The user works in focused
+                sessions and sees at a glance how much time is left.
+            technology:
+                language: Rust
+                interface: egui
+                window: eframe
+            focusMinutes: 25
+            breakMinutes: 5
+            behaviour:
+                - Start begins a focus session. Pause keeps the time left, and
+                    Start resumes it.
+                - At zero a soft chime plays once and a break begins. After the
+                    break the timer waits at the full focus time.
+                - Reset stops the session and returns to the full focus time. A
+                    reset session is not recorded.
+            interface:
+                The clock is the first thing that a person sees. It stands alone
+                in the centre of one window. Start and Pause share one button
+                below it, and Reset is a quiet text button beside that. The
+                sessions of today are a plain list at the bottom. The colours,
+                the sizes and the motion are those of @{Theme}.
+            sessions: @{Session}
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/Session.pi
+        export anchor Session:
+            description: One completed focus session of the current day.
+            fields:
+                start: The time of day at which the session began.
+                minutes: The length in whole minutes.
+                note: Text of the user about what they finished. It can be empty.
+            rules:
+                - The list under the clock shows the sessions of today, newest
+                    first.
+                - The user can type the note on a session at any time.
+                - The list holds the current day only. It is not saved between
+                    runs.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/design/Theme.pi
+        export anchor Theme:
+            description:
+                The look of the timer. Calm like a page of a paper notebook, with
+                warm paper, one ink and much empty space. It has no cards,
+                shadows, gradients or icons. All values are defaults of the
+                author.
+            colours:
+                paper: #F6F1E7
+                ink: #2E2A25
+                quiet: #6B6359
+                focus: #2F6657
+            colourRules:
+                - The background is paper, and all text is ink.
+                - Quiet is only for Reset and for times in the list.
+                - Focus marks the running session, on the button and the clock.
+            type:
+                clockPoints: 72
+                textPoints: 15
+                digits: Figures of one width, so that the clock does not shake.
+            spacingPoints: 24
+            motion:
+                fadeMs: 600
+                rule: The only motion is the fade between focus and break.
+        \\\
+        ```
+
+export example RenderingComponent:
+    discipline: Rendering
+    summary:
+        Keeping a demanding technical requirement at full strength without
+        inventing targets.
+    words: [rendering, shader, refraction, graphics]
+    request:
+        The glass panels in my 3D scene must really refract what is behind them,
+        like real glass, with rainbow fringes at the edges, and stay smooth on a
+        laptop.
+    judgments:
+        - Explicit: true refraction, dispersion at the edges, the existing
+            scene, smooth on a laptop.
+        - Necessary delegated decisions: physical parameters that real glass
+            implies, such as an index of refraction of about 1.5.
+        - The quality smooth stays a goal tied to the hardware that the user
+            named; the specification does not invent a benchmark scene.
+        - Not added: fallbacks, quality settings, other materials, a rendering
+            technique or a file layout. The implementer chooses those.
+    weak:
+        This version writes the effect as a style and loses the requirement.
+
+        ```piton
+        \\\
+        // spec/GlassPanel.pi
+        export anchor GlassPanel:
+            description: A glass panel in the scene.
+            style: Frosted, translucent glass with a subtle rainbow effect.
+        \\\
+        ```
+    good:
+        This version keeps the physics, because it is what the user asked for.
+
+        ```piton
+        \\\
+        // spec/GlassPanel.pi
+        export anchor GlassPanel:
+            description:
+                A rectangular pane of glass in the 3D scene. It bends the light
+                from the scene behind it like a real glass slab.
+            rendering:
+                - True refraction. What the pane shows of the scene behind it
+                    is displaced as a glass slab with an index of refraction of
+                    1.5 displaces it, and the displacement changes with the
+                    angle of view. A blur or plain transparency does not meet
+                    this requirement.
+                - Dispersion. Red, green and blue refract with slightly different
+                    indices, so straight lines seen through the edges show thin
+                    colour fringes.
+                - Objects in front of the pane are not refracted.
+            performance:
+                Smooth on a laptop with integrated graphics: the scene keeps its
+                frame rate with the panes in view.
+        \\\
+        ```
+
+export example ComputationalSubsystem:
+    summary: Rules, exact boundaries and worked examples for a calculation.
+    words: [calculation, finance, loan, rounding, algorithm]
+    explanation:
+        Rules, exact boundaries and a few worked examples make a calculation
+        unambiguous. The examples cover rounding and a rate of zero, where a
+        calculation goes wrong most easily.
+
+        ```piton
+        \\\
+        // spec/Amortization.pi
+        export anchor Amortization:
+            description:
+                Computes the repayment schedule of a fixed-rate loan with equal
+                monthly payments.
+            inputs:
+                principal: A positive whole number of cents.
+                annualRate: A percentage from 0 to 50 with up to three decimals.
+                term: A whole number of months from 1 to 480.
+            rules:
+                - The monthly rate is the annual rate divided by 12. The payment
+                    is the standard annuity payment, rounded half up to the
+                    cent.
+                - Each row has the payment, the interest, the principal part and
+                    the remaining balance. The interest is the balance times the
+                    monthly rate, rounded half up to the cent.
+                - The last payment absorbs the rounding, so that the final
+                    balance is exactly zero.
+                - At a rate of 0 the payment is the principal divided by the
+                    term, rounded half up.
+                - Arithmetic uses whole cents or exact decimals, never binary
+                    floating point.
+            examples:
+                - 100000 cents at 0 percent over 3 months gives payments of
+                    33333, 33333 and 33334.
+                - 1000000 cents at 6 percent over 12 months gives payments of
+                    86066, a last payment of 86070, and 32796 of interest in
+                    total.
+            errors:
+                An input outside its range gives no schedule. The message names
+                the input and its allowed range.
+        \\\
+        ```
+
+export example SharedDesignSystem:
+    discipline: SpecificationDesign
+    summary:
+        Colours and timing as typed data defined once and copied, ready for
+        compile-time use.
+    words: [palette, colour, color, theme, design, tokens]
+    request:
+        An opening screen with three softly glowing orbs in our blue, magenta
+        and teal, drifting slowly, and the same colours on the buttons.
+    weak:
+        This version packs names and values into strings. Nothing can refer to
+        teal, the compiler checks nothing, and each consumer must parse the
+        text.
+
+        ```piton
+        \\\
+        // spec/OpeningScene.pi
+        export anchor OpeningScene:
+            description: The first screen of the application.
+            orbs: [blue #2F6BFF, magenta #E0409A, teal #14C8B2]
+            motion: Orbs drift slowly.
+        \\\
+        ```
+    good:
+        This version gives each colour its own key in a palette, each orb a
+        record that copies its colour, and the drift speed a typed value. The
+        scene and the buttons copy from one source, and a build script can turn
+        the palette into constants. The radius and the glow are modest defaults
+        that the result needs; nothing else is added.
+
+        ```piton
+        \\\
+        // spec/design/Palette.pi
+        export anchor Palette:
+            description: The named colours of the product. Each is a hex sRGB value.
+            blue: #2F6BFF
+            magenta: #E0409A
+            teal: #14C8B2
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/design/Motion.pi
+        export anchor Motion:
+            description: The shared timing of animation.
+            driftPixelsPerSecond: 12
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/OpeningScene.pi
+        from ./design/Motion import Motion
+        from ./design/Palette import Palette
+
+        abstract anchor Orb:
+            description: A softly glowing sphere that drifts across the opening screen.
+            colour:: string
+            radius:: number: 48
+
+        anchor BlueOrb extends Orb:
+            colour: {Palette.blue}
+
+        anchor MagentaOrb extends Orb:
+            colour: {Palette.magenta}
+
+        anchor TealOrb extends Orb:
+            colour: {Palette.teal}
+
+        export anchor OpeningScene:
+            description: The first screen of the application. Its orbs drift slowly.
+            orbs:: Orb[]: [{BlueOrb}, {MagentaOrb}, {TealOrb}]
+            motion: Orbs drift at {Motion.driftPixelsPerSecond} pixels per second and stay inside the window.
+            buttons: Buttons use the orb colours, with {Palette.blue} for the primary button.
+        \\\
+        ```
+
+export example FeatureChange:
+    summary:
+        Changing declarations in place instead of appending a feature anchor.
+    words: [feature, change]
+    request:
+        The specification has a task list. The request is: tasks should have a
+        priority, and important ones should be at the top.
+    before:
+        ```piton
+        \\\
+        // spec/Task.pi
+        export anchor Task:
+            description: One item of the to-do list.
+            fields:
+                title: Text, never empty.
+                done: True or false. A new task is not done.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/TaskList.pi
+        export anchor TaskList:
+            description: The list of the tasks of today.
+            behaviour:
+                - A new task appears at the end.
+                - A done task stays in its place, struck through.
+        \\\
+        ```
+    weak:
+        A weak change appends an anchor. It records the conversation, gives
+        implementation steps, and leaves the old rule about the end of the list
+        in place, so the two contradict each other.
+
+        ```piton
+        \\\
+        // spec/PriorityFeature.pi, added
+        export anchor PriorityFeature:
+            description:
+                The user now wants priorities. Add a priority enum to the Task
+                struct, and sort the list with a comparator so that important
+                tasks come first.
+        \\\
+        ```
+    good:
+        The good change edits the two declarations in place. How the user sets a
+        priority is a necessary delegated decision, so it is written down.
+
+        ```piton
+        \\\
+        // spec/Task.pi
+        export anchor Task:
+            description: One item of the to-do list.
+            fields:
+                title: Text, never empty.
+                done: True or false. A new task is not done.
+                priority: One of the priorities. A new task is normal.
+            priorities: [high, normal, low]
+            behaviour: A selector on each row changes the priority.
+        \\\
+        ```
+
+        ```piton
+        \\\
+        // spec/TaskList.pi
+        export anchor TaskList:
+            description: The list of the tasks of today.
+            behaviour:
+                - Tasks are in order of priority, high first. Within one
+                    priority, a new task appears at the end.
+                - A done task stays in its place, struck through.
+        \\\
+        ```
+
+export example DefectReport:
+    discipline: DefectDiagnosis
+    summary:
+        A defect against an unchanged specification goes to
+        repair_implementation.
+    words: [bug, defect, broken, crash]
+    explanation:
+        The user reports that a task with a blank title appears as an empty row.
+        The Task declaration already says that an empty or blank title adds
+        nothing. The specification is right and the code is wrong, so the
+        specification does not change. Call repair_implementation with the
+        declaration Task.rules and the defect: adding a task whose title is
+        empty or only spaces creates an empty row; Task.rules says that such a
+        title adds nothing. If the specification said nothing about blank
+        titles, this would be a change of the specification instead.

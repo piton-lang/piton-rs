@@ -236,13 +236,18 @@ impl Compilation {
             .map(|id| self.resolution.graph.get(id).source.as_str())
     }
 
+    /// The entry module. None when the entry did not load, because the graph
+    /// can then be empty or start from another file.
+    pub fn entry(&self) -> Option<ModuleId> {
+        self.resolution.has_entry.then_some(self.resolution.entry)
+    }
+
     /// All anchors that the entry module exports, in declaration order.
     /// None when the entry did not load.
     pub fn entry_exports(&self) -> Vec<AnchorId> {
-        if !self.resolution.has_entry {
+        let Some(entry) = self.entry() else {
             return Vec::new();
-        }
-        let entry = self.resolution.entry;
+        };
         self.resolution
             .exported_names(entry)
             .into_iter()

@@ -1659,3 +1659,23 @@ fn a_dependency_can_pick_which_packages_to_take() {
     assert_eq!(project.dependencies[0].packages, Some(vec!["ui-kit".to_string()]));
     assert_eq!(project.dependencies[1].packages, None);
 }
+
+/// Without its entry, a project has no entry module. Nothing is reachable,
+/// and the other modules still load when a caller includes them.
+// piton: Build.entry
+#[test]
+fn a_missing_entry_is_a_diagnostic_and_no_panic() {
+    let sandbox = Sandbox::new("missing-entry");
+    sandbox.file("other.pi", "export anchor Other:\n    description: A file that stays.\n");
+    let compilation = sandbox.compile("index.pi");
+    assert_eq!(compilation.entry(), None);
+    let found: Vec<_> = compilation.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert!(found.len() == 1 && found[0].code == "missing-entry" && found[0].help.is_some(), "{found:?}");
+    assert!(piton_compile::reach::from_entry(&compilation).reached.is_empty());
+    let mut project = Project::for_file(&sandbox.dir.join("index.pi"));
+    project.source_root = sandbox.dir.clone();
+    project.root = sandbox.dir.clone();
+    let wide = Compilation::build_including(project, &[sandbox.dir.join("other.pi")]);
+    assert!(wide.find_anchor("Other").is_some() && wide.entry().is_none());
+    assert!(piton_compile::reach::from_entry_with_imports(&wide).reached.is_empty());
+}

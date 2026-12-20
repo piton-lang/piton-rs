@@ -1,0 +1,43 @@
+use @piton/guidance
+
+
+export practice MacSystem1:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of the first Macintosh, System 1 to 6: black and white, striped
+        title bars and a dotted grey desktop.
+    brief:
+        Use only black and white pixels. Put one menu bar at the top of the
+        screen. The active window has horizontal stripes in its title bar, and
+        round rectangles are the standard for buttons.
+    roles: [author, implementer, reviewer]
+    words: [classic mac, original mac, mac 1984, system 6, black and white mac, susan kare]
+    structure:
+        - The menu bar is white, at the top of the screen, with the menu of desk
+            accessories at the far left. The screen has small rounded corners.
+        - An active title bar has six horizontal lines, a close box at the left
+            and the title in a white gap at the centre. An inactive title bar is
+            plain white.
+        - Disks are at the top right of the desktop and the Trash is at the
+            bottom right. A folder window has one line with the item count and
+            the space.
+    controls:
+        - Buttons are white round rectangles with a thin black outline. The
+            default button has a second, thick outline.
+        - Pressed buttons and selected items invert. Disabled text is drawn with
+            half of its pixels.
+        - Modal dialogs have a double frame and no title bar. Menus and windows
+            have a hard one-pixel shadow at the right and the bottom.
+        - Scroll bars have outlined arrows, a dotted trough and a small white
+            box as the thumb.
+    palette:
+        - The colours #000000 and #FFFFFF are the only colours. Dot patterns
+            make all greys.
+    type:
+        - A heavy bitmap sans serif such as Chicago is for menus, titles and
+            buttons. A light, small one such as Geneva is for icon names and
+            lists.
+    icons:
+        - Icons have 32 by 32 pixels, an outline of one pixel and a friendly
+            shape. The name is below, on white.

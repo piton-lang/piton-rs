@@ -1,0 +1,178 @@
+use @piton/guidance
+
+// The discipline of this package. Its words are the names of the styles.
+export discipline HistoricalInterfaces:
+    within: InterfaceWork
+    summary:
+        The look of past systems, from the Apple Lisa and Amiga Workbench to
+        Windows XP and early Mac OS X, for a new interface in that style.
+    words:
+        - retro style
+        - retro look
+        - look retro
+        - feel retro
+        - make it retro
+        - vintage interface
+        - old school interface
+        - retro interface
+        - operating system style
+        - amiga
+        - amiga workbench
+        - workbench 1
+        - amigaos
+        - amiga style
+        - workbench 2
+        - workbench 3
+        - amigaos 2
+        - amigaos 3
+        - apollo domain
+        - domain/os
+        - apollo workstation
+        - apple ii
+        - apple iigs
+        - iigs
+        - gs/os
+        - apple ii desktop
+        - apple lisa
+        - lisa office
+        - beos
+        - be os
+        - haiku os
+        - cde
+        - motif style
+        - motif look
+        - common desktop environment
+        - solaris desktop
+        - osf motif
+        - dtwm
+        - openwindows
+        - psion
+        - epoc
+        - psion series 5
+        - psion revo
+        - gem desktop
+        - atari st
+        - atari tos
+        - digital research gem
+        - geoworks
+        - geoworks ensemble
+        - pc geos
+        - commodore geos
+        - commodore 64
+        - c64
+        - berkeley softworks
+        - geowrite
+        - gnome 2
+        - bluecurve
+        - red hat 9
+        - old linux desktop
+        - irix
+        - sgi
+        - silicon graphics
+        - indigo magic
+        - 4dwm
+        - kde 2
+        - kde2
+        - kde 2.2
+        - old kde
+        - aqua style
+        - aqua look
+        - aqua interface
+        - early mac os x
+        - old mac os x
+        - brushed metal
+        - gel buttons
+        - classic mac
+        - mac platinum
+        - mac os 8
+        - mac os 9
+        - original mac
+        - mac 1984
+        - system 6
+        - black and white mac
+        - susan kare
+        - system 7
+        - mac os 7
+        - magic cap
+        - general magic
+        - sony magic link
+        - microsoft bob
+        - ms bob
+        - rover retriever
+        - newton os
+        - apple newton
+        - messagepad
+        - nextstep
+        - openstep
+        - next step machine
+        - next computer
+        - next cube
+        - window maker
+        - steve jobs next
+        - os/2
+        - os2
+        - presentation manager
+        - os/2 1.3
+        - os/2 warp
+        - os2 warp
+        - workplace shell
+        - packard bell navigator
+        - packard bell
+        - penpoint
+        - penpoint os
+        - go penpoint
+        - qnx
+        - photon microgui
+        - qnx photon
+        - qnx neutrino
+        - rhapsody dr2
+        - apple rhapsody
+        - mac os x server 1
+        - arthur os
+        - risc os 2
+        - acorn archimedes
+        - risc os
+        - riscos
+        - acorn computer
+        - acorn risc
+        - risc pc
+        - windows 1
+        - windows 1.0
+        - windows 1.01
+        - ms-dos executive
+        - windows 2
+        - windows 2.0
+        - windows 2.03
+        - windows 286
+        - windows 386
+        - windows 2000
+        - windows me
+        - win2k
+        - windows classic theme
+        - windows classic
+        - windows 3.1
+        - windows 3.0
+        - windows 3.11
+        - windows 3
+        - win31
+        - windows 95
+        - windows 98
+        - win95
+        - win98
+        - windows 9x
+        - longhorn
+        - windows longhorn
+        - plex theme
+        - windows xp
+        - winxp
+        - luna theme
+        - xp theme
+        - win xp
+        - xerox star
+        - xerox viewpoint
+        - globalview
+        - xerox alto
+        - xerox parc
+    implies: [VisualDesign]
+    entries: [HistoricalStyle]
+    package: guidance-historical-interfaces

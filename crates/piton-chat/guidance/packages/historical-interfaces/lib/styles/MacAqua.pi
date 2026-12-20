@@ -1,0 +1,46 @@
+use @piton/guidance
+
+
+export practice MacAqua:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of early Mac OS X, named Aqua: glossy blue gel controls, fine
+        pinstripes, soft shadows and the Dock.
+    brief:
+        Make controls look like drops of coloured glass on a white surface with
+        fine grey pinstripes. Use round caps, a light reflection in the top half
+        and a soft glow at the bottom. Put large icons in a Dock.
+    roles: [author, implementer, reviewer]
+    words: [aqua style, aqua look, aqua interface, early mac os x, old mac os x, brushed metal, gel buttons]
+    structure:
+        - The menu bar is white and at the top of the screen. The Dock is a
+            translucent strip at the bottom centre, with large icons and a mark
+            below each open application.
+        - Three round buttons, red, yellow and green, are at the top left of
+            each window. They are grey in an inactive window.
+        - A toolbar has large icons with labels below. Windows have rounded top
+            corners, no side frame and a wide soft shadow.
+        - Later releases have a brushed metal window with a source list at the
+            left, for applications that look like a device.
+    controls:
+        - Push buttons are white gel pills. The default button is blue gel and
+            pulses slowly.
+        - Pop-up menus are white pills with a blue end and two small arrows.
+            Scroll thumbs are long blue gel capsules in a pale trough.
+        - Check boxes and radio buttons become blue gel when they are on. A
+            focused field has a soft blue glow.
+    palette:
+        - The colour #FFFFFF is for content, and #EEEEEE with #E6E6E6 for the
+            pinstripes.
+        - Saturated medium blue is for gel and selection. It goes from light at
+            the top edge and the bottom to dark in the middle.
+        - The colour #FBFEDD is for the display of a device, such as a
+            calculator.
+        - A blue abstract picture with soft curves fills the desktop.
+    type:
+        - A smooth humanist sans serif such as Lucida Grande is for all of the
+            interface, with antialiased edges.
+    icons:
+        - Icons are large, up to 128 by 128 pixels, with photographic detail,
+            soft light and transparency.

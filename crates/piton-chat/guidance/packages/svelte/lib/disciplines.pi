@@ -1,0 +1,13 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline SvelteDevelopment:
+    within: InterfaceWork
+    summary:
+        Svelte and SvelteKit: runes, derived state and effects, load functions,
+        form actions, and the border between server and browser.
+    dependencies: [svelte, "@sveltejs/kit"]
+    words: [svelte, sveltekit, runes]
+    implies: [VisualDesign, InteractionDesign]
+    entries: [SvelteRunes, SvelteKitBoundaries]
+    package: guidance-svelte

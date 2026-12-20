@@ -833,10 +833,8 @@ fn the_zed_extension_ships_the_code_that_starts_the_server() {
 fn the_workspace_excludes_the_zed_extension() {
     let path = repo_root().join("Cargo.toml");
     let manifest = std::fs::read_to_string(&path).expect("workspace manifest");
-    assert!(
-        manifest.contains(r#"exclude = ["editors/zed"]"#),
-        "the workspace should exclude `editors/zed`"
-    );
+    let exclude = manifest.lines().find(|line| line.trim_start().starts_with("exclude = [")).unwrap_or("");
+    assert!(exclude.contains(r#""editors/zed""#), "the workspace should exclude `editors/zed`");
 }
 
 /// Zed reads captures by name. Thus a query must use the names that Zed reads.

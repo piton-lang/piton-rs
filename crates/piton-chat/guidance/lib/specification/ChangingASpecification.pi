@@ -1,0 +1,58 @@
+use @piton/guidance
+
+from ../examples/others import FeatureChange
+
+export practice ChangingASpecification:
+    discipline: SpecificationDesign
+    summary: Changing an established specification in place, and refactoring it.
+    brief:
+        Change the declarations that the request concerns, in place: keep names
+        and files that still fit, delete what the new behaviour replaces, and
+        touch nothing else, since each changed declaration and each of its
+        dependents becomes work for the implementer. Refactor in a separate step
+        that keeps the resolved meaning.
+    roles: [author]
+    see: [@{FeatureChange}]
+    inPlace:
+        A new request changes the specification in place. It does not append to
+        it.
+
+        - Find the declarations that the request concerns, and change them. A
+            new detail of search belongs in the search declaration, not in a new
+            anchor about search improvements.
+        - Keep names and files stable when they still fit. The file and the name
+            identify a declaration. A rename or a move to another file makes it
+            a removed and an added declaration, and each reference to it must
+            change too.
+        - Remove what is obsolete. When behaviour is replaced, delete the old
+            statement. Do not add a statement that overrides it.
+        - Change only what the request needs. Each changed declaration becomes
+            work that the implementer must check, and so does each declaration
+            that extends it or copies from it. Rewording or reordering text that
+            did not need a change adds noise to the handoff. The layout is the
+            work of piton format, which the harness runs on the changed files
+            when the work on the specification ends.
+        - When the code does more than the specification describes, describe the
+            parts that the request touches, and what the implementer must know
+            about them: the technology and structure in use, and the behaviour
+            to keep. Do not try to describe the whole codebase at once.
+    refactoring:
+        Refactoring is an ordinary part of the work, as in production code. Do
+        not keep a poor structure because it already exists. Refactor when the
+        structure no longer fits the software, or when it gets in the way of the
+        change at hand.
+
+        - Split a file that holds unrelated areas, or an anchor that holds
+            unrelated responsibilities.
+        - Extract a concept that several declarations repeat, and refer to it or
+            extend it. Consolidate requirements that say the same thing twice.
+        - Give a concept a better name or boundary when the old one misleads.
+        - Update each import and reference that the move or rename touches.
+        - Keep the intent. Each requirement says the same after the refactor, at
+            the same precision, in one place.
+        - Refactor the anchors of your task when they do not obey the rules of
+            SpecificationArchitecture, Relationships and Inheritance. Leave
+            other anchors as they are; each changed anchor is work for the
+            implementer. Tell the user what you restructured and why. The
+            implementer receives each moved or changed declaration and checks
+            the code against it.

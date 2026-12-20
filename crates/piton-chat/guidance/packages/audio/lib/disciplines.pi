@@ -1,0 +1,34 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline AudioProgramming:
+    within: GraphicsAndGeometry
+    summary:
+        Sound from code: playback and recording, synthesis, sequencers, mixing,
+        audio files and the thread that must never wait.
+    dependencies: [cpal, rodio, kira, fundsp, dasp, hound, symphonia, rtrb, midir, portaudio, miniaudio, tone, soundfile, sounddevice, pyaudio]
+    words:
+        - audio
+        - sound
+        - synthesizer
+        - synth
+        - sequencer
+        - step sequencer
+        - drum machine
+        - oscillator
+        - sampler
+        - midi
+        - wav
+        - metronome
+        - tempo
+        - bpm
+        - voice recorder
+        - microphone
+        - waveform
+        - music
+    synonyms:
+        - [synthesizer, synth, synthesiser]
+        - [tempo, bpm, beats per minute]
+        - [click, crackle, pop, dropout, glitch]
+    entries: [RealTimeAudio, SynthesisAndSequencing, AudioFiles]
+    package: guidance-audio

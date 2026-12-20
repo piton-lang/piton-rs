@@ -1,0 +1,42 @@
+use @piton/guidance
+
+
+export practice MacPlatinum:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Mac OS 8 and 9, named Platinum: light grey windows with fine
+        ridges, soft bevels and a lavender accent.
+    brief:
+        Make the full window frame light grey, with fine horizontal ridges at
+        both sides of a centred title. Use soft, shallow bevels, black outlines
+        and one accent colour for thumbs, progress bars and selection.
+    roles: [author, implementer, reviewer]
+    words: [classic mac, mac platinum, mac os 8, mac os 9]
+    structure:
+        - The menu bar is light grey at the top of the screen, with a clock and
+            the name of the active application at the right.
+        - The close box is at the left of the title bar. The zoom and collapse
+            boxes are at the right. An inactive window has no ridges and has
+            grey text.
+        - The frame has a raised border around a sunken white content area.
+            Settings with many pages use tabs with slanted sides.
+    controls:
+        - Buttons have a black outline with rounded corners and a light grey
+            face with a soft bevel. The default button has a dark ring.
+        - Pop-up menus have a raised end with two small triangles. Scroll thumbs
+            have the accent colour and small grip lines.
+        - Progress bars look like a shiny tube in the accent colour.
+    palette:
+        - The colour #DDDDDD is for frames and panels, and #EEEEEE for light
+            areas.
+        - The colours #CCCCCC and #777777 are for the shade of bevels.
+        - The colour #000000 is for outlines and text, and #FFFFFF for content.
+        - The colour #CCCCFF is for selection, and #6666CC for the accent and
+            the desktop.
+    type:
+        - A heavy rounded sans serif such as Charcoal is for menus and titles.
+            Geneva is for small labels.
+    icons:
+        - Icons have 32 by 32 pixels with an oblique view. Folders are
+            periwinkle blue, with light from the top left.

@@ -1,0 +1,46 @@
+use @piton/guidance
+
+
+export practice WindowsXp:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Windows XP with the Luna theme: rounded blue title bars, a
+        green Start button, a red close button and warm cream surfaces.
+    brief:
+        Use saturated blue frames with round top corners and a glossy gradient.
+        Keep the dialog surface warm cream, and make the controls flat and white
+        with thin blue outlines. Use green for Start and for go, and red only
+        for close.
+    roles: [author, implementer, reviewer]
+    words: [windows xp, winxp, luna theme, xp theme, win xp]
+    structure:
+        - The taskbar is a glossy blue strip with a rounded green Start button
+            at the left and a lighter blue area with the clock at the right.
+        - The title bar has a small icon and bold white text at the left, and
+            three rounded square buttons at the right. Close is red.
+        - A folder window has a blue column at the left with task boxes that
+            fold. Each box has a pale header and a round arrow.
+    controls:
+        - Push buttons are pale, with round corners of three pixels and a dark
+            blue outline. The pointer adds an orange inner glow, and the default
+            button has a blue one.
+        - Text fields are flat and white, with a thin blue-grey outline.
+            Drop-down arrows are in a pale blue box.
+        - Tabs have round tops, and the active tab has an orange line at the
+            top. Progress bars are rows of green blocks.
+    palette:
+        - The colour #ECE9D8 is for dialogs, menu bars and toolbars, and #FFFFFF
+            for content.
+        - The colours #3980F4 and #1A50B8 are tones of the blue frame.
+        - The colour #6375D6 with #7AA1E6 is for the task column, and #D6DFF7
+            for its boxes.
+        - The colour #003C74 is for button outlines and #7F9DB9 for field
+            outlines.
+        - The colour #215DC6 is for links and headings in the task boxes.
+    type:
+        - Tahoma in 8 points is for controls, and Trebuchet MS in bold for title
+            bars.
+    icons:
+        - Icons are soft and round, with strong colours, smooth gradients and a
+            light shadow. They have 48, 32 and 16 pixels.

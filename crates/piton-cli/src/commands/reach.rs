@@ -47,6 +47,7 @@ pub fn run(
     show_unreachable: bool,
     show_paths: bool,
     include_tethers: bool,
+    json: bool,
 ) -> u8 {
     let (mut project, _) = project::current();
 
@@ -110,6 +111,13 @@ pub fn run(
         compilation = Compilation::build_including(project, &holding);
     }
 
+    if targets.is_empty() && compilation.entry().is_none() {
+        let entry = project::display(&compilation.project.entry, &root);
+        report::fail(format!("the entry file `{entry}` does not exist or cannot be read, so nothing is reachable"));
+        report::help("set `entry` in piton.config.pi, or add an index.pi to the root");
+        return EXIT_ERRORS;
+    }
+
     let reachability = if targets.is_empty() {
         let extra = reach::locate(&compilation, &plugin_roots);
         reach::from_entry_with_imports_and(&compilation, &extra)
@@ -151,6 +159,25 @@ pub fn run(
     } else {
         reachability.without_tethers(&compilation)
     };
+
+    // piton: Reach.namedArguments.json
+    if json {
+        let unreachable: Vec<_> = reachability
+            .unreachable
+            .iter()
+            .map(|anchor| {
+                let file = project::display(&compilation.anchor_module_path(*anchor), &root);
+                serde_json::json!({"file": file, "name": compilation.store().anchor(*anchor).name})
+            })
+            .collect();
+        let never: Vec<_> = reachability
+            .unloaded_modules
+            .iter()
+            .map(|module| serde_json::json!({"file": project::display(&module.path, &root), "anchors": module.anchors}))
+            .collect();
+        println!("{}", serde_json::json!({"unreachable": unreachable, "neverImported": never}));
+        return EXIT_SUCCESS;
+    }
 
     // The groups are by the source that declares each anchor.
     let mut by_source: std::collections::BTreeMap<String, Vec<&reach::Reached>> =

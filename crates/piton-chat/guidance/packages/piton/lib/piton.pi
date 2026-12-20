@@ -1,0 +1,175 @@
+use @piton/guidance
+
+from ./work import
+    BehaviourOrDefect,
+    CompileTimeSpecData,
+    OperationConstraints
+
+// The entry point of each Piton project. Keep it very short.
+export language-guidance PitonEngineering:
+    discipline: SpecificationDesign
+    summary:
+        Engineering decisions in a project that keeps its intent in Piton
+        specifications.
+    roles: [implementer, reviewer]
+    languages: [piton]
+    see: [@{DeclarationBoundaries}, @{MovedDeclarations}, @{SpecLandmarks}, @{BehaviourOrDefect}, @{OperationConstraints}, @{CompileTimeSpecData}]
+    orientation:
+        SpecificationArchitecture, Relationships and DataModeling cover the
+        structure of a specification. The entries here cover the decisions they
+        leave open: where a declaration ends, how to read a move in piton diff,
+        where code landmarks go, whether a request is a defect or a change,
+        which instructions belong in the brief, and how to shape data that code
+        consumes.
+
+export practice DeclarationBoundaries:
+    discipline: SpecificationDesign
+    summary:
+        Where one declaration ends and the next begins; stable names; focused
+        context for the implementer.
+    roles: [author, reviewer]
+    words: [anchor, anchors, granularity]
+    see: [@{MovedDeclarations}, @{SpecLandmarks}]
+    test:
+        The anchor is the unit of handoff. A change of one property hands the
+        whole anchor to the implementer, with each declaration that extends it
+        or copies from it. So ask, for each statement: if this sentence changes,
+        which code must be checked again? If the answer is a different component
+        from the one the rest of the anchor governs, the statement belongs in a
+        different anchor. SpecificationArchitecture states the principle; this
+        entry shows how to apply it.
+    example:
+        A Settings anchor holds the rules of the theme, the policy for sync
+        conflicts and the table of shortcuts. A new shortcut then hands the sync
+        policy to the implementer as well, who must check sync code that the
+        request never touched. Split it into Theme, SyncConflicts and Shortcuts,
+        and let a SettingsPanel anchor describe the panel and refer to them. Do
+        not go further and make an anchor for each setting; one shortcut does
+        not change apart from the others.
+    propertyOrAnchor:
+        A facet that only this concept has, and that changes with it, is a
+        property. Another declaration can refer to one property directly with a
+        reference to Name.property, so a shared facet does not need its own
+        anchor at once. Promote it to an anchor when several declarations use it
+        and it changes on its own schedule.
+    names:
+        - Name the concept, not the state of the work. NoteSearch survives;
+            NewSearch, SearchV2 and ImprovedSearch describe a moment and mislead
+            later.
+        - Name what the thing is, not where it sits. Outline outlives LeftPanel
+            when the layout changes.
+        - A rename is not free. piton diff shows it as a removed and an added
+            declaration, each reference must change, code landmarks go stale,
+            and a declaration tracked by the implementation baseline counts as
+            new again. Rename when the old name misleads, not for taste.
+    focusedContext:
+        The implementer receives the description of each declaration that an
+        anchor refers to. Each reference therefore adds text to every handoff of
+        that anchor. Refer to the declaration that is actually used, not to the
+        application as a whole, and write descriptions that make sense alone in
+        one or two sentences.
+    check:
+        Make a typical small change and run piton diff. The changed and affected
+        declarations should be the ones that you expected to check in code. Read
+        piton query for the anchor as the implementer would see it, and look for
+        text that the task does not need.
+
+export practice MovedDeclarations:
+    discipline: SpecificationDesign
+    summary:
+        Added and removed declarations after a move or rename in piton diff; how
+        to tell a move from a deletion, and what each means for the code.
+    roles: [author, implementer, reviewer]
+    words: [moved, renamed, relocated]
+    see: [@{SpecLandmarks}, @{DeclarationBoundaries}]
+    identity:
+        piton diff identifies a declaration by its file and its name, as in
+        spec/notes.pi#Note. A move to another file, or a rename, therefore shows
+        as one removed and one added declaration. When the resolved content is
+        the same, the diff says so: the added entry reads "same content as" the
+        removed key, "possibly renamed", and in JSON output both carry a
+        possible_rename field and the same fingerprint. When the content also
+        changed in the same step, there is no hint, only an unrelated addition
+        and removal.
+    tellingThemApart:
+        - Look for the possible rename hint or equal fingerprints first.
+        - Without a hint, run piton diff with --detail and compare the values of
+            the removed and the added declaration. Mostly equal values with a
+            few changes mean a move with an edit.
+        - Compare their implementation properties and search the code for
+            landmarks of the old name. The same files suggest a move.
+        - piton check reports a reference to a declaration that no longer
+            exists. After a true removal, nothing refers to it.
+    whatItMeans:
+        - A move without a change of content changes no behaviour. The code work
+            is to update landmarks, and generated names only where the project
+            derives them from the specification. Do not rewrite the code.
+        - A move with an edit is the edit. Implement the difference only.
+        - A removal without a counterpart removes the behaviour. Remove the code
+            that only this declaration governed, found through its landmarks,
+            and keep code that other declarations still need.
+        - A renamed declaration that feeds a build script breaks the path that
+            the script reads; the build fails and names the path. Update the
+            consumer, as CompileTimeSpecData describes.
+    example:
+        The diff shows spec/editor.pi#Shortcuts removed and
+        spec/input/keymap.pi#Keymap added, without a hint. With --detail both
+        list the same bindings, and Keymap has one binding more. This is a move
+        and a rename with one new binding: update the landmarks and add the
+        binding. The tempting wrong reading deletes the shortcut handling and
+        builds a new keymap from scratch.
+    forTheAuthor:
+        A move that also edits content hides the hint. Avoid moves that the
+        request does not need. When a restructure and a substantial edit are
+        both necessary, consider a handoff after the move alone, so that each
+        diff says what it is.
+    check:
+        A reviewer treats a landmark that names a missing declaration as a
+        finding, and code left behind for a true removal as a finding. Code kept
+        after a move is correct.
+
+export practice SpecLandmarks:
+    discipline: SpecificationDesign
+    summary:
+        Source landmarks, comments of the form piton: Name, that link code to a
+        declaration; where to put them and how to keep them true after
+        refactors.
+    roles: [implementer, reviewer]
+    words: [landmark, landmarks]
+    see: [@{MovedDeclarations}]
+    purpose:
+        A landmark is a comment that names a declaration or one of its
+        properties. The harness finds the landmarks of the names in a task and
+        hands them to the implementer, so a landmark is how the next person
+        finds the code. A landmark that points at the wrong code costs more than
+        no landmark.
+    placement:
+        - Put one at the main place of the behaviour: the function, type or
+            module that owns the decision, not each helper and call site.
+        - A declaration whose behaviour has two owners, such as the data model
+            and the view, can have a landmark at each. Dozens of landmarks for
+            one name make it a tag, not a pointer.
+        - Name the property when different code owns different properties, as
+            NoteTitles.rules for the code that enforces unique titles.
+        - Use the comment syntax of the language. Put the landmark at the
+            generator, not in a generated file that the next run overwrites.
+        - The landmark names; the specification says. Do not copy requirements
+            into the comment.
+
+        ```rust
+        \\\
+        // Fragment: the owner of the rule, not every caller.
+        // piton: NoteTitles.rules
+        fn unique_title(existing: &[String], wanted: &str) -> String
+        \\\
+        ```
+    keepingThemTrue:
+        - Move the landmark with the code that you move. When you split a
+            function, leave it on the part that owns the decision.
+        - After a rename of a declaration, search for `piton: OldName`, which
+            also finds OldName.property, and update each landmark.
+        - When behaviour is removed, remove its landmark with its code.
+    check:
+        Search for the landmark comments, for example with rg 'piton: '. Each
+        changed declaration should have a landmark at the code that changed, and
+        piton query should find each name that a landmark uses.

@@ -330,6 +330,11 @@ export function modelOptions(ctx: Context, chosen: Tool, model: string): string[
   return chosen.name === "codex" ? ["-c", `model=${ctx.encode("tomlString", model)}`] : ["--model", model];
 }
 
+/** The arguments that give a tool its first message from the user. */
+function firstMessageArgs(chosen: Tool, message: string): string[] {
+  return chosen.name === "opencode" ? ["--prompt", message] : [message];
+}
+
 /** `piton agent`: starts a tool with Piton fluency. */
 export async function agentCommand(ctx: Context, args: Record<string, Json>): Promise<number> {
   const name = typeof args.agent === "string" ? args.agent : "claude";
@@ -365,7 +370,8 @@ export async function agentCommand(ctx: Context, args: Record<string, Json>): Pr
   }
   const given = prompt(ctx, chosen);
   const passed = Array.isArray(args.args) ? args.args.filter((arg): arg is string => typeof arg === "string") : [];
-  const command = launch(ctx, chosen, given.text, given.file, passed, model);
+  const first = typeof args.message === "string" ? firstMessageArgs(chosen, args.message) : [];
+  const command = launch(ctx, chosen, given.text, given.file, [...passed, ...first], model);
   const code = ctx.exec(chosen.program, command.args, { env: command.env });
   return code === null ? 1 : Math.max(0, Math.min(255, code));
 }
@@ -414,7 +420,7 @@ export function agentsExport(ctx: Context) {
       const chosen = tool(name);
       if (chosen === null) throw new Error(`\`${name}\` is not an agent Piton knows`);
       const given = prompt(ctx, chosen);
-      const message = firstMessage === null ? [] : chosen.name === "opencode" ? ["--prompt", firstMessage] : [firstMessage];
+      const message = firstMessage === null ? [] : firstMessageArgs(chosen, firstMessage);
       const command = launch(ctx, chosen, given.text, given.file, message, model);
       return { program: chosen.program, args: command.args, env: command.env };
     },

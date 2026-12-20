@@ -1,0 +1,193 @@
+use @piton/guidance
+from ./interaction import CommandsAndMenus, KeyboardFocus
+from ./states import
+    DestructiveActions,
+    MotionDesign,
+    ResponsiveLayout
+
+// Accessibility of any interface toolkit, and modal focus.
+export practice AccessibilityBasics:
+    discipline: Accessibility
+    summary:
+        Accessibility in any UI toolkit: native semantics first, keyboard-only
+        use, accessible names, reading order, zoom, status announcements,
+        alternatives to drag.
+    brief:
+        Use native controls first, since a custom control exposes no role, name
+        or state until you add each by hand. Give every control a name that says
+        what it does, keep element order equal to reading order, offer a
+        single-action alternative to every drag, and announce status changes
+        without moving focus. Never carry information by colour alone, and
+        verify by doing the main task with the keyboard only, a screen reader
+        and high zoom.
+    words: [accessibility, accessible, screenreader, wcag, voiceover, nvda, orca, aria, keyboard navigation, screen reader]
+    see: [@{KeyboardFocus}, @{ModalFocus}, @{MotionDesign}, @{ResponsiveLayout}]
+    text:
+        Start with the toolkit's native controls. A native button, checkbox,
+        list or text field already reports its role, name and state to assistive
+        technology and handles the keyboard. A custom control drawn from
+        primitives reports nothing until you add each of these by hand, and on
+        some toolkits it cannot be added at all. Build a custom control only
+        when no native one fits, and then check what the toolkit's accessibility
+        layer exposes for it in the installed version.
+
+        Every control has a name that says what it does ("Delete invoice 1042",
+        not "Button" or a bare icon), and a description when the name is not
+        enough. Images that carry meaning have text alternatives; decoration has
+        none. The order in which assistive technology reads the screen follows
+        the order of elements, so arrange the elements in reading order and do
+        not repair the visual order with positioning tricks.
+
+        Everything works with the keyboard alone, with a visible focus indicator
+        (KeyboardFocus). Every drag has an alternative with single actions: move
+        buttons, a menu command, or a position field. Status changes that happen
+        away from focus (saved, three results, upload failed) are announced
+        through the platform's live-region or notification mechanism, without
+        moving focus.
+
+        Text and controls remain usable at large text sizes and high zoom; the
+        layout reflows instead of clipping (ResponsiveLayout). Information never
+        depends on color alone, controls and their states contrast with what
+        surrounds them, and motion respects the reduced-motion setting
+        (MotionDesign). The visual entries VisualHierarchy, ColorRoles and
+        ContrastInContext cover the visual side.
+    normativeOrAdvisory:
+        Distinguish requirements from patterns. WCAG success criteria are
+        normative when a project or a law commits to a conformance level; the
+        ARIA Authoring Practices and platform design guides are advisory
+        patterns. Cite a criterion by number only when you checked it, and do
+        not present a pattern as a requirement in a review. A project's
+        specification decides which level applies. Web specifics (HTML
+        semantics, ARIA attributes, browser testing) belong to WebAccessibility
+        in the web package.
+    check:
+        Do the main task with the keyboard only, then with a screen reader or
+        the toolkit's accessibility inspector, then at high zoom. Report each
+        part that you could not run.
+    author:
+        State what holds for the whole application in one place. Each action
+        works with the keyboard, focus is visible, text has a contrast of at
+        least 4.5 to 1, and no state shows by colour alone. A drag has another
+        way. Text can grow when the platform permits it. Where a control is
+        drawn by hand, such as a knob, say its name, its value and its keys.
+        Name a formal level such as WCAG only when the user asks for one.
+
+export practice ModalFocus:
+    discipline: Accessibility
+    summary:
+        Modal dialogs and sheets: focus moves in, stays in, and returns on
+        close; Escape, nested dialogs, an inert background.
+    brief:
+        When a modal opens, move focus into it, cycle Tab inside it and make the
+        background inert, not merely dimmed. On close, return focus to the
+        opener, or to the element that continues the task if the opener was
+        deleted. Treat nested modals as a stack whose top owns focus and Escape,
+        and use a modal only when the task must finish or be cancelled first;
+        menus, popovers and toasts never trap focus.
+    words: [modal, modals, dialog, dialogs, sheet, popover, lightbox]
+    see: [@{KeyboardFocus}, @{AccessibilityBasics}, @{DestructiveActions}, @{CommandsAndMenus}, @{FocusAfterRemoval}, @{FocusEvidence}]
+    specializations: [@{FocusAfterRemoval}]
+    verifiedBy: [@{FocusEvidence}]
+    text:
+        When a modal opens, move focus into it. Put focus on the first field of
+        a form, on the least destructive button of a confirmation, or on the
+        title when the dialog is mostly text. While it is open, Tab and
+        Shift+Tab cycle inside the modal, and the background is inert: it takes
+        no clicks, no keys and no focus, and assistive technology does not read
+        it. A modal that only dims the background but leaves it focusable lets
+        keyboard users act on content they cannot see.
+
+        When it closes, return focus to the control that opened it. If that
+        control no longer exists (the dialog deleted its row), move focus to the
+        element that continues the task, such as the next row. Escape closes the
+        modal unless it would discard work without a chance to recover; then it
+        asks or keeps a draft, as DestructiveActions describes.
+
+        A nested modal works as a stack. The top one owns focus and Escape;
+        closing it returns focus to the control inside the modal below, not to
+        the page. Avoid stacks deeper than two, because users lose track of
+        where they are.
+
+        Not every overlay is modal. A menu, a popover or a toast does not trap
+        focus. A menu closes on Escape and on a click outside and returns focus
+        to its button. A non-modal panel lets focus move between it and the
+        page. Choose a modal only when the task must finish or be cancelled
+        before anything else.
+    author:
+        State which overlays are modal, where focus goes when each one opens,
+        and where it returns when it closes, also after an action that removes
+        the control that opened it. Leave the focus scope and the blocking of
+        input to the implementer.
+    practice:
+        Use the toolkit's modal primitive when it has one. On the web, a native
+        dialog opened as modal provides most of this behaviour, but check focus
+        return in the browsers that the project supports. In immediate-mode and
+        custom toolkits, implement each part: the focus scope, input blocking of
+        the background, and the stack.
+    reviewer:
+        A modal that dims the background but leaves it focusable is a defect
+        even when it looks right. A first focused control that you would choose
+        differently is a preference, unless the specification names it.
+    check:
+        Open the modal from the keyboard, Tab past its last control, press
+        Escape, and check where focus lands. Repeat with a nested modal and with
+        an action that removes the control that opened it.
+
+export practice FocusAfterRemoval:
+    discipline: Accessibility
+    summary:
+        Where focus returns when the control that opened a modal, menu or editor
+        no longer exists: a deleted row, a moved item, a closed tab.
+    brief:
+        Remember the opener by the identity of what it acts on, not by the
+        widget. When the opener is gone on close, move focus to the control that
+        continues the task, such as the next row or the previous one at the end
+        of a list, and never to the start of the page.
+    roles: [author, implementer, reviewer]
+    words: [focus return, focus returns, deleted row, delete from a dialog, removes the opener, opener removed, focus lost]
+    verifiedBy: [@{FocusEvidence}]
+    text:
+        A dialog that deletes, moves or archives its subject also removes the
+        control that opened it. Focus that returns to a control that no longer
+        exists falls to the start of the page or the window, and a keyboard user
+        loses their place in the list.
+    author:
+        State where focus goes after each action that removes its own opener:
+        the next item, the previous item at the end of the list, or the empty
+        state when the list is empty.
+    practice:
+        Keep the identity of the record that the opener acts on, not a reference
+        to the widget. On close, look the record up again: focus its control
+        when it remains, and the neighbour that the specification names when it
+        does not. In an immediate-mode toolkit, request the focus in the frame
+        after the list has its new content.
+    reviewer:
+        Delete the last item, a middle item and the only item from the dialog,
+        and check where focus lands each time.
+
+export verification-guidance FocusEvidence:
+    discipline: Accessibility
+    summary:
+        Verifying focus: what a keyboard run, a focus query and a screenshot can
+        show, and what they cannot.
+    brief:
+        Drive the interface from the keyboard alone and record which control has
+        focus after each step. A screenshot shows a focus ring only where the
+        toolkit draws one, and shows nothing about an inert background.
+    roles: [implementer, reviewer]
+    words: [focus, keyboard, modal, dialog, tab order]
+    checks:
+        - Drive the flow with the keyboard alone, and after each step read which
+            control has focus from the toolkit or from the accessibility tree,
+            not from the picture.
+        - Press Tab past the last control of the modal, and Shift+Tab past the
+            first, and confirm that focus stays inside it.
+        - Try to click and to type into the background while the modal is open,
+            and confirm that nothing there responds.
+        - Close the modal by each path, and after an action that removes its
+            opener, and record where focus lands.
+    limits:
+        A focus query shows where focus is. It cannot show what a screen reader
+        announces; that needs a run with assistive technology, or the report
+        says that it is unobserved. A screenshot cannot show that the background
+        is inert.

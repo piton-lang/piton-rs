@@ -92,6 +92,16 @@ struct Cursor<'a> {
     _marker: std::marker::PhantomData<&'a ()>,
 }
 
+/// The item that the name at a position identifies.
+pub fn target_at(world: &World, uri: &Url, position: Position) -> Option<Target> {
+    let cursor = cursor(world, uri, position)?;
+    let index = world.index.get(cursor.module)?;
+    index
+        .at(cursor.offset)
+        .map(|occurrence| occurrence.target.clone())
+        .filter(|target| !matches!(target, Target::Unresolved(_)))
+}
+
 fn cursor<'a>(world: &'a World, uri: &Url, position: Position) -> Option<Cursor<'a>> {
     let path = url_to_path(uri)?;
     let compilation = world.compilation.as_ref()?;
@@ -360,6 +370,21 @@ fn describe(world: &World, from: &Path, target: &Target) -> Option<String> {
                 declared.push_str(" \u{b7} not exported");
             }
             sections.push(declared);
+
+            // Implementation associations, with the base that names each.
+            let model = piton_query::Model::new(compilation);
+            let found = piton_dev::associations::of_anchor(&model, *anchor, &world.root, None);
+            if !found.is_empty() {
+                let lines: Vec<String> = found
+                    .iter()
+                    .map(|a| {
+                        let missing = if a.exists { "" } else { " (missing)" };
+                        let from = if a.inherited { format!(" from `{}`", piton_query::provenance::short(&a.declared_by)) } else { String::new() };
+                        format!("- {}: `{}`{missing}{from}", a.kind, a.target)
+                    })
+                    .collect();
+                sections.push(format!("Associated:\n{}", lines.join("\n")));
+            }
 
             if !def.properties.is_empty() && !def.is_abstract {
                 // Often the compiled interpretation is the real question.

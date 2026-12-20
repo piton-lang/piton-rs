@@ -1,0 +1,270 @@
+use @piton/guidance
+
+from guidance-interface import
+    AccessibilityBasics,
+    AsyncFeedback,
+    InterfaceDesign,
+    KeyboardFocus,
+    ResponsiveLayout,
+    TextInputAndShortcuts,
+    VisualVerification
+
+// The entry point of desktop work. The dependencies of the project select it.
+export domain-guidance DesktopUi:
+    discipline: DesktopApplications
+    companions: [WindowConventions, KeyboardFocus, CommandsAndMenus, UiThreadWork]
+    summary:
+        Native desktop interfaces: window conventions, logical and physical
+        pixels, a responsive UI thread and access to custom-drawn controls.
+    brief:
+        Keep blocking work off the UI thread, lay out and store sizes in logical
+        pixels and convert to physical only for textures and framebuffers,
+        follow the platform's menus and shortcuts instead of inventing
+        conventions, and give custom-drawn controls focus, a role, a name and a
+        keyboard path. Read the matching leaf before changing window, input,
+        scaling or threading code. Authors record the window behaviour the user
+        cares about, such as what closing the last window does.
+    dependencies: [egui, eframe, iced, gtk, gtk4, relm4, slint, tauri, winit, druid, xilem, floem, fltk, PySide6, PyQt6, wxPython, electron]
+    words: [desktop, hidpi, dpi, native, feel native, native desktop, professional desktop, desktop application, creative application]
+    see: [@{WindowConventions}, @{PixelsAndScale}, @{UiThreadWork}, @{CustomControlAccess}, @{InterfaceDesign}]
+    orientation:
+        Most desktop defects in agent work have four causes: blocking work on
+        the UI thread, logical and physical pixels mixed in one calculation,
+        invented conventions in place of the platform's, and custom-drawn
+        controls that a keyboard or screen reader cannot reach. Read the
+        matching leaf before you change window, input, scaling or threading
+        code.
+    author:
+        Record the window behaviour the user cares about, such as what closing
+        the last window does. Leave threads, units and toolkit calls to the
+        implementer.
+
+export practice WindowConventions:
+    discipline: DesktopApplications
+    summary:
+        Desktop window conventions: menus, platform shortcuts, close versus
+        quit, several windows, and restoring window size and position.
+    brief:
+        Keep the app's existing menus, shortcuts and close handling, then follow
+        the platform. Bind through the toolkit's command modifier, never a
+        hard-coded Control, and never bind keys the system takes first. Treat
+        close and quit as separate commands and route every close path through
+        the same unsaved-work check. Save the unmaximized geometry apart from
+        the maximized flag, in logical units, check it against the connected
+        monitors on restore, and on Wayland restore the size only.
+    words: [menubar, quit, maximized, multiwindow, native, desktop application, menu bar]
+    see: [@{TextInputAndShortcuts}, @{PixelsAndScale}]
+    platformDifferences:
+        - The primary modifier is Command on macOS and Control on Windows and
+            Linux. Bind through the toolkit's notion of the command modifier
+            instead of a hard-coded Control.
+        - On macOS, About, Settings and Quit live in the application menu, and
+            the one menu bar at the top of the screen follows the frontmost app.
+            On Windows and Linux, menus live in each window, and Exit or Quit is
+            usually in the File menu.
+        - Redo is Shift+Command+Z on macOS; Windows apps commonly accept
+            Control+Y, and many also accept Shift+Control+Z.
+        - Do not bind keys that the system takes first, such as app switching,
+            window hiding and minimizing on macOS, or Alt+F4 on Windows. The app
+            never sees them reliably.
+    closeAndQuit:
+        Closing a window and quitting the app are different commands. On Windows
+        and Linux, closing the last window usually quits. On macOS, document
+        apps often keep running without windows. Follow the product's existing
+        choice when there is one. Every route to closing (the close button, the
+        shortcut, the menu, logout or system shutdown) must go through the same
+        unsaved-work check. Find the toolkit's close-request event, which lets
+        the app cancel the close, and test each route once.
+    severalWindows:
+        Decide which state belongs to a window (selection, scroll position,
+        focus, undo history of its document) and which belongs to the app
+        (settings, recent files). A dialog is modal to its own window, not to
+        the whole app, unless it changes app-wide state. Open a new window on
+        the monitor of the active window.
+    author:
+        State what closing a window and quitting do when work can be lost or
+        goes on, and which state belongs to each window when there can be
+        several. Write about the size and the position of a window only when the
+        user cares about them. Follow the conventions of each platform for menus
+        and shortcuts unless the user named others.
+    practice:
+        approach:
+            Before you add a menu, a shortcut or close handling, find what the
+            app already does and keep it. Then follow the platform, not a house
+            style from another platform. Users bring muscle memory from every
+            other app on their machine; a shortcut that differs from it is a
+            defect even when it is consistent inside the app.
+        restoringGeometry:
+            Save the normal (unmaximized) size and position separately from the
+            maximized flag; otherwise un-maximizing restores to full screen
+            size. On restore, check the saved rectangle against the monitors
+            that are connected now. A window saved on a disconnected monitor
+            opens out of sight and the user cannot reach it. Store sizes in
+            logical units, so that a different scale factor does not grow or
+            shrink the window at each start. On Wayland, an app cannot choose
+            its own window position; restore the size only and do not treat the
+            missing position as a bug.
+    checks:
+        Quit with unsaved changes through each route. Edit the saved settings to
+        put the window far outside the screen and start the app. Restart once at
+        a different scale factor and compare the window size.
+
+export practice PixelsAndScale:
+    discipline: DesktopApplications
+    summary:
+        Blurry lines, wrong hit areas or windows that double in size: logical
+        versus physical pixels, DPI changes between monitors, fractional scale.
+    brief:
+        Lay out, hit-test and store sizes in logical units, and convert to
+        physical pixels only for textures, framebuffers, screenshots and
+        physical-size system calls, naming the unit at that edge. Treat the
+        scale factor as per window and rebuild icons, glyph caches and cached
+        layouts on the scale-change event. For hairlines at fractional scales,
+        round to a physical pixel centre with a one-physical-pixel width.
+        Inspect real output at 100, 125 or 150, and 200 percent.
+    roles: [implementer, reviewer]
+    words: [hidpi, dpi, blurry, retina, scaling, fractional]
+    see: [@{WindowConventions}, @{VisualVerification}]
+    rule:
+        Lay out, hit-test and store sizes in logical units (points, device
+        independent pixels). Convert to physical pixels only at the edges that
+        demand them: textures, framebuffers, screenshots and the few system
+        calls that take physical sizes. Name the unit in each variable or type
+        that crosses that edge.
+    symptoms:
+        - A click lands beside the target by a constant factor: one side of the
+            hit test is physical.
+        - An image or icon is twice as large or half as large: the scale factor
+            was applied twice or not at all.
+        - The window grows at every start: the size was saved physical and
+            restored as logical.
+        - Thin lines look soft or alternate between one and two pixels: they sit
+            between physical pixels at a fractional scale.
+    scaleChanges:
+        The scale factor belongs to a window, not to the process, and it changes
+        at runtime when the window moves to another monitor or the user changes
+        the system setting. Anything rasterized for one scale (icons, glyph
+        caches, offscreen canvases, cached layouts) must be rebuilt when the
+        window's scale-change event arrives. A value cached at startup is wrong
+        after the first move to another monitor.
+    crispLines:
+        At scale 1.25 or 1.5, a one-point line covers a fractional number of
+        pixels. For hairlines and separators, round the position in physical
+        pixels to a pixel centre and use a width of one physical pixel. Rounding
+        in logical units does not help at fractional scales. Give raster assets
+        in several resolutions or use vector sources, and let the toolkit
+        rasterize text at the physical size.
+    hitTargets:
+        A small icon does not need a small target. Pad icon buttons to at least
+        the toolkit's normal control height, and keep keyboard access for dense
+        tool strips where padding would cost too much space.
+    checks:
+        Look at the real output at 100 percent, at a fractional scale such as
+        125 or 150 percent, and at 200 percent. If two monitors are available,
+        drag the window across and watch icons and lines. Zoom a screenshot to
+        inspect line edges. In a headless session, say which scales you could
+        not observe.
+
+export practice UiThreadWork:
+    discipline: DesktopApplications
+    summary:
+        The window freezes or shows "not responding": keep blocking and
+        expensive work off the UI thread, report progress, cancel, drop stale
+        results.
+    brief:
+        Event handlers and frame code start work and never wait on file reads,
+        process output, network calls, large parsing or long-held locks. Run the
+        job on a worker with inputs passed by value, send the result over a
+        channel and wake the UI loop with the toolkit's repaint request or event
+        loop proxy. Tag requests with a generation so stale results are dropped,
+        cancel with a token the worker checks, and repaint only on input,
+        arriving results or a running animation.
+    roles: [implementer, reviewer]
+    words: [freeze, freezes, frozen, unresponsive, hang, hangs, beachball, stutter]
+    see: [@{AsyncFeedback}, @{PixelsAndScale}]
+    rule:
+        Event handlers and frame code read state and start work; they do not
+        wait. File reads of unknown size, process output, network calls, parsing
+        a large document and locks that a worker holds for a long time all
+        freeze the window, because the same thread must also paint and handle
+        input. Work that is always tiny (formatting a few values) is fine
+        inline; a thread for it only adds states to get wrong.
+    shape:
+        - Start the job on a worker thread, a pool or an async runtime. Give it
+            the inputs by value, so it holds no borrow of UI state.
+        - Send the result back over a channel, then wake the UI loop with the
+            toolkit's wake-up call (a repaint request or an event loop proxy).
+            Without the wake-up, the result waits until the next mouse move.
+        - Tag each request with a generation number or the key of what it is
+            for. When a result arrives, apply it only if it still matches the
+            current request. Otherwise a slow old search overwrites the answer
+            to the newer query.
+        - Make cancellation real: a flag or token that the worker checks between
+            steps. Dropping the receiver hides the result but the CPU work
+            continues.
+        - Report progress from the worker in counts it actually knows, and send
+            updates at a moderate rate; a message per item can flood the event
+            loop.
+    idle:
+        A responsive app must also be quiet. Repaint on input, on arriving
+        results and while an animation runs, and not otherwise. Watch CPU use in
+        a process monitor while the app sits idle with a document open.
+    rust:
+        For Rust, the rust and tokio packages own the details: RustHotPaths for
+        the cost of the work itself, BlockingWork for blocking calls inside an
+        async runtime. Do not repeat their advice here; apply it on the worker.
+    review:
+        Search the event and frame code for file system calls, process waits,
+        blocking HTTP clients and lock calls. To test, make the worker slow in a
+        debug build, change the input while it runs, and check that the window
+        keeps painting and the newer input wins.
+
+export practice CustomControlAccess:
+    discipline: DesktopApplications
+    summary:
+        Custom-drawn controls (canvas, timeline, node graph, colour wheel) that
+        a keyboard or screen reader cannot reach; AccessKit and alternatives to
+        dragging.
+    brief:
+        Compose toolkit widgets first, since a painted control starts with no
+        focus, name or role. When a custom control is necessary, give it visible
+        focus, a role and a name, an exposed value or state, and a keyboard path
+        for every pointer operation, with arrows to nudge, Escape to cancel a
+        drag and restore, and commands or numeric fields beside drag reordering
+        and resizing. Check the installed toolkit's AccessKit or platform
+        support before promising a screen-reader result.
+    roles: [implementer, reviewer]
+    words: [accesskit, screenreader, voiceover, narrator, orca, nvda]
+    see: [@{AccessibilityBasics}, @{KeyboardFocus}]
+    rule:
+        Compose toolkit widgets first: they bring focus, names, roles and
+        platform accessibility for free. A control you paint yourself starts
+        with none of this. When a custom control is necessary, give it the same
+        four things a native one has: it can take focus and shows it, it has a
+        role and a name, it exposes its value or state, and every pointer
+        operation has a keyboard path.
+    keyboardPaths:
+        - Arrow keys move or nudge the selected item; a modifier makes larger
+            steps.
+        - Enter or Space activates; Escape cancels a drag or an edit and
+            restores the state from before it began.
+        - Reordering by drag also gets move-up and move-down commands; resizing
+            by drag also gets a numeric field.
+    toolkitSupport:
+        What reaches the platform's accessibility API depends on the toolkit and
+        its version. Several Rust toolkits publish an accessibility tree through
+        AccessKit, sometimes behind a feature flag; GTK and Qt have their own;
+        Tauri and Electron use the web page's semantics. Check the installed
+        version's documentation and features before you promise a screen-reader
+        result, and check that your custom node gets a role and a label, not
+        only the default empty node.
+    limits:
+        A creative canvas cannot expose every pixel. Expose the things a user
+        acts on, such as the selected object, its properties and the commands
+        available for it.
+    checks:
+        Operate the control with the keyboard alone. Inspect the tree with the
+        platform inspector (Accessibility Inspector on macOS, Accessibility
+        Insights on Windows, Accerciser on Linux) or a screen reader. In a
+        headless session, read the code that publishes the node and state that
+        the screen-reader result was not observed.

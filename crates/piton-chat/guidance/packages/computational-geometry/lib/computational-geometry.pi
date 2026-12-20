@@ -1,0 +1,60 @@
+use @piton/guidance
+
+export domain-guidance ComputationalGeometry:
+    discipline: Geometry
+    summary:
+        Geometric and numerical code: robust predicates, tolerances and
+        degenerate cases.
+    roles: [author, implementer, reviewer]
+    includes: [AlgorithmVerification]
+    dependencies: [nalgebra, glam, cgmath, euclid, kurbo, lyon, geo, parry2d, parry3d, shapely]
+    words: [geometry, geometric, polygon, mesh, intersection, curve, bezier, triangulation, transform]
+    see: [@{RobustPredicates}, @{DegenerateCases}]
+    text:
+        - State the coordinate system, units and orientation once, and keep them
+            consistent.
+        - Use tolerances that suit the magnitudes. Use robust predicates where
+            an exact decision matters.
+        - Handle degenerate input explicitly: zero length, collinear points,
+            coincident vertices, empty shapes.
+    author:
+        State the units, the direction of the axes and the orientation one time.
+        Say how exact a result must be, as a tolerance in these units, and which
+        results must be exact.
+
+export practice RobustPredicates:
+    discipline: Geometry
+    summary:
+        Exact geometric decisions: orientation and incircle predicates, adaptive
+        precision, and consistent topology.
+    roles: [implementer, reviewer]
+    predicates:
+        - Decide orientation, incircle and side-of-line tests with robust
+            predicates, such as the adaptive predicates of Shewchuk or the
+            robust crate. A plain floating-point sign is wrong near zero.
+        - Make each topological decision once and derive the others from it, so
+            that two tests cannot disagree about one configuration.
+        - Use tolerances only for output and display decisions, never for the
+            combinatorial structure.
+        - Test with nearly collinear and nearly cocircular input, and with
+            coordinates that differ by one unit in the last place.
+
+export practice DegenerateCases:
+    discipline: Geometry
+    summary:
+        The degenerate input of geometric code, and how to test it.
+    roles: [author, implementer, reviewer]
+    cases:
+        - Zero-length edges, zero-area faces and coincident vertices.
+        - Collinear and coplanar points, and parallel or overlapping segments.
+        - Shared edges and vertices between two operands of a boolean operation.
+        - Empty input, a single point, and input at the limits of the number
+            type.
+    practice:
+        - The author states what each degenerate case gives, when the result
+            matters to the user.
+        - The implementer handles each case explicitly and tests it.
+    author:
+        Say what the result is for the inputs at the edge that a user can make,
+        such as a shape without area, points on one line, two shapes that only
+        touch, and no input.

@@ -1,0 +1,23 @@
+use @piton/guidance
+from ./asyncio import PythonAsyncio
+from ./pitfalls import PythonPitfalls
+
+export language-guidance Python:
+    discipline: PythonEngineering
+    roles: [implementer, reviewer]
+    summary:
+        Python in this project: its interpreter and versions, type hints,
+        specific exceptions, asyncio and common pitfalls.
+    languages: [python]
+    see: [@{PythonAsyncio}, @{PythonPitfalls}]
+    orientation:
+        Use the interpreter and tools of the project. Find them in
+        pyproject.toml, the lock file or the virtual environment, and run
+        commands through them, for example with uv run, poetry run or
+        .venv/bin/python, not with the system python. Read requires-python and
+        the installed versions before you use newer syntax or library APIs. Type
+        public functions and keep the hints true. Raise specific exceptions with
+        context. Run the focused tests with the runner of the project, and the
+        type checker and linter when the project has them. PythonAsyncio covers
+        blocking and cancellation in async code; PythonPitfalls covers defaults,
+        closures, cleanup and broad except.

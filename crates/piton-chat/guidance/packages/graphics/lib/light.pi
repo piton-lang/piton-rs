@@ -1,0 +1,303 @@
+use @piton/guidance
+
+from ./realtime import RealTimeScenes
+
+// The picture of a scene: what light and materials do, and what the camera
+// makes of them. SurfaceMaterials is in surfaces.pi.
+
+export practice SceneRealism:
+    discipline: RealTimeRendering
+    summary:
+        A scene that looks like a real place: a reference shot, scale,
+        silhouette, contact, values, wear and repetition.
+    words: [photorealism, photorealistic, hyperrealism, realistic scene, real place, miniature, toy-like, diorama, flat lighting, look development, photogrammetry, courtyard]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "DICE at GDC, Photogrammetry and Star Wars Battlefront. Study how
+            capture, material authoring and set dressing fit into a production
+            pipeline. GDC media access can vary.
+            https://gdcvault.com/play/1022981/Photogrammetry-and-Star-Wars-Battlefront"
+        - "Poly Haven, HDRIs. Pick an outdoor and an indoor environment to
+            separate lighting problems from material problems.
+            https://polyhaven.com/hdris"
+        - "Poly Haven, Textures. Compare real surface frequencies, seams and
+            roughness against the scale of a player.
+            https://polyhaven.com/textures"
+        - "Poly Haven, Asset license. Check the distinction between the asset
+            files and other site content before importing anything.
+            https://polyhaven.com/license"
+    forTheAuthor:
+        Describe the intended shot at gameplay distance. Name the subject, scale
+        cues, light direction and softness, weather, material condition, focal
+        length or field of view when important, and what must remain readable.
+    practice:
+        - Match a reference with a locked camera. Fix scale, silhouette, bevels,
+            contact, value grouping and light ratios first. Add roughness
+            variation and wear where use, gravity or weather would cause it.
+            Break repetition at object and landscape scales.
+        - A realistic scene that looks like a miniature: match the camera height
+            and the field of view against a reference, switch off artificial
+            depth of field, and look at the scale cues and the contact shadows.
+    candidateCheck:
+        Compare the reference and game at the same framing. Check silhouettes in
+        greyscale, inspect a grazing angle, then relight. A texture that carries
+        a baked highlight will give itself away.
+
+export practice AssetImport:
+    discipline: RealTimeRendering
+    summary:
+        Models and textures that arrive as their artist made them: units, colour
+        spaces for each channel, tangents, mip levels and GPU compression.
+    words: [gltf, normal map, srgb, tangent, ktx2, texture compression, orm, mipmaps, mirrored uv, asset import, fbx]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Khronos, glTF 2.0 specification. Resolve accessor layout, transforms,
+            units, color transfer, channel packing and material defaults.
+            https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html"
+        - "MikkTSpace. Match the tangent basis used by the normal-map baker,
+            including orientation at mirrored seams.
+            https://github.com/mmikk/MikkTSpace"
+        - "Khronos, glTF Sample Assets. Select a focused edge-case asset with
+            its attribution information.
+            https://github.com/KhronosGroup/glTF-Sample-Assets"
+        - "Khronos, glTF Sample Viewer. Cross-check material interpretation and
+            isolate importer errors.
+            https://github.com/KhronosGroup/glTF-Sample-Viewer"
+        - "Khronos, glTF Validator. Catch invalid source assets before debugging
+            their appearance. https://github.com/KhronosGroup/glTF-Validator"
+        - "Khronos, KTX-Software. Inspect container metadata and build
+            compatible compression and transcoding paths.
+            https://github.com/KhronosGroup/KTX-Software"
+    forTheAuthor:
+        Preserve authored units, orientation, material channels, silhouettes and
+        animation across import, packaging and supported quality levels.
+    practice:
+        Follow the source format per channel. For glTF, decode base-colour RGB
+        and emissive RGB as sRGB, keep normal, occlusion, metallic and roughness
+        data linear, and preserve tangent handedness. Generate mips for each
+        signal appropriately. Inspect the actual transcoded GPU format.
+    candidateCheck:
+        Test a mirrored seam, a nonuniform scale, an alpha cutout and a
+        metallic-roughness asset in a reference viewer with matching light and
+        exposure. Compare near and distant mips plus resident bytes.
+
+export practice ExposureAndColour:
+    discipline: RealTimeRendering
+    summary:
+        From scene light to the display: exposure, adaptation, HDR, tone
+        mapping, bloom, depth of field and a readable HUD.
+    words: [washed out, crushed blacks, tone mapping, hdr, bloom, depth of field, auto exposure, exposure, color grading, colour grading]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Bruno Opsenica, Automatic Exposure Using a Luminance Histogram. Work
+            through log luminance, percentile choices and temporal adaptation.
+            https://bruop.github.io/exposure/"
+        - "Academy, ACES Output Transforms. Distinguish the rendering transform
+            from display encoding. Check the ACES version before claiming
+            conformance.
+            https://docs.acescentral.com/system-components/output-transforms/"
+        - "Jorge Jimenez, Next Generation Post Processing. Study practical lens
+            effects and their production budgets.
+            https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/"
+        - "GPU Gems 3, Practical Post-Process Depth of Field. Inspect near-field
+            blur and foreground boundary failures in a classic approximation.
+            https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-28-practical-post-process-depth-field"
+    forTheAuthor:
+        Describe the brightest and darkest details that must survive, the
+        intended adjustment from indoors to sun, the target display path and how
+        HUD legibility survives the transition.
+    practice:
+        - Identify each buffer's primaries, transfer function and units. Trace
+            scene-linear shading through exposure, tone mapping and display
+            encoding. Check pre-exposure in temporal buffers. Tune lens effects
+            after the scene reads correctly. Keep the UI in its intended output
+            space.
+        - A room that looks good only with bloom: lock the exposure, switch off
+            the lens effects, and look at the direct light, the indirect light
+            and the display encoding.
+    candidateCheck:
+        Capture a grey ramp, dark interior, bright exterior and small emissive
+        moving against black. Lock exposure before comparing lighting. Then
+        restore adaptation and inspect clipping, pumping, halos and UI white.
+
+export practice DirectLightAndShadows:
+    discipline: RealTimeRendering
+    summary:
+        Direct light and contact: stable shadow maps and cascades, bias, ambient
+        occlusion and many lights at once.
+    words: [shadow acne, peter panning, shadow map, shadow maps, cascade, csm, light leaking, floating objects, clustered shading, ssao, gtao, light lists, contact shadow]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Microsoft, Improving shadow depth maps. Diagnose acne, detached
+            shadows, bias and projection fit.
+            https://learn.microsoft.com/en-us/windows/win32/dxtecharts/common-techniques-to-improve-shadow-depth-maps"
+        - "Microsoft, Cascaded shadow maps. Study split selection, stable
+            fitting, filtering and cascade transitions.
+            https://learn.microsoft.com/en-us/windows/win32/dxtecharts/cascaded-shadow-maps"
+        - "Olsson, Billeter and Assarsson, Clustered Deferred and Forward
+            Shading. Decide whether light assignment pays for its construction
+            cost. https://research.chalmers.se/en/publication/161725"
+        - "Intel, XeGTAO. Inspect depth processing, horizon search, filtering
+            and comparisons with ray-traced reference occlusion.
+            https://github.com/GameTechDev/XeGTAO"
+    forTheAuthor:
+        Specify the contact points, light reach and shadow behaviour at close
+        range, at distance and while moving. Describe which lights move and what
+        can be baked.
+    practice:
+        Inspect the direct term, shadow mask, ambient occlusion and indirect
+        term separately. Fit shadow coverage and texel density before tuning
+        bias. Account for depth convention, filter footprint and grazing
+        receivers. Bound crowded light lists and handle overflow explicitly.
+    candidateCheck:
+        Pan slowly along a fence into the next cascade. Check thin and thick
+        objects, grazing sun, foot contact and many overlapping lights.
+        Visualize cascade IDs, light counts and dropped entries.
+
+export practice IndirectLight:
+    discipline: RealTimeRendering
+    summary:
+        Bounced light and dynamic global illumination: probes, surfels, surface
+        caches, lightmaps, leaks and how fast light settles.
+    words: [global illumination, lumen, irradiance, irradiance probe, irradiance probes, ddgi, lightmap, bounce light, surfels, emissive lighting]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Epic, Lumen at SIGGRAPH 2022. Study how multiple scene
+            representations, screen traces and caches cooperate.
+            https://advances.realtimerendering.com/s2022/index.html"
+        - "NVIDIA, RTXGI-DDGI. Inspect the probe-based reference implementation
+            for visibility, relocation, updates and sampling.
+            https://github.com/NVIDIAGameWorks/RTXGI-DDGI"
+        - "EA, Shipping Dynamic Global Illumination in Frostbite. Study
+            production surfel GI, scalability and the problems that survived
+            prototyping.
+            https://advances.realtimerendering.com/s2024/content/EA-GIBS2/Apers_Advances-s2024_Shipping-Dynamic-GI.pdf"
+        - "Epic, Lumen Performance Guide. Use for UE-specific scalability,
+            profiling and update costs. Match the project's engine version.
+            https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-performance-guide-for-unreal-engine"
+        - "Embark, Kajiya. Read an experimental Rust renderer for practical
+            approaches to real-time GI. Treat it as a study project.
+            https://github.com/EmbarkStudios/kajiya"
+    forTheAuthor:
+        State which changes need a lighting response, how quickly the scene
+        should settle and where leakage or stale light is unacceptable. Preserve
+        the requested dynamic range of behaviour.
+    practice:
+        Separate static and changing contributions. Start with the cheapest
+        method that meets the lighting contract. For probes, surfels or surface
+        caches define placement, validity, visibility, update budget and
+        invalidation. Keep a reference for missed or stale samples.
+    candidateCheck:
+        Open a door between a sunlit room and a dark one. Move a blocker, switch
+        off an emitter and inspect thin walls. Capture the first changed frame,
+        convergence and steady-state cost.
+
+export practice ReflectionsAndTransparency:
+    discipline: RealTimeRendering
+    summary:
+        Reflections and see-through surfaces in a scene: wet ground, mirrors,
+        glass, screen-space misses, sorting and refraction.
+    words: [ssr, screen space reflections, reflection, reflections, reflection probe, wet road, wet asphalt, asphalt, puddle, puddles, transparent sorting, oit, specular occlusion]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "McGuire and Mara, Efficient GPU Screen-Space Ray Tracing. Read the
+            traversal and depth-interval tests for a screen-space baseline.
+            https://jcgt.org/published/0003/04/04/paper.pdf"
+        - "AMD, FidelityFX Stochastic Screen Space Reflections. Inspect
+            hierarchical traversal, ray allocation and filtering.
+            https://gpuopen.com/fidelityfx-sssr/"
+        - "Khronos, Transmission and volume. Work through the difference between
+            a thin sheet and an absorbing volume.
+            https://github.khronos.org/glTF-Tutorials/AddingMaterialExtensions/AddingMaterialExtensions_003_TransmissionAndVolume.html"
+        - "McGuire and Bavoil, Weighted Blended Order-Independent Transparency.
+            Assess a bounded-cost approximation for many overlapping transparent
+            layers. https://jcgt.org/published/0002/02/09/paper-lowres.pdf"
+        - "SIGGRAPH 2025, Adaptive Voxel-Based Order-Independent Transparency.
+            Compare a production alternative when dense overlap causes
+            unacceptable errors.
+            https://advances.realtimerendering.com/s2025/index.html"
+    forTheAuthor:
+        Distinguish surface reflection, light passing through a volume,
+        background displacement and simple opacity. Describe off-screen
+        behaviour, stacking, thickness and moving silhouettes.
+    practice:
+        Trace which geometry each representation can see. Use a defined miss
+        path for screen-space rays. Respect roughness, Fresnel, thickness and
+        absorption where applicable. Keep alpha compositing, coverage and
+        physical transmission separate. Document approximation limits.
+    candidateCheck:
+        Move a bright reflected object out of frame, pan across a thin pole,
+        stack tinted panes and place a grid behind curved glass. Check
+        stretching, holes, sorting changes and whether refraction actually moves
+        the grid.
+
+export practice TemporalReconstruction:
+    discipline: RealTimeRendering
+    summary:
+        Frames that reuse earlier frames: temporal antialiasing, upscaling,
+        motion vectors, ghosting, trails and shimmer.
+    words: [taa, tsr, dlss, fsr, antialiasing, shimmering, shimmer, ghosting, motion vectors, disocclusion, upscaling, leaves a trail, trail]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Yang, Liu and Salvi, A Survey of Temporal Antialiasing Techniques.
+            Separate sample accumulation from history validation and classify
+            common artifacts.
+            https://research.nvidia.com/labs/rtr/publication/yang2020survey/"
+        - "Alex Tardif, Temporal Antialiasing Starter Pack. Implement a compact
+            first pass and debug motion conventions.
+            https://alextardif.com/TAA.html"
+        - "AMD, FSR 2 integration guide. See a specific contract for depth,
+            motion, jitter, exposure and reactive masks. Recheck these in the
+            actual SDK.
+            https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-temporal/"
+        - "NVIDIA, Streamline. Check integration resources and feature support
+            when a project already uses this framework.
+            https://github.com/NVIDIA-RTX/Streamline"
+        - "Jimenez and colleagues, SMAA. Evaluate a spatial option where usable
+            temporal history is unavailable. https://www.iryoku.com/smaa/"
+    forTheAuthor:
+        Describe moving cases where history must stay stable or be rejected.
+        Identify the actual render and display resolutions, thin features,
+        animated effects, cuts and permitted reconstruction methods.
+    practice:
+        Verify vector direction, units, jitter inclusion, previous transforms
+        for deforming geometry, depth convention, exposure and viewport changes
+        against the selected algorithm. Inspect reprojection before adjusting
+        blend weights. Reset invalid history on discontinuities.
+    candidateCheck:
+        Record a subpixel pan, a rapid turn, a cut, a moving character against a
+        bright wall and a resize. Inspect reprojected colour, velocity,
+        rejection and final output across consecutive frames. Compare with a
+        native reference.
+
+export practice SkinEyesAndHair:
+    discipline: RealTimeRendering
+    summary:
+        Faces that hold up in a close-up: scattering in skin, eyes, hair strands
+        and cards, and detail by distance.
+    words: [subsurface scattering, waxy face, waxy, hair rendering, fur, eyelashes, digital human, face shading]
+    includes: [@{RealTimeScenes}]
+    sources:
+        - "Jimenez and colleagues, Separable Subsurface Scattering. Study the
+            diffusion approximation. Check the version note because the
+            downloadable demo predates parts of the paper.
+            https://iryoku.com/separable-sss/"
+        - "GPU Gems 3, Advanced Techniques for Realistic Real-Time Skin
+            Rendering. Understand the relationship between spatial scale, skin
+            layers and reflectance.
+            https://developer.nvidia.com/gpugems/gpugems3/part-iii-rendering/chapter-14-advanced-techniques-realistic-real-time-skin"
+        - "AMD, TressFX. Inspect strand simulation, collision, rendering and
+            level-of-detail choices. https://github.com/GPUOpen-Effects/TressFX"
+    forTheAuthor:
+        Name the close-up distance, complexion, lighting and motion that must
+        hold up. Specify what may simplify at distance without changing identity
+        or silhouette.
+    practice:
+        Calibrate material scale and separate surface highlights from diffuse
+        scattering. Protect silhouettes and material boundaries from blur.
+        Inspect the eye surface, lid contact, hair direction, density, shadowing
+        and strand or card coverage independently.
+    candidateCheck:
+        Turn a head through a backlight and a hard side light. Check ear
+        transmission, eye highlights, hairline shimmer, silhouette bleed and
+        continuity during LOD changes.

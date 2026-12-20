@@ -1,0 +1,13 @@
+use @piton/guidance
+
+// The discipline of this package.
+export discipline BevyDevelopment:
+    within: GraphicsAndGeometry
+    summary:
+        Games and simulations with the Bevy engine: entities, systems and their
+        order, states, assets, fixed steps and changes between its versions.
+    dependencies: [bevy, bevy_ecs, avian2d, avian3d, bevy_rapier3d, bevy_rapier2d, bevy_egui]
+    words: [bevy, ecs game]
+    implies: [GameDevelopment]
+    entries: [BevySystems]
+    package: guidance-bevy

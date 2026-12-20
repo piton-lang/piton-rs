@@ -1,0 +1,30 @@
+use @piton/guidance
+
+
+export practice PackardBellNavigator:
+    discipline: HistoricalInterfaces
+    includes: [HistoricalStyle]
+    summary:
+        The look of Packard Bell Navigator: a start screen for a new owner, with
+        large numbered picture tiles.
+    brief:
+        Give a person who is new to computers one screen with six large picture
+        tiles. Each has a number and a plain name. Use bright flat areas with
+        deep bevels around the pictures.
+    roles: [author, implementer, reviewer]
+    words: [packard bell navigator, packard bell]
+    structure:
+        - The product name is large at the top, with the time in a box. The
+            tiles are in two rows at the left, and a large panel at the right
+            explains the tile below the pointer.
+        - A coloured band at the bottom has round buttons for help, safety and
+            mail.
+    controls:
+        - A tile is a raised picture with a number in its corner and the name
+            below. The selected tile has a red frame. Round buttons look like
+            metal balls.
+    palette:
+        - Medium blue is for the ground, purple for the band and grey for the
+            panel. Yellow is only for the product name.
+    type:
+        - A serif is for the names and the title, white on the coloured ground.

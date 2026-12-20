@@ -1,7 +1,6 @@
 // This file is the entry of the project. The config names it.
 // It exports again the `emul` package entry in index.pi.
-// The crux skills are in tethers/crux. This file also exports them again.
-// The build then writes them for each adapter.
-// Use `piton update crux` to get a newer crux.
+// In the emul repository it also exports the crux skills again, which the
+// build writes for each adapter. This project tethers only emul, so there is
+// no crux package here and this file does not export those skills.
 from . export *
-from crux export *
