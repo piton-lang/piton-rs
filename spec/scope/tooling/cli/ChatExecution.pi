@@ -289,6 +289,9 @@ export anchor ExecutionReliability:
             SIGKILL two seconds later. A process that left its group, such as
             with setsid, and processes that Piton Chat did not start, are not
             touched.
+        - On Windows a command runs with cmd /C. A timeout, a cancel or a stop
+            ends its whole tree of processes at once. Windows has no process
+            groups, so a process that a command left behind is not stopped.
         - A process that must stay alive across calls starts with the process
             tool, which keeps it until the context ends or the model stops it.
     permissions:

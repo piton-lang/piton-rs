@@ -1,10 +1,12 @@
 //! Managed subprocesses.
 //!
-//! Each command runs as `sh -c` in its own process group. It has an
+//! Each command runs as `sh -c` in its own process group, and as `cmd /C`
+//! on Windows. It has an
 //! explicit work directory and an empty standard input. Its standard output and
 //! standard error come line by line, in one stream. A timeout or a
 //! cancellation stops the whole process group: first with SIGTERM, then,
-//! after two seconds, with SIGKILL.
+//! after two seconds, with SIGKILL. On Windows it ends the tree of
+//! processes at once.
 //!
 //! This is not a sandbox. The command has the access of the user.
 
@@ -144,11 +146,31 @@ impl Capture {
     }
 }
 
-fn signal_group(pid: u32, signal: i32) {
+/// How to stop a process group: ask it, or end it.
+#[derive(Clone, Copy)]
+enum Stop {
+    Term,
+    Kill,
+}
+
+#[cfg(unix)]
+fn signal_group(pid: u32, stop: Stop) {
+    let signal = match stop {
+        Stop::Term => libc::SIGTERM,
+        Stop::Kill => libc::SIGKILL,
+    };
     // SAFETY: `kill` with a negative pid sends the signal to a process group.
     // A wrong group gives an error that this code ignores.
     unsafe {
         libc::kill(-(pid as i32), signal);
+    }
+}
+
+/// Windows has no process groups. taskkill ends the tree of the process.
+#[cfg(windows)]
+fn signal_group(pid: u32, _stop: Stop) {
+    if pid != 0 {
+        let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     }
 }
 
@@ -160,6 +182,12 @@ static STRAYS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 /// True when a process of the group still runs in the session of this
 /// program. A group id that an unrelated process uses again is in another
 /// session, so it does not count.
+#[cfg(windows)]
+fn group_alive(_pgid: u32) -> bool {
+    false
+}
+
+#[cfg(unix)]
 fn group_alive(pgid: u32) -> bool {
     // SAFETY: `kill` with signal 0 only tests the group. `getsid(0)` reads
     // the session of this process.
@@ -186,14 +214,14 @@ fn group_alive(pgid: u32) -> bool {
 pub fn stop_strays() -> usize {
     let groups: Vec<u32> = std::mem::take(&mut *STRAYS.lock().unwrap()).into_iter().filter(|g| group_alive(*g)).collect();
     for group in &groups {
-        signal_group(*group, libc::SIGTERM);
+        signal_group(*group, Stop::Term);
     }
     if !groups.is_empty() {
         let later = groups.clone();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(2));
             for group in later.into_iter().filter(|g| group_alive(*g)) {
-                signal_group(group, libc::SIGKILL);
+                signal_group(group, Stop::Kill);
             }
         });
     }
@@ -203,20 +231,22 @@ pub fn stop_strays() -> usize {
 /// Runs a command. `on_line` gets each line of output as it comes.
 pub async fn run(spec: &Spec, cancel: &Cancel, mut on_line: impl FnMut(&str)) -> Result<Outcome, String> {
     let started = Instant::now();
-    let mut command = tokio::process::Command::new("sh");
+    let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
+    let mut command = tokio::process::Command::new(shell);
     command
-        .arg("-c")
+        .arg(flag)
         .arg(&spec.command)
         .current_dir(&spec.cwd)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .process_group(0);
+        .kill_on_drop(true);
+    #[cfg(unix)]
+    command.process_group(0);
     for name in &spec.env_remove {
         command.env_remove(name);
     }
-    let mut child = command.spawn().map_err(|error| format!("cannot start `sh`: {error}"))?;
+    let mut child = command.spawn().map_err(|error| format!("cannot start `{shell}`: {error}"))?;
     let pid = child.id().unwrap_or(0);
     let stdout = child.stdout.take().map(|out| BufReader::new(out).lines());
     let stderr = child.stderr.take().map(|err| BufReader::new(err).lines());
@@ -248,16 +278,16 @@ pub async fn run(spec: &Spec, cancel: &Cancel, mut on_line: impl FnMut(&str)) ->
             }
             _ = async { match deadline { Some(d) => tokio::time::sleep_until(d).await, None => std::future::pending().await } }, if !timed_out && !cancelled => {
                 timed_out = true;
-                signal_group(pid, libc::SIGTERM);
+                signal_group(pid, Stop::Term);
                 kill_at = Some(tokio::time::Instant::now() + Duration::from_secs(2));
             }
             _ = cancel.cancelled(), if !timed_out && !cancelled => {
                 cancelled = true;
-                signal_group(pid, libc::SIGTERM);
+                signal_group(pid, Stop::Term);
                 kill_at = Some(tokio::time::Instant::now() + Duration::from_secs(2));
             }
             _ = async { match kill_at { Some(at) => tokio::time::sleep_until(at).await, None => std::future::pending().await } } => {
-                signal_group(pid, libc::SIGKILL);
+                signal_group(pid, Stop::Kill);
                 kill_at = Some(tokio::time::Instant::now() + Duration::from_secs(2));
             }
         }
@@ -268,7 +298,7 @@ pub async fn run(spec: &Spec, cancel: &Cancel, mut on_line: impl FnMut(&str)) ->
             break;
         }
         if status.is_some() && (timed_out || cancelled) {
-            signal_group(pid, libc::SIGKILL);
+            signal_group(pid, Stop::Kill);
             break;
         }
         if status.is_some() {

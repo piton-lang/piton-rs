@@ -153,6 +153,7 @@ struct Running {
     failed: usize,
     cancel: Cancel,
     /// The process group of the run.
+    #[cfg_attr(not(unix), allow(dead_code))]
     group: Option<u32>,
 }
 
