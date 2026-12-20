@@ -281,6 +281,9 @@ export anchor ExecutionReliability:
             the plan and start the work in small steps. A second such response
             in the same turn ends it, and the user sees the reason.
     processes:
+        - The output that the model and the checks read has no terminal escape
+            codes, also when a tool forces its colours. The conversation keeps
+            the colours.
         - Each command of run starts in a process group of its own. A process
             that the command left in the background, such as a server started
             with `&`, stays in that group when the command ends.

@@ -117,7 +117,12 @@ impl Capture {
         Capture { limit: limit.max(256), ..Default::default() }
     }
 
+    // piton: ChatExecution.processes
+    /// Keeps a line without its terminal escape codes. Readers of the text
+    /// match words, and a colour code hides them.
     pub fn push(&mut self, line: &str) {
+        let plain = plain(line);
+        let line = plain.as_str();
         if self.head.len() + line.len() + 1 <= self.limit / 2 {
             self.head.push_str(line);
             self.head.push('\n');
@@ -144,6 +149,46 @@ impl Capture {
         }
         (out, self.omitted)
     }
+}
+
+/// A line without its terminal escape codes: CSI sequences such as colours,
+/// OSC sequences such as links, and other escapes of two characters.
+pub fn plain(line: &str) -> String {
+    if !line.contains('\x1b') {
+        return line.to_string();
+    }
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\x1b' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('[') => {
+                // The final byte of a CSI sequence is in the range @ to ~.
+                for c in chars.by_ref() {
+                    if ('@'..='~').contains(&c) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                // An OSC sequence ends with BEL or with ESC and a backslash.
+                while let Some(c) = chars.next() {
+                    if c == '\x07' {
+                        break;
+                    }
+                    if c == '\x1b' && chars.peek() == Some(&'\\') {
+                        chars.next();
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// How to stop a process group: ask it, or end it.
@@ -377,7 +422,7 @@ impl Processes {
             let capture = background.output.clone();
             let cancel = background.cancel.clone();
             let result = run(&spec, &cancel, |line| {
-                lines.lock().unwrap().push(line.to_string());
+                lines.lock().unwrap().push(plain(line));
                 capture.lock().unwrap().push(line);
             })
             .await;
@@ -453,6 +498,15 @@ mod tests {
 
     fn spec(command: &str) -> Spec {
         Spec { command: command.into(), cwd: std::env::temp_dir(), timeout: None, env_remove: vec![], max_output: 10_000 }
+    }
+
+    #[test]
+    fn the_kept_output_has_no_escape_codes() {
+        assert_eq!(plain("\x1b[1m\x1b[91merror\x1b[0m: no test target named `nope`"), "error: no test target named `nope`");
+        assert_eq!(plain("\x1b]8;;https://x.example\x1b\\link\x1b]8;;\x07 done"), "link done");
+        let mut capture = Capture::new(1000);
+        capture.push("\x1b[32mok\x1b[0m");
+        assert_eq!(capture.text().0, "ok\n");
     }
 
     #[tokio::test]
