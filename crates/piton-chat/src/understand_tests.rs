@@ -82,6 +82,10 @@ async fn a_topic_is_researched_once_for_a_project() {
     }
     assert!(!author.contains("INVENTED") && !author.contains("INVENTED WORDS") && !author.contains("NoSuchEntry"));
     assert!(notices.iter().any(|n| n.contains("MEANING-TWO") && n.contains(&format!("researched, 1 source, kept in {FILE}"))), "{notices:?}");
+    // piton: TopicResearch.interface
+    let shown = url.trim_start_matches("http://").to_string();
+    assert!(notices.iter().any(|n| n.starts_with("Research · cozy interfaces: looking in the knowledge") || n == "Research · cozy interfaces: nothing in the knowledge is near it"), "{notices:?}");
+    assert!(notices.iter().any(|n| *n == format!("Research · cozy interfaces: reading {shown}")), "{notices:?}");
     // The finding is knowledge of the project that a query finds.
     let held = std::fs::read_to_string(root.join(FILE)).unwrap();
     assert!(held.contains("SO-USE") && held.contains("beige with a (script) font") && !held.contains("INVENTED"), "{held}");

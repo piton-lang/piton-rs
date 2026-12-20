@@ -28,6 +28,8 @@ struct Researcher<'a> {
     today: String,
     /// Whether a topic can go to the web.
     web: bool,
+    /// The conversation, which shows the progress.
+    events: UnboundedSender<AgentEvent>,
 }
 
 impl Researcher<'_> {
@@ -54,8 +56,14 @@ impl Researcher<'_> {
         }
     }
 
+    /// One line of progress in the conversation.
+    // piton: TopicResearch.interface
+    fn progress(&self, topic: &Topic, text: String) {
+        let _ = self.events.send(AgentEvent::Notice(format!("Research · {}: {text}", topic.name)));
+    }
+
     /// Runs one web call of the research, within its bounds.
-    async fn call(&self, name: &str, input: &Value, searches: &mut usize, read: &mut BTreeSet<String>) -> (String, bool) {
+    async fn call(&self, topic: &Topic, name: &str, input: &Value, searches: &mut usize, read: &mut BTreeSet<String>) -> (String, bool) {
         use crate::tools::web::{WebFetch, WebFind, WebSearch};
         let tool: &dyn crate::tools::Tool = match name {
             "web_search" => &WebSearch,
@@ -88,6 +96,16 @@ impl Researcher<'_> {
             }
             Ok(None) => {}
         }
+        let short = |text: &str| if text.chars().count() > 80 { format!("{}…", text.chars().take(79).collect::<String>()) } else { text.to_string() };
+        let shown = match (name, input.get("query").and_then(Value::as_str), page.as_deref()) {
+            ("web_search", Some(query), _) => Some(format!("searching for \"{}\"", short(query))),
+            ("web_fetch", _, Some(page)) => Some(format!("reading {}", short(page.trim_start_matches("https://").trim_start_matches("http://")))),
+            ("web_find", _, Some(page)) => Some(format!("looking through {}", short(page.trim_start_matches("https://").trim_start_matches("http://")))),
+            _ => None,
+        };
+        if let Some(text) = shown {
+            self.progress(topic, text);
+        }
         let output = tool.run(self.ctx, &input, &self.cancel).await;
         if !output.is_error && name != "web_search" {
             read.extend(page);
@@ -111,6 +129,8 @@ impl Researcher<'_> {
         }
         let known: Vec<(String, String)> = names.iter().filter_map(|n| library.get(n)).map(|e| (e.name.clone(), format!("{}\n\n{}", e.summary, e.text))).take(understand::CANDIDATES * 2).collect();
         let names: Vec<String> = known.iter().map(|(n, _)| n.clone()).collect();
+        let looked = if names.is_empty() { "nothing in the knowledge is near it".to_string() } else { format!("looking in the knowledge: {}", names.join(", ")) };
+        self.progress(topic, looked);
         let web = self.web;
         let mut records = Vec::new();
         let Some((system, text)) = understand::research(library, topic, &known, &self.today, web) else { return (Err("the library has no instructions for it".into()), records) };
@@ -160,7 +180,7 @@ impl Researcher<'_> {
             }
             let mut results = Vec::new();
             for (id, name, input) in calls {
-                let (content, is_error) = self.call(&name, &input, &mut searches, &mut read).await;
+                let (content, is_error) = self.call(topic, &name, &input, &mut searches, &mut read).await;
                 results.push(Block::ToolResult { id, content, is_error });
             }
             messages.push(Message { role: Role::User, content: results });
@@ -290,6 +310,7 @@ impl Agent {
                 log: self.config.log_requests.as_ref().map(|_| Default::default()),
                 share: left,
                 today: understand::today(),
+                events: events.clone(),
                 web: self.config.before_writing == understand::Choice::Auto && self.ctx.web.settings().mode != crate::web::Mode::Off,
             };
             let results = futures::future::join_all(brief.topics.iter().map(|t| researcher.topic(library, tree, t, &chosen))).await;
