@@ -39,6 +39,10 @@ pub struct ModuleScope {
     pub declarations: IndexMap<String, Symbol>,
     /// Local bindings that `from ... import` adds.
     imports: HashMap<String, (ModuleId, String, Span)>,
+    /// Each entry of each `from ... import` line, in source order: the local
+    /// name, the source module, the name in the source and the span of that
+    /// name. It also has the entries that bind a name that is already bound.
+    import_entries: Vec<(String, ModuleId, String, Span)>,
     /// Named exports, in declaration order.
     exports: IndexMap<String, ExportTarget>,
     /// Modules from which this module re-exports all exports.
@@ -101,6 +105,7 @@ impl Resolution {
     }
 
     /// Finds a name as `module` sees it from inside.
+    // piton: Scope.Scope
     pub fn lookup(&self, module: ModuleId, name: &str) -> Option<Symbol> {
         let scope = self.scope(module);
         if let Some(symbol) = scope.declarations.get(name) {
@@ -249,6 +254,7 @@ impl Resolution {
     /// of them. It does this again until each qualifier is unique. Thus
     /// `pkg-a/roles.pi` and `pkg-b/roles.pi` give `pkg-a.roles` and
     /// `pkg-b.roles`.
+    // piton: DuplicateExports.description
     pub fn export_qualifiers(&self, module: ModuleId) -> HashMap<ModuleId, String> {
         self.export_qualifiers_shared(module).as_ref().clone()
     }
@@ -652,6 +658,7 @@ pub fn resolve_from_roots(
                         &mut diagnostics,
                     );
                 }
+                // piton: VariablesOverview.overview
                 Item::Variable(decl) => {
                     let variable = store.push_variable(VariableDef {
                         id: crate::store::VariableId(0),
@@ -693,14 +700,13 @@ pub fn resolve_from_roots(
 
         for item in items {
             match item {
-                Item::Use(decl) => {
+                Item::Use(_) => {
                     let target = module_edges.get(edge_cursor).and_then(|e| e.1);
                     edge_cursor += 1;
                     if let Some(target) = target {
                         scope.used.push(target);
                         scope.dependencies.push(target);
                     }
-                    let _ = decl;
                 }
                 Item::From(decl) => {
                     let target = module_edges.get(edge_cursor).and_then(|e| e.1);
@@ -710,12 +716,58 @@ pub fn resolve_from_roots(
                     match decl.kind {
                         FromKind::Import => {
                             for entry in &decl.items {
-                                scope.imports.insert(
-                                    entry.local_name().to_string(),
-                                    (target, entry.name.clone(), entry.name_span),
-                                );
+                                let local = entry.local_name().to_string();
+                                scope.import_entries.push((
+                                    local.clone(),
+                                    target,
+                                    entry.name.clone(),
+                                    entry.name_span,
+                                ));
+                                // piton: ImportExport.description
+                                // A name has one meaning in a file. Thus a second
+                                // binding of a name is an error, and the first stays.
+                                let declared = scope.declarations.get(&local).map(|symbol| match symbol {
+                                    Symbol::Anchor(anchor) => store.anchor(*anchor).name_span,
+                                    Symbol::Variable(variable) => store.variable(*variable).name_span,
+                                });
+                                if let Some(declared) = declared {
+                                    diagnostics.push(
+                                        Diagnostic::error(
+                                            "duplicate-declaration",
+                                            format!("`{local}` is imported, but this file also declares `{local}`"),
+                                            &module_path,
+                                            entry.span,
+                                        )
+                                        .with_label(Label::new(
+                                            module_path.clone(),
+                                            declared,
+                                            format!("`{local}` is declared here"),
+                                        ))
+                                        .with_help(format!("import it under an alias, as in `{} Other{local}`", entry.name)),
+                                    );
+                                    continue;
+                                }
+                                if let Some((_, _, first)) = scope.imports.get(&local) {
+                                    diagnostics.push(
+                                        Diagnostic::error(
+                                            "duplicate-import",
+                                            format!("`{local}` is imported more than once in this file"),
+                                            &module_path,
+                                            entry.span,
+                                        )
+                                        .with_label(Label::new(
+                                            module_path.clone(),
+                                            *first,
+                                            format!("`{local}` is first imported here"),
+                                        ))
+                                        .with_help(format!("import one of them under an alias, as in `{} Other{local}`", entry.name)),
+                                    );
+                                    continue;
+                                }
+                                scope.imports.insert(local, (target, entry.name.clone(), entry.name_span));
                             }
                         }
+                        // piton: Modules.description
                         FromKind::Export => {
                             if decl.star {
                                 scope.export_globs.push(target);
@@ -801,6 +853,7 @@ pub fn resolve_from_roots(
 /// Warns about an abstract anchor that no anchor implements. The resolver does not
 /// warn about an exported abstract anchor, because a different file or project can implement it.
 /// It also does not warn about an anchor from a bundled package.
+// piton: Abstract.description
 fn report_unimplemented_abstracts(resolution: &mut Resolution) {
     let store = &resolution.store;
     let mut diagnostics = Vec::new();
@@ -909,6 +962,7 @@ fn import_source_label(
 /// error. Two `export *` lines that give one name two meanings are not an
 /// error either: the module exports each meaning under a qualifier from its
 /// source module. `Resolution::export_qualifiers` makes each qualifier unique.
+// piton: DuplicateExports.description
 fn check_duplicate_exports(resolution: &mut Resolution, modules: &[ModuleId]) {
     let mut diagnostics = Vec::new();
     for id in modules {
@@ -994,31 +1048,23 @@ fn alias_prefix(source: &str) -> String {
 }
 
 /// Reports imports that name an item that the source module does not export.
+// piton: ImportExport.description
 fn check_imports_resolve(resolution: &mut Resolution, modules: &[ModuleId]) {
     let mut diagnostics = Vec::new();
     for id in modules {
         let module_path = resolution.graph.get(*id).path.clone();
-        let entries: Vec<(String, ModuleId, String, Span)> = resolution
-            .scope(*id)
-            .imports
-            .iter()
-            .map(|(local, (module, name, span))| {
-                (local.clone(), *module, name.clone(), *span)
-            })
-            .collect();
+        let entries: Vec<(String, ModuleId, String, Span)> =
+            resolution.scope(*id).import_entries.clone();
         for (local, source, name, span) in entries {
             if resolution
                 .lookup_export(source, &name, &mut HashSet::new())
                 .is_none()
             {
-                let source_path = resolution.graph.get(source).path.clone();
+                let source_text = import_path_text(resolution, *id, span);
                 let available = resolution.exported_names(source);
                 let mut diagnostic = Diagnostic::error(
                     "unresolved-import",
-                    format!(
-                        "`{name}` is not exported by `{}`",
-                        source_path.display()
-                    ),
+                    format!("`{name}` is not exported by `{source_text}`"),
                     &module_path,
                     span,
                 );
@@ -1032,8 +1078,7 @@ fn check_imports_resolve(resolution: &mut Resolution, modules: &[ModuleId]) {
                     diagnostic = Diagnostic::error(
                         "unresolved-import",
                         format!(
-                            "`{name}` is exported by more than one `export *` of `{}`",
-                            source_path.display()
+                            "`{name}` is exported by more than one `export *` of `{source_text}`"
                         ),
                         &module_path,
                         span,
@@ -1054,32 +1099,92 @@ fn check_imports_resolve(resolution: &mut Resolution, modules: &[ModuleId]) {
     resolution.diagnostics.extend(diagnostics);
 }
 
+/// The module path as the `from` line that holds `span` writes it.
+fn import_path_text(resolution: &Resolution, module: ModuleId, span: Span) -> String {
+    resolution
+        .graph
+        .get(module)
+        .ast()
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::From(decl) if decl.span.start <= span.start && span.end <= decl.span.end => {
+                Some(decl.path.text.clone())
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| resolution.graph.get(module).path.display().to_string())
+}
+
 /// Fills the keyword table of each module from the modules that it `use`s.
 ///
 /// `use` adds only keywords. Thus a file must still
 /// import the symbols that it references.
+// piton: Use.description
 fn populate_keywords(resolution: &mut Resolution, modules: &[ModuleId]) {
+    let mut diagnostics = Vec::new();
     for id in modules {
+        let module = resolution.graph.get(*id);
+        let module_path = module.path.clone();
+        let report = !module.is_package();
         let mut keywords: IndexMap<String, AnchorId> = IndexMap::new();
 
-        // A file can always use the keywords that it declares.
+        // piton: UserDefinedKeywords.description
+        // A file can always use the keywords that it declares. A keyword has one
+        // meaning in a file. Thus two anchors of one file with the same keyword
+        // are an error, and the first one keeps the keyword.
         for symbol in resolution.scope(*id).declarations.values() {
-            if let Symbol::Anchor(anchor) = symbol {
-                if let Some(alias) = resolution.store.anchor(*anchor).alias.clone() {
+            let Symbol::Anchor(anchor) = symbol else {
+                continue;
+            };
+            let def = resolution.store.anchor(*anchor);
+            let Some(alias) = def.alias.clone() else {
+                continue;
+            };
+            match keywords.get(&alias) {
+                None => {
                     keywords.insert(alias, *anchor);
                 }
+                Some(first) if report => {
+                    let first = resolution.store.anchor(*first);
+                    let span = match &module.ast().items[def.item] {
+                        Item::Anchor(decl) => decl.alias.as_ref().map_or(def.name_span, |alias| alias.span),
+                        _ => def.name_span,
+                    };
+                    diagnostics.push(
+                        Diagnostic::error(
+                            "duplicate-keyword",
+                            format!("`{alias}` is already the keyword of `{}` in this file", first.name),
+                            &module_path,
+                            span,
+                        )
+                        .with_label(Label::new(
+                            module_path.clone(),
+                            first.name_span,
+                            format!("`{}` declares `{alias}`", first.name),
+                        )),
+                    );
+                }
+                Some(_) => {}
             }
         }
 
+        // A keyword from `use` never replaces a keyword that the file
+        // declares. Of two `use` lines with the same keyword, the later wins.
+        let own: HashSet<String> = keywords.keys().cloned().collect();
         let used = resolution.scope(*id).used.clone();
         for source in used {
             for name in resolution.exported_names(source) {
-                if let Some(Symbol::Anchor(anchor)) =
+                let Some(Symbol::Anchor(anchor)) =
                     resolution.lookup_export(source, &name, &mut HashSet::new())
-                {
-                    if let Some(alias) = resolution.store.anchor(anchor).alias.clone() {
-                        keywords.insert(alias, anchor);
-                    }
+                else {
+                    continue;
+                };
+                let Some(alias) = resolution.store.anchor(anchor).alias.clone() else {
+                    continue;
+                };
+                if !own.contains(&alias) {
+                    keywords.insert(alias, anchor);
                 }
             }
         }
@@ -1088,6 +1193,7 @@ fn populate_keywords(resolution: &mut Resolution, modules: &[ModuleId]) {
             scope.keywords = keywords;
         }
     }
+    resolution.diagnostics.extend(diagnostics);
 }
 
 /// Changes keyword names and `extends` names into anchor ids.
@@ -1139,6 +1245,7 @@ fn resolve_inheritance(resolution: &mut Resolution, modules: &[ModuleId]) {
                 }
             }
 
+            // piton: UserDefinedKeywords.description
             if keyword != "anchor" {
                 match resolution.scope(*id).keywords.get(&keyword).copied() {
                     // A user keyword is a short form of `extends`. Its anchor is
@@ -1167,27 +1274,69 @@ fn resolve_inheritance(resolution: &mut Resolution, modules: &[ModuleId]) {
         resolution.store.anchor_mut(anchor).bases = bases;
     }
 
-    // Inheritance cycles cause property resolution to not stop.
+    // piton: StructuralInheritance.description
+    // Inheritance cycles cause property resolution to not stop. The
+    // components of the graph give all anchors on a cycle in one walk.
     let count = resolution.store.anchors.len();
-    let cycles: Vec<(AnchorId, Vec<AnchorId>)> = (0..count)
-        .map(|index| AnchorId(index as u32))
-        .filter_map(|anchor| find_cycle(&resolution.store, anchor).map(|cycle| (anchor, cycle)))
-        .collect();
+    let ids: Vec<AnchorId> = (0..count).map(|index| AnchorId(index as u32)).collect();
+    let store = &resolution.store;
+    let bases = |anchor: AnchorId| store.anchor(anchor).bases.clone();
+    let components = crate::graph::cyclic_components(&ids, bases);
+    // An anchor on a cycle that the resolver found before takes that cycle,
+    // from its own position. Thus a long cycle needs only one search.
+    let mut found: Vec<Vec<AnchorId>> = Vec::new();
+    let mut positions: HashMap<AnchorId, (usize, usize)> = HashMap::new();
+    let mut cycles: Vec<(AnchorId, Vec<AnchorId>)> = Vec::new();
+    for anchor in &ids {
+        let Some(component) = components.get(anchor) else {
+            continue;
+        };
+        if let Some((index, position)) = positions.get(anchor) {
+            let known = &found[*index];
+            let mut cycle: Vec<AnchorId> = known[position + 1..].to_vec();
+            cycle.extend_from_slice(&known[..=*position]);
+            cycles.push((*anchor, cycle));
+            continue;
+        }
+        let on_cycle = |other: AnchorId| components.get(&other) == Some(component);
+        let Some(cycle) = crate::graph::shortest_path(*anchor, *anchor, bases, on_cycle) else {
+            continue;
+        };
+        // The cycle as a loop that starts at the anchor.
+        let mut known = vec![*anchor];
+        known.extend(cycle.iter().take(cycle.len() - 1).copied());
+        for (position, member) in known.iter().enumerate() {
+            positions.entry(*member).or_insert((found.len(), position));
+        }
+        found.push(known);
+        cycles.push((*anchor, cycle));
+    }
     for (anchor, cycle) in cycles {
         let def = resolution.store.anchor(anchor);
         let path = resolution.graph.get(def.module).path.clone();
         // Show the cycle that caused the error, for example `A -> B -> A`.
-        let chain: Vec<&str> = std::iter::once(anchor)
+        // A long cycle shows only its ends. Without a limit, the size of the
+        // report grows with the square of the length of the cycle.
+        let mut chain: Vec<&str> = std::iter::once(anchor)
             .chain(cycle.iter().copied())
             .map(|id| resolution.store.anchor(id).name.as_str())
             .collect();
+        let length = cycle.len();
+        if chain.len() > 2 * SHOWN_STEPS + 1 {
+            chain.splice(SHOWN_STEPS..chain.len() - SHOWN_STEPS, std::iter::once("..."));
+        }
+        let shown = if length > 2 * SHOWN_STEPS {
+            format!("{}; {length} anchors", chain.join(" -> "))
+        } else {
+            chain.join(" -> ")
+        };
         let mut diagnostic = Diagnostic::error(
             "inheritance-cycle",
-            format!("`{}` inherits from itself ({})", def.name, chain.join(" -> ")),
+            format!("`{}` inherits from itself ({shown})", def.name),
             &path,
             def.name_span,
         );
-        for step in cycle.iter().filter(|id| **id != anchor) {
+        for step in cycle.iter().filter(|id| **id != anchor).take(SHOWN_STEPS) {
             let step_def = resolution.store.anchor(*step);
             let step_path = resolution.graph.get(step_def.module).path.clone();
             diagnostic = diagnostic.with_label(Label::new(
@@ -1200,13 +1349,11 @@ fn resolve_inheritance(resolution: &mut Resolution, modules: &[ModuleId]) {
     }
     // Clear the bases only after the resolver describes all cycles. Thus each anchor
     // on a cycle reports the full loop.
-    for index in 0..count {
-        let anchor = AnchorId(index as u32);
-        if has_cycle(&resolution.store, anchor) {
-            resolution.store.anchor_mut(anchor).bases.clear();
-        }
+    for anchor in components.keys() {
+        resolution.store.anchor_mut(*anchor).bases.clear();
     }
 
+    // piton: Abstract.multipleAbstracts
     // An anchor can implement more than one abstract. Two abstracts can put type
     // constraints on the same property. If the types do not overlap at all,
     // no value can satisfy both. Thus that is an error. If the types overlap,
@@ -1326,73 +1473,55 @@ fn constraint_overlap(store: &Store, a: &ast::TypeConstraint, b: &ast::TypeConst
     }
 }
 
-/// The chain of bases from `anchor` back to `anchor`, if this chain exists.
-fn find_cycle(store: &Store, anchor: AnchorId) -> Option<Vec<AnchorId>> {
-    fn walk(
-        store: &Store,
-        current: AnchorId,
-        target: AnchorId,
-        path: &mut Vec<AnchorId>,
-        seen: &mut Vec<AnchorId>,
-    ) -> bool {
-        for base in &store.anchor(current).bases {
-            path.push(*base);
-            if *base == target {
-                return true;
-            }
-            if !seen.contains(base) {
-                seen.push(*base);
-                if walk(store, *base, target, path, seen) {
-                    return true;
-                }
-            }
-            path.pop();
-        }
-        false
-    }
-    let mut path = Vec::new();
-    walk(store, anchor, anchor, &mut path, &mut Vec::new()).then_some(path)
-}
-
-fn has_cycle(store: &Store, anchor: AnchorId) -> bool {
-    fn walk(store: &Store, current: AnchorId, target: AnchorId, seen: &mut Vec<AnchorId>) -> bool {
-        for base in &store.anchor(current).bases {
-            if *base == target {
-                return true;
-            }
-            if seen.contains(base) {
-                continue;
-            }
-            seen.push(*base);
-            if walk(store, *base, target, seen) {
-                return true;
-            }
-        }
-        false
-    }
-    walk(store, anchor, anchor, &mut Vec::new())
-}
+/// The number of steps at each end of a long cycle that a report shows.
+const SHOWN_STEPS: usize = 5;
 
 /// Calculates the property slots of each anchor.
 ///
 /// Bases give their slots from left to right. Thus the right-most declaration
-/// wins a collision. The own declarations of the anchor win over all of them.
-/// The order follows the first declaration of each name. Thus an inherited
+/// wins a collision, and its key takes the position that it has in that base.
+/// The own declarations of the anchor win over all of them. An inherited
 /// property keeps the position from the base, also when the child overrides its value.
 fn build_slots(resolution: &mut Resolution) {
-    let count = resolution.store.anchors.len();
     let mut done: HashSet<AnchorId> = HashSet::new();
     let mut diagnostics = Vec::new();
-    for index in 0..count {
-        build_slots_for(
-            resolution,
-            AnchorId(index as u32),
-            &mut done,
-            &mut Vec::new(),
-            &mut diagnostics,
-        );
+    // Each base comes before the anchors that extend it. Thus each call finds
+    // the slots of the bases ready, and does not go down a long chain.
+    for anchor in bases_first(&resolution.store) {
+        build_slots_for(resolution, anchor, &mut done, &mut Vec::new(), &mut diagnostics);
     }
     resolution.diagnostics.extend(diagnostics);
+}
+
+/// All anchors, each one after its bases. The walk has no recursion. The
+/// resolver removed the bases of each anchor on a cycle before.
+fn bases_first(store: &Store) -> Vec<AnchorId> {
+    let count = store.anchors.len();
+    let mut order = Vec::with_capacity(count);
+    let mut visited: HashSet<AnchorId> = HashSet::new();
+    for index in 0..count {
+        let root = AnchorId(index as u32);
+        if !visited.insert(root) {
+            continue;
+        }
+        let mut stack: Vec<(AnchorId, usize)> = vec![(root, 0)];
+        while let Some((anchor, next)) = stack.last_mut() {
+            let anchor = *anchor;
+            match store.anchor(anchor).bases.get(*next).copied() {
+                Some(base) => {
+                    *next += 1;
+                    if visited.insert(base) {
+                        stack.push((base, 0));
+                    }
+                }
+                None => {
+                    stack.pop();
+                    order.push(anchor);
+                }
+            }
+        }
+    }
+    order
 }
 
 fn build_slots_for(
@@ -1415,28 +1544,27 @@ fn build_slots_for(
     let mut slots: IndexMap<String, Slot> = IndexMap::new();
     for base in &bases {
         for (name, slot) in resolution.store.anchor(*base).slots.clone() {
-            match slots.get_mut(&name) {
-                Some(existing) => {
-                    // From left to right, the last item wins. This applies to values and to
-                    // type constraints. A base that only declares the property, with no
-                    // value, does not remove the value of a base before it. Thus a value
-                    // from a concrete base implements a property that an abstract requires.
-                    let earlier = existing.clone();
-                    *existing = slot;
-                    if existing.constraints.is_empty() {
-                        existing.constraints = earlier.constraints.clone();
-                    }
-                    if !existing.has_value && earlier.has_value {
-                        existing.owner = earlier.owner;
-                        existing.index = earlier.index;
-                        existing.span = earlier.span;
-                        existing.has_value = true;
-                    }
+            // piton: StructuralInheritance.description
+            // From left to right, the last item wins. This applies to values, to
+            // type constraints and to the position of the key. Thus a key that a
+            // later base also has moves to the position in that later base.
+            let mut merged = slot;
+            if let Some(earlier) = slots.shift_remove(&name) {
+                if merged.constraints.is_empty() {
+                    merged.constraints = earlier.constraints.clone();
                 }
-                None => {
-                    slots.insert(name, slot);
+                // piton: Abstract.abstractChains
+                // A base that only declares the property, with no value, does not
+                // remove the value of a base before it. Thus a value from a concrete
+                // base implements a property that an abstract requires.
+                if !merged.has_value && earlier.has_value {
+                    merged.owner = earlier.owner;
+                    merged.index = earlier.index;
+                    merged.span = earlier.span;
+                    merged.has_value = true;
                 }
             }
+            slots.insert(name, merged);
         }
     }
 
@@ -1449,6 +1577,7 @@ fn build_slots_for(
 
     for (index, property) in decl.body.properties().enumerate() {
         let has_value = property.value.declared;
+        // piton: StructuralInheritance.description
         // A child cannot declare again a constraint that it inherits. It can only give
         // the property a value.
         if !property.constraints.is_empty() {
@@ -1527,6 +1656,7 @@ fn build_slots_for(
         );
     }
 
+    // piton: TypeConstraints.requiredAndOptional
     // A concrete anchor must give a value for each abstract slot that it inherits.
     if def.is_concrete() {
         for (name, slot) in &slots {
@@ -1536,6 +1666,7 @@ fn build_slots_for(
             let owner = resolution.store.anchor(slot.owner);
             let owner_path = resolution.graph.get(owner.module).path.clone();
             if slot.owner == anchor {
+                // piton: TypeConstraints.emptyValues
                 // The anchor declares it here with a constraint and no value. Only an
                 // abstract anchor can have a property without a value.
                 diagnostics.push(Diagnostic::error(
@@ -1573,6 +1704,7 @@ fn build_slots_for(
 
 /// The key of a line in an anchor body. The line looks like a property, but
 /// the key has characters that a key cannot have, for example `a.b: 1`.
+// piton: Dictionaries.validKeys
 fn invalid_key(item: &ast::BlockItem) -> Option<String> {
     let ast::BlockItem::Prose(paragraph) = item else {
         return None;

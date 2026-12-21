@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use tower_lsp::lsp_types::{Position, Url};
 
 use crate::convert::{path_to_url, span_to_range, url_to_path};
-use crate::index::Target;
+use piton_query::index::Target;
 use crate::world::World;
 
 fn entity(world: &World, model: &Model<'_>, params: &Value) -> Result<Entity, String> {
@@ -65,7 +65,7 @@ fn location(world: &World, model: &Model<'_>, decl: Decl) -> Value {
         }
     };
     let path = &compilation.graph().get(module).path;
-    let text = world.text(path).unwrap_or_else(|| compilation.graph().get(module).source.to_string());
+    let text = world.source(path).unwrap_or_else(|| compilation.graph().get(module).source.to_string());
     match path_to_url(path) {
         Some(uri) => json!({"uri": uri, "range": span_to_range(&text, span)}),
         None => Value::Null,
@@ -76,11 +76,13 @@ fn failed(message: String) -> Value {
     json!({"error": message})
 }
 
+// piton: Lsp.features.specificationQueries
+// piton: Lsp.features.provenanceInspection
 pub fn query(world: &World, params: &Value) -> Value {
     let Some(compilation) = world.compilation.as_ref() else {
         return failed("the project did not compile yet".into());
     };
-    let model = Model::new(compilation);
+    let model = world.model(compilation);
     let entity = match entity(world, &model, params) {
         Ok(entity) => entity,
         Err(message) => return failed(message),
@@ -101,11 +103,12 @@ pub fn query(world: &World, params: &Value) -> Value {
     })
 }
 
+// piton: Lsp.features.specificationQueries
 pub fn related(world: &World, params: &Value) -> Value {
     let Some(compilation) = world.compilation.as_ref() else {
         return failed("the project did not compile yet".into());
     };
-    let model = Model::new(compilation);
+    let model = world.model(compilation);
     let entity = match entity(world, &model, params) {
         Ok(entity) => entity,
         Err(message) => return failed(message),
@@ -124,11 +127,13 @@ pub fn related(world: &World, params: &Value) -> Value {
     json!({"key": model.entity_key(&entity), "items": items})
 }
 
+// piton: Lsp.features.specificationQueries
+// piton: Associations.navigation
 pub fn associations(world: &World, params: &Value) -> Value {
     let Some(compilation) = world.compilation.as_ref() else {
         return failed("the project did not compile yet".into());
     };
-    let model = Model::new(compilation);
+    let model = world.model(compilation);
     let root = &world.root;
     // Only a URI of a file that is not Piton: the declarations that name it.
     let source_file = params.get("position").is_none() && params.get("target").is_none();

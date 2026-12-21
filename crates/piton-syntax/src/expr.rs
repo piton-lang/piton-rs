@@ -86,6 +86,7 @@ pub fn lex(source: &str, base: usize) -> (Vec<(ExprToken, std::ops::Range<usize>
             continue;
         }
         let start = i;
+        // piton: Numbers.representation
         // A minus is always part of a number. Where a value is necessary,
         // `-5` is a negative literal. No minus can come before an expression.
         // Thus, `-price` is a `-` with nothing on its left.
@@ -145,6 +146,7 @@ pub fn lex(source: &str, base: usize) -> (Vec<(ExprToken, std::ops::Range<usize>
                     while j < chars.len() && (chars[j].is_alphanumeric() || chars[j] == '_') {
                         j += 1;
                     }
+                    // piton: Dictionaries.hyphenatedKeys
                     // A hyphen in the middle of a name is part of the name.
                     // Thus, `config.foo-bar` reads the key `foo-bar`.
                     // Subtraction must have spaces around it.
@@ -228,6 +230,7 @@ pub fn parse_number(text: &str) -> Option<f64> {
     cleaned.parse::<f64>().ok()
 }
 
+// piton: Strings.quotes
 fn unquote(text: &str) -> String {
     let inner = text
         .strip_prefix('"')
@@ -270,6 +273,7 @@ where
 }
 
 /// Builds the expression grammar.
+// piton: Operators.precedence
 pub fn parser() -> impl Parser<ExprToken, Expr, Error = Simple<ExprToken>> + Clone {
     recursive(|expr| {
         let ident = token(ExprTokenKind::Ident);
@@ -338,6 +342,7 @@ pub fn parser() -> impl Parser<ExprToken, Expr, Error = Simple<ExprToken>> + Clo
             }),
         ));
 
+        // piton: PropertyAccessOperator.description
         // Property access binds more tightly than all operators.
         let access = atom
             .then(
@@ -374,6 +379,7 @@ pub fn parser() -> impl Parser<ExprToken, Expr, Error = Simple<ExprToken>> + Clo
             }
         });
 
+        // piton: ArithmeticOperators.orderOfPrecedence
         let product = binary_level(
             unary,
             &[
@@ -406,6 +412,7 @@ pub fn parser() -> impl Parser<ExprToken, Expr, Error = Simple<ExprToken>> + Clo
         let and = binary_level(equality, &[ExprTokenKind::AmpAmp]);
         let or = binary_level(and, &[ExprTokenKind::PipePipe]);
 
+        // piton: TernaryOperator.description
         // The ternary is right-associative. Thus, you can chain it in the two slots.
         or.clone()
             .then(
@@ -454,9 +461,43 @@ pub fn parse(source: &str, base: usize, file: &std::path::Path) -> (Expr, Vec<Di
         );
     }
 
+    // piton: Expressions.description
+    // The parser and the evaluator go down one level of the stack for each
+    // level of nesting. Thus a limit on the nesting keeps the stack safe.
+    // Brackets and the ternary nest in the parser. All other operators nest
+    // only in the tree that the parser makes.
+    let nesting = tokens
+        .iter()
+        .scan(0usize, |depth, (token, _)| {
+            match token.kind {
+                ExprTokenKind::LParen
+                | ExprTokenKind::LBracket
+                | ExprTokenKind::DollarBrace
+                | ExprTokenKind::HashBrace
+                | ExprTokenKind::AtBrace
+                | ExprTokenKind::Question => *depth += 1,
+                ExprTokenKind::RParen | ExprTokenKind::RBracket | ExprTokenKind::RBrace => {
+                    *depth = depth.saturating_sub(1)
+                }
+                _ => {}
+            }
+            Some(*depth)
+        })
+        .max()
+        .unwrap_or(0);
+    if nesting > MAX_DEPTH {
+        diagnostics.push(too_deep(file, span));
+        return (Expr { span, kind: ExprKind::Error }, diagnostics);
+    }
+
     let eoi = base + source.len();
     let stream = chumsky::Stream::from_iter(eoi..eoi + 1, tokens.into_iter());
     match parser().parse(stream) {
+        Ok(expr) if depth(&expr) > MAX_DEPTH => {
+            release(expr);
+            diagnostics.push(too_deep(file, span));
+            (Expr { span, kind: ExprKind::Error }, diagnostics)
+        }
         Ok(expr) => (expr, diagnostics),
         Err(errors) => {
             for error in errors {
@@ -475,6 +516,62 @@ pub fn parse(source: &str, base: usize, file: &std::path::Path) -> (Expr, Vec<Di
                 },
                 diagnostics,
             )
+        }
+    }
+}
+
+/// The largest number of levels that one expression can nest.
+pub const MAX_DEPTH: usize = 256;
+
+fn too_deep(file: &std::path::Path, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        "too-deep",
+        format!("this expression nests more than {MAX_DEPTH} levels deep"),
+        file,
+        span,
+    )
+    .with_help("split it into variables or properties")
+}
+
+/// The children of an expression node.
+fn children(expr: &Expr) -> Vec<&Expr> {
+    match &expr.kind {
+        ExprKind::Field(inner, _)
+        | ExprKind::Unary(_, inner)
+        | ExprKind::Paren(inner)
+        | ExprKind::Nested(_, inner) => vec![inner],
+        ExprKind::Binary(_, left, right) => vec![left, right],
+        ExprKind::Ternary(a, b, c) => vec![a, b, c],
+        ExprKind::List(items) => items.iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The number of levels of the tree of `expr`. The walk has no recursion.
+fn depth(expr: &Expr) -> usize {
+    let mut deepest = 0;
+    let mut stack = vec![(expr, 1usize)];
+    while let Some((node, level)) = stack.pop() {
+        deepest = deepest.max(level);
+        stack.extend(children(node).into_iter().map(|child| (child, level + 1)));
+    }
+    deepest
+}
+
+/// Drops a tree without recursion. The usual drop of a very deep tree goes
+/// down the stack once for each level.
+fn release(expr: Expr) {
+    let mut stack = vec![expr];
+    while let Some(mut node) = stack.pop() {
+        match std::mem::replace(&mut node.kind, ExprKind::Error) {
+            ExprKind::Field(inner, _)
+            | ExprKind::Unary(_, inner)
+            | ExprKind::Paren(inner)
+            | ExprKind::Nested(_, inner) => stack.push(*inner),
+            ExprKind::Binary(_, left, right) => stack.extend([*left, *right]),
+            ExprKind::Ternary(a, b, c) => stack.extend([*a, *b, *c]),
+            ExprKind::List(items) => stack.extend(items),
+            _ => {}
         }
     }
 }
@@ -590,6 +687,34 @@ mod tests {
         assert!(matches!(parse_ok("2 -1").kind, ExprKind::Binary(BinaryOp::Subtract, _, _)));
         let (_, diagnostics) = parse("-price", 0, Path::new("test.pi"));
         assert!(!diagnostics.is_empty(), "there is no minus in front of an expression");
+    }
+
+    #[test]
+    fn deep_nesting_is_an_error_and_not_a_crash() {
+        // A thread with a small stack shows that no part goes down the stack
+        // once for each level.
+        let result = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(|| {
+                let file = Path::new("test.pi");
+                let deep = [
+                    format!("{}1{}", "[".repeat(20_000), "]".repeat(20_000)),
+                    format!("{}true", "!".repeat(20_000)),
+                    format!("x{}", ".a".repeat(20_000)),
+                    format!("1{}", " + 1".repeat(20_000)),
+                    format!("{}1", "true ? 1 : ".repeat(20_000)),
+                ];
+                for source in &deep {
+                    let (expr, diagnostics) = parse(source, 0, file);
+                    assert!(matches!(expr.kind, ExprKind::Error));
+                    assert!(diagnostics.iter().any(|d| d.code == "too-deep"), "{diagnostics:?}");
+                }
+                let fine = format!("{}1{}", "(".repeat(MAX_DEPTH - 1), ")".repeat(MAX_DEPTH - 1));
+                assert!(parse(&fine, 0, file).1.is_empty());
+            })
+            .expect("thread")
+            .join();
+        assert!(result.is_ok());
     }
 
     #[test]

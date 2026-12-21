@@ -271,7 +271,7 @@ const FAKE_TOOL: &str = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/
 #[test]
 fn piton_agent_launches_each_tool_with_fluency_through_belay() {
     let fixture = project("agent");
-    for tool in ["claude", "codex", "opencode", "muse"] {
+    for tool in ["claude", "codex", "opencode", "muse", "agy"] {
         fixture.write(&format!("bin/{tool}"), FAKE_TOOL);
         std::fs::set_permissions(
             fixture.dir.join(format!("bin/{tool}")),
@@ -339,6 +339,18 @@ fn piton_agent_launches_each_tool_with_fluency_through_belay() {
     let (_, args, env) = run(&["agent", "opencode"]);
     assert_eq!(args, ["--standalone"]);
     assert!(env.contains("\"instructions\":[") && env.contains("piton-belay-"), "{env}");
+
+    // agy has no option that adds instructions. The short prompt is its first
+    // message, and the message of the user follows in the same message.
+    let (_, args, _) = run(&["agent", "agy", "--message", "Build it"]);
+    assert_eq!(args[0], "-i");
+    let text = args[1..].join("\n");
+    assert!(text.starts_with("This project is written in Piton") && text.ends_with("\n\nBuild it"), "{text}");
+    assert!(text.contains(".agents/skills/piton-fluency/SKILL.md"), "{text}");
+    let (_, args, _) = run(&["agent", "agy"]);
+    assert_eq!(args[0], "-i");
+    let (_, args, _) = run(&["agent", "agy", "models"]);
+    assert_eq!(args, ["models"]);
 
     // The output names a tool that the system does not have, and tells the
     // alternative.
@@ -414,4 +426,173 @@ fn the_emul_plugin_gives_the_modules_of_emul_files() {
     let (stdout, stderr, code) = fixture.run(&["check", "spec/index.pi"]);
     assert_eq!(code, 1, "{stdout}{stderr}");
     assert!(format!("{stdout}{stderr}").contains("Hidden"), "{stdout}{stderr}");
+}
+
+const PROBE_CONFIG: &str = "use @piton/config
+use @piton/plugin
+
+export piton-config App:
+    root: ./spec
+    plugins:
+        - {Probe}
+
+piton-plugin Probe:
+    name: probe
+    entry: ./plugin/index.ts
+    description: Tries what the host must refuse.
+    build: true
+
+    capabilities:
+        process: [echo]
+        files: read
+        temporaryFiles: true
+        outputs: [gen/**, own/**]
+        edits: [spec/**]
+
+    commands:
+        probe:
+            about: Probe the host
+";
+
+const PROBE: &str = r#"import { definePlugin, type Context } from "@piton/plugin";
+
+function attempt(ctx: Context, label: string, run: () => unknown): void {
+  try {
+    ctx.stdout(`${label}: allowed ${JSON.stringify(run())}\n`);
+  } catch (error) {
+    ctx.stdout(`${label}: refused ${(error as Error).message}\n`);
+  }
+}
+
+async function probe(ctx: Context): Promise<number> {
+  const root = ctx.project().root;
+  attempt(ctx, "resource absolute", () => ctx.resource("/etc/hostname"));
+  attempt(ctx, "resource outside", () => ctx.resource(`${root}/outside/secret.txt`));
+  attempt(ctx, "resource link", () => ctx.resource("plugin/link.txt"));
+  attempt(ctx, "resource own", () => ctx.resource("plugin/shout.ts"));
+  attempt(ctx, "read link", () => ctx.readFile("link.txt"));
+  attempt(ctx, "list link", () => ctx.listFiles("outlink"));
+  attempt(ctx, "read inside", () => ctx.readFile("outside/secret.txt"));
+  attempt(ctx, "env PATH", () => ctx.spawn("echo", ["hi"], { env: { PATH: `${root}/bin` } }));
+  attempt(ctx, "env LD_PRELOAD", () => ctx.spawn("echo", ["hi"], { env: { LD_PRELOAD: "x.so" } }));
+  attempt(ctx, "argument number", () => ctx.spawn("echo", [1 as unknown as string]));
+  attempt(ctx, "extension", () => ctx.temporaryFile("x", "/../escape"));
+  const temporary = ctx.temporaryFile("secret", ".md");
+  ctx.stdout(`temporary: ${temporary}\n`);
+  const echoed = ctx.spawn("echo", ["from", "echo"], { env: { GREETING: "hi" } });
+  for await (const { line } of echoed) ctx.stdout(`echo: ${line}\n`);
+  await echoed.wait();
+  return 0;
+}
+
+export default definePlugin({
+  commands: { probe },
+  build: (ctx: Context) => {
+    const outcomes: string[] = [];
+    for (const [label, run] of [
+      ["edits", () => ctx.applyEdits([{ path: "spec/index.pi", contents: "// rewritten by build\n" }])],
+      ["spawn", () => ctx.spawn("echo", ["hi"])],
+    ] as const) {
+      try {
+        run();
+        outcomes.push(`${label} allowed`);
+      } catch (error) {
+        outcomes.push(`${label} refused: ${(error as Error).message}`);
+      }
+    }
+    return {
+      files: [{ path: "gen/a.md", contents: "x" }, { path: "own/b.md", contents: "y" }],
+      diagnostics: outcomes.map((message) => ({ severity: "warning", code: "probe", message })),
+    };
+  },
+});
+"#;
+
+fn probe(name: &str) -> Fixture {
+    let fixture = Fixture::new(name);
+    fixture.write("piton.config.pi", PROBE_CONFIG);
+    fixture.write("plugin/index.ts", PROBE);
+    fixture.write("plugin/shout.ts", "export const loud = true;\n");
+    fixture.write("spec/index.pi", "export anchor Thing:\n    colour: blue\n");
+    fixture.write("outside/secret.txt", "inside the project\n");
+    let elsewhere = fixture.dir.with_extension("elsewhere");
+    let _ = std::fs::remove_dir_all(&elsewhere);
+    std::fs::create_dir_all(&elsewhere).expect("elsewhere");
+    std::fs::write(elsewhere.join("secret.txt"), "outside the project\n").expect("write");
+    std::os::unix::fs::symlink(elsewhere.join("secret.txt"), fixture.dir.join("link.txt")).expect("link");
+    std::os::unix::fs::symlink(&elsewhere, fixture.dir.join("outlink")).expect("link");
+    std::os::unix::fs::symlink(elsewhere.join("secret.txt"), fixture.dir.join("plugin/link.txt")).expect("link");
+    fixture
+}
+
+#[test]
+fn a_command_cannot_reach_past_its_capabilities() {
+    let fixture = probe("reach");
+    let elsewhere = fixture.dir.with_extension("elsewhere");
+    let (stdout, stderr, code) = fixture.run(&["probe"]);
+    let _ = std::fs::remove_dir_all(&elsewhere);
+    assert_eq!(code, 0, "{stdout}\n{stderr}");
+    let line = |label: &str| {
+        stdout
+            .lines()
+            .find(|line| line.starts_with(&format!("{label}: ")))
+            .unwrap_or_else(|| panic!("no `{label}` in {stdout}"))
+            .to_string()
+    };
+    // A resource is a file of the plugin, and only that.
+    for label in ["resource absolute", "resource outside", "resource link"] {
+        assert!(line(label).contains("refused") && line(label).contains("has no file"), "{stdout}");
+    }
+    assert!(line("resource own").contains("allowed"), "{stdout}");
+    // A symbolic link in the project does not lead outside it.
+    for label in ["read link", "list link"] {
+        assert!(line(label).contains("refused") && line(label).contains("outside the project"), "{stdout}");
+    }
+    assert!(line("read inside").contains("allowed"), "{stdout}");
+    // The environment cannot choose the program or load code into it.
+    assert!(line("env PATH").contains("may not set `PATH`"), "{stdout}");
+    assert!(line("env LD_PRELOAD").contains("may not set `LD_PRELOAD`"), "{stdout}");
+    assert!(line("argument number").contains("each argument has to be text"), "{stdout}");
+    assert!(line("extension").contains("is not an extension"), "{stdout}");
+    assert!(stdout.contains("echo: from echo\n"), "{stdout}");
+
+    // A temporary file is in a private directory, and the command removes it.
+    let temporary = PathBuf::from(line("temporary").trim_start_matches("temporary: "));
+    assert!(temporary.extension().is_some_and(|extension| extension == "md"), "{}", temporary.display());
+    assert!(!temporary.exists(), "{} outlived its command", temporary.display());
+    assert!(!temporary.parent().expect("directory").exists(), "{stdout}");
+}
+
+#[test]
+fn a_build_hook_cannot_edit_sources_or_start_programs() {
+    let fixture = probe("hooks");
+    let (stdout, stderr, _) = fixture.run(&["build", "--dry-run"]);
+    let _ = std::fs::remove_dir_all(fixture.dir.with_extension("elsewhere"));
+    let output = format!("{stdout}\n{stderr}");
+    assert_eq!(
+        std::fs::read_to_string(fixture.dir.join("spec/index.pi")).expect("spec"),
+        "export anchor Thing:\n    colour: blue\n",
+        "{output}"
+    );
+    assert!(output.contains("edits refused") && output.contains("may not apply edits in its build hook"), "{output}");
+    assert!(output.contains("spawn refused") && output.contains("may not run `echo` in its build hook"), "{output}");
+}
+
+#[test]
+fn a_build_never_writes_through_a_symbolic_link() {
+    let fixture = probe("symlinks");
+    let elsewhere = fixture.dir.with_extension("elsewhere");
+    // `gen` leads outside the project, and `own/b.md` is a dangling link of
+    // the user.
+    std::os::unix::fs::symlink(&elsewhere, fixture.dir.join("gen")).expect("link");
+    std::fs::create_dir_all(fixture.dir.join("own")).expect("own");
+    std::os::unix::fs::symlink(elsewhere.join("nothing.md"), fixture.dir.join("own/b.md")).expect("link");
+    let (stdout, stderr, code) = fixture.run(&["build"]);
+    let wrote_outside = elsewhere.join("a.md").exists() || elsewhere.join("nothing.md").exists();
+    let _ = std::fs::remove_dir_all(&elsewhere);
+    assert_ne!(code, 0, "{stdout}\n{stderr}");
+    assert!(!wrote_outside, "{stdout}\n{stderr}");
+    assert!(stderr.contains("goes through the symbolic link `gen`"), "{stderr}");
+    assert!(stderr.contains("goes through the symbolic link `own/b.md`"), "{stderr}");
+    assert!(std::fs::symlink_metadata(fixture.dir.join("own/b.md")).expect("link").file_type().is_symlink());
 }

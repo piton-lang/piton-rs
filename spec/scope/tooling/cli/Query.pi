@@ -40,8 +40,8 @@ export cli-command Query:
         piton search ranks declarations by a text query over names, keys and
         prose. The own prose of a declaration counts more than inherited prose.
 
-        piton references shows each place that refers to a declaration, by
-        reference, inheritance, composition or import.
+        piton references is piton dependents --depth 1 under another name: the
+        declarations that refer to a declaration directly, over all relations.
 
         piton dependencies and piton dependents walk the dependency graph from a
         declaration, to a depth, over the relations that the user selects. Each

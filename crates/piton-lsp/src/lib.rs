@@ -9,8 +9,6 @@ mod plugins;
 pub mod analysis;
 pub mod convert;
 pub mod features;
-pub mod format;
-pub mod index;
 pub mod spec;
 pub mod world;
 
@@ -71,6 +69,7 @@ pub enum Trigger {
 /// This does not happen after an edit. The client itself asks again for the
 /// buffer that the user edits. A refresh of all other files on each keystroke
 /// makes them flicker. The user sees the effects on other files after a save.
+// piton: Lsp.protocol
 pub fn refreshes_after(trigger: Trigger) -> bool {
     trigger == Trigger::Elsewhere
 }
@@ -258,6 +257,8 @@ pub struct Backend {
     generation: Arc<AtomicU64>,
     /// See [`Shared::compiling`].
     compiling: Arc<tokio::sync::Mutex<()>>,
+    /// See [`Shared::sending`].
+    sending: Arc<tokio::sync::Mutex<()>>,
     /// See [`Shared::plans`].
     plans: tokio::sync::mpsc::UnboundedSender<world::PlanRequest>,
     /// See [`Shared::timings`].
@@ -274,6 +275,10 @@ struct Shared {
     /// Only one compilation runs at a time. A second caller waits, and then
     /// finds that the first compilation already covers its change.
     compiling: Arc<tokio::sync::Mutex<()>>,
+    /// Only one caller at a time takes diagnostics from the world and sends
+    /// them. Thus the client gets them in the order that the world recorded
+    /// them as sent, and an older batch never comes after a newer one.
+    sending: Arc<tokio::sync::Mutex<()>>,
     /// The projects whose plugin builds to plan. See [`plan_worker`].
     plans: tokio::sync::mpsc::UnboundedSender<world::PlanRequest>,
     /// Tells if the server logs the duration of each phase. See
@@ -284,6 +289,7 @@ struct Shared {
 /// Tells if the client asked for the duration of each phase in the log. The
 /// client asks with `"timings": true` in its initialization options, or with
 /// the environment variable `PITON_LSP_TIMINGS`.
+// piton: Lsp.features.incrementalAnalysis
 pub fn timings_requested(options: Option<&serde_json::Value>) -> bool {
     let option = options
         .and_then(|options| options.get("timings"))
@@ -305,6 +311,7 @@ pub fn timings_line(what: &str, timings: &[(&str, Duration)]) -> String {
 /// Plans the plugin builds of each project that `publish` sends. Then it
 /// publishes again with the new plans. Plugin code can take seconds. Thus it
 /// runs here, on a blocking thread, and no request waits for it.
+// piton: Lsp.features.diagnostics
 async fn plan_worker(shared: Shared, mut projects: tokio::sync::mpsc::UnboundedReceiver<world::PlanRequest>) {
     while let Some(mut request) = projects.recv().await {
         // Only the newest request counts.
@@ -331,6 +338,7 @@ async fn plan_worker(shared: Shared, mut projects: tokio::sync::mpsc::UnboundedR
 /// Thus a keystroke or a request that needs no new compilation does not wait
 /// for it. When a save made the plugin plans old, this also starts a new plan
 /// in the background. The plan publishes again when it is ready.
+// piton: Lsp.features.incrementalAnalysis
 async fn publish(shared: &Shared, focus: Option<PathBuf>, trigger: Trigger) {
     let turn = shared.compiling.lock().await;
     let job = {
@@ -350,21 +358,23 @@ async fn publish(shared: &Shared, focus: Option<PathBuf>, trigger: Trigger) {
         .timings
         .load(Ordering::Relaxed)
         .then(|| timings_line("compiled", &compiled.timings));
+    let sending = shared.sending.lock().await;
     let (published, caps, previous, plan, slow) = {
         let mut world = shared.world.write().await;
         let previous = world.install(compiled);
-        let published = outgoing(&mut world);
+        let published = world.outgoing();
         (published, world.caps, previous, world.take_plan_request(), world.slow_job())
     };
     drop(turn);
     // A large compilation takes time to free. The requests do not wait for it.
     tokio::task::spawn_blocking(move || drop(previous));
 
-    if let Some(line) = timings {
-        shared.client.log_message(MessageType::INFO, line).await;
-    }
     for (url, diagnostics, version) in published {
         shared.client.publish_diagnostics(url, diagnostics, version).await;
+    }
+    drop(sending);
+    if let Some(line) = timings {
+        shared.client.log_message(MessageType::INFO, line).await;
     }
     if refreshes_after(trigger) {
         // A failure only means that the client did not accept the request.
@@ -395,53 +405,22 @@ async fn publish_slow(shared: Shared, job: world::SlowJob) {
         return;
     };
     let duration = result.duration;
+    let sending = shared.sending.lock().await;
     let published = {
         let mut world = shared.world.write().await;
         if !world.install_slow(result) {
             return;
         }
-        outgoing(&mut world)
+        world.outgoing()
     };
+    for (url, diagnostics, version) in published {
+        shared.client.publish_diagnostics(url, diagnostics, version).await;
+    }
+    drop(sending);
     if shared.timings.load(Ordering::Relaxed) {
         let line = timings_line("checked for unused and redundant items", &[("checks", duration)]);
         shared.client.log_message(MessageType::INFO, line).await;
     }
-    for (url, diagnostics, version) in published {
-        shared.client.publish_diagnostics(url, diagnostics, version).await;
-    }
-}
-
-/// The diagnostics to send: each file whose diagnostics, or whose version,
-/// differ from what the client has. A large project has thousands of files.
-/// A keystroke changes the diagnostics of few of them.
-fn outgoing(world: &mut World) -> Vec<(Url, Vec<Diagnostic>, Option<i32>)> {
-    let grouped = world.diagnostics_by_file();
-    world.last_reported = grouped.keys().cloned().collect();
-    let text_of = |path: &std::path::Path| world.text(path);
-    let mut out = Vec::new();
-    let mut sent = Vec::new();
-    for (path, diagnostics) in grouped {
-        let Some(url) = convert::path_to_url(&path) else {
-            continue;
-        };
-        let text = world.text(&path).unwrap_or_default();
-        let items = diagnostics
-            .iter()
-            .map(|diagnostic| features::to_lsp_diagnostic(diagnostic, &text, &text_of))
-            .collect::<Vec<_>>();
-        // The result holds the version of the buffer that these came from. Thus a
-        // client can discard them if the buffer changed after that.
-        let version = world.compiled_version(&path);
-        if world.sent.get(&path) == Some(&(items.clone(), version)) {
-            continue;
-        }
-        sent.push((path, items.clone(), version));
-        out.push((url, items, version));
-    }
-    for (path, items, version) in sent {
-        world.sent.insert(path, (items, version));
-    }
-    out
 }
 
 impl Backend {
@@ -455,6 +434,7 @@ impl Backend {
             hierarchy: AtomicBool::new(false),
             generation: Arc::new(AtomicU64::new(0)),
             compiling: Arc::new(tokio::sync::Mutex::new(())),
+            sending: Arc::new(tokio::sync::Mutex::new(())),
             plans,
             timings: Arc::new(AtomicBool::new(false)),
             plan_requests: std::sync::Mutex::new(Some(plan_requests)),
@@ -466,6 +446,7 @@ impl Backend {
             client: self.client.clone(),
             world: self.world.clone(),
             compiling: self.compiling.clone(),
+            sending: self.sending.clone(),
             plans: self.plans.clone(),
             timings: self.timings.clone(),
         }
@@ -475,9 +456,18 @@ impl Backend {
     ///
     /// The server compiles edits lazily (see [`DEBOUNCE`]). Thus a request that
     /// comes while a person types compiles first. The positions in the buffer
-    /// must agree with the spans in the compilation.
+    /// must agree with the spans in the compilation. An edit can come between
+    /// the compilation and the read lock. Then the server compiles again, a
+    /// few times at most. After that the features use the text and the
+    /// versions that the compilation read, so the answer is still consistent.
     async fn fresh(&self) -> tokio::sync::RwLockReadGuard<'_, World> {
-        if self.world.read().await.needs_compile() {
+        for _ in 0..3 {
+            {
+                let world = self.world.read().await;
+                if !world.needs_compile() {
+                    return world;
+                }
+            }
             publish(&self.shared(), None, Trigger::Edit).await;
         }
         self.world.read().await
@@ -491,6 +481,7 @@ impl Backend {
     /// the compilation of a file that the user types in. Its positions are
     /// still true, because its own text did not change. The compilation that
     /// the edit causes refreshes the other files after it.
+    // piton: Lsp.features.incrementalAnalysis
     async fn fresh_for(&self, uri: Option<&Url>) -> tokio::sync::RwLockReadGuard<'_, World> {
         {
             let world = self.world.read().await;

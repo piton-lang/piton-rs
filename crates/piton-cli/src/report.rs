@@ -57,6 +57,52 @@ pub fn diagnostics(sink: &DiagnosticSink, sources: &dyn Fn(&Path) -> Option<Stri
     sink.has_errors()
 }
 
+// piton: Check.namedArguments
+/// Prints the diagnostics on stdout as one JSON object for a program. The
+/// object has the diagnostics and the counts of errors and warnings. Returns
+/// true if one or more diagnostics are errors.
+pub fn diagnostics_json(sink: &DiagnosticSink, sources: &dyn Fn(&Path) -> Option<String>, root: &Path) -> bool {
+    let mut cache: HashMap<PathBuf, Option<String>> = HashMap::new();
+    let mut items = Vec::new();
+    for diagnostic in sink.iter() {
+        let source = cache
+            .entry(diagnostic.file.clone())
+            .or_insert_with(|| sources(&diagnostic.file));
+        // The line and the column count from 1. The column counts characters,
+        // as the text form does.
+        let (line, column) = match source.as_deref() {
+            Some(text) => {
+                let index = piton_core::LineIndex::new(text);
+                let (line, offset) = index.line_col(diagnostic.span.start);
+                let start = index.line_start(line).unwrap_or(text.len()).min(text.len());
+                let mut end = (start + offset).min(text.len());
+                while !text.is_char_boundary(end) {
+                    end -= 1;
+                }
+                (line + 1, text[start..end].chars().count() + 1)
+            }
+            None => (0, 0),
+        };
+        let file = diagnostic.file.strip_prefix(root).unwrap_or(&diagnostic.file);
+        items.push(serde_json::json!({
+            "file": file.display().to_string(),
+            "line": line,
+            "column": column,
+            "severity": diagnostic.severity.as_str(),
+            "code": diagnostic.code,
+            "message": diagnostic.message,
+            "help": diagnostic.help,
+        }));
+    }
+    let value = serde_json::json!({
+        "diagnostics": items,
+        "errors": sink.error_count(),
+        "warnings": sink.warning_count(),
+    });
+    anstream::println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default());
+    sink.has_errors()
+}
+
 /// Keeps a one-line count of the problems. This count is the end of the output.
 pub fn summary(sink: &DiagnosticSink) {
     let errors = sink.error_count();

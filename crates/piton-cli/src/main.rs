@@ -10,11 +10,13 @@ mod style;
 mod diff;
 mod inspection;
 mod plugins;
+#[cfg(test)]
+mod readme;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 
 /// The exit codes of all commands. Success is 0. Reported errors are 1.
 pub const EXIT_SUCCESS: u8 = 0;
@@ -35,7 +37,8 @@ Markdown, and compiles Belay projects into the artifacts agentic coding tools re
 #[command(args_conflicts_with_subcommands = true, arg_required_else_help = true)]
 struct Cli {
     /// Replace this piton with the latest release, and show the old and new
-    /// versions. This is not `piton update`. That command updates packages
+    /// versions. This is not `piton tether --reinstall`. That command
+    /// reinstalls packages
     #[arg(long)]
     update: bool,
 
@@ -45,7 +48,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Build the project with the configuration in piton.config.pi
+    /// Build the project with the configuration in piton.config.pi; `--dry-run` reports without writing
     Build {
         /// Path to a piton.config.pi file
         config: Option<PathBuf>,
@@ -54,15 +57,19 @@ enum Command {
         dry_run: bool,
     },
 
-    /// Check specific files or the project and report errors
+    /// Validate syntax, imports, references, types, inheritance, composition, exports and circular dependencies; exit 1 on any error
     Check {
         /// Optional file, directory, or glob. The default is the project.
         /// When there is no piton.config.pi, the default is all .pi files
         /// below the current directory
         paths: Vec<PathBuf>,
+        /// Output form: text or json. Json prints the diagnostics as one
+        /// object on stdout
+        #[arg(long, default_value = "text", value_parser = ["text", "json"])]
+        format: String,
     },
 
-    /// Compile Piton
+    /// Print the output of one file, or write the output of a glob with `--write`; `--renderer json|yaml|markdown`
     ///
     /// For a single file, the compiled result goes to stdout. A glob path
     /// must have --write. Many results cannot use the same stream.
@@ -82,7 +89,7 @@ enum Command {
         dependencies: bool,
     },
 
-    /// Apply the canonical format
+    /// Apply the canonical format; `--check` reports without writing, and `piton format -` formats stdin to stdout
     Format {
         /// File or glob. The default is the project. `-` reads the source from
         /// stdin and writes the formatted text to stdout
@@ -92,13 +99,13 @@ enum Command {
         check: bool,
     },
 
-    /// Count lines of Piton source for specific files or the project
+    /// Count the total, code, comment and blank lines of each Piton file, for specific files or the project
     Loc {
         /// Optional file, directory, or glob. The default is the project
         paths: Vec<PathBuf>,
     },
 
-    /// Run the Piton language server
+    /// Run the Piton language server over stdio
     Lsp {
         /// Use stdin and stdout. This is the only transport. Thus this flag
         /// changes nothing. Many language clients of editors send it. Thus
@@ -107,10 +114,10 @@ enum Command {
         stdio: bool,
     },
 
-    /// Analyze which parts of the specbase are reachable.
+    /// Report the reachable anchors with their depth and path, and what is unreachable; `--no-paths` and `--no-unreachable` trim the report
     ///
-    /// Reports the reachable parts, the unreachable parts, the depth of each
-    /// reachable anchor, and the path to it.
+    /// Analyzes which parts of the specbase are reachable from specific
+    /// files, anchors, or the project.
     Reach {
         /// Optional file, glob, or anchor at the start. The default is the
         /// entry of the project
@@ -125,21 +132,25 @@ enum Command {
         /// reach does not examine them
         #[arg(long = "include-tethers")]
         include_tethers: bool,
-        /// Print only the unreachable parts, as one JSON object for a program
-        #[arg(long)]
+        /// Output form: text or json. Json prints only the unreachable
+        /// parts, as one JSON object for a program
+        #[arg(long, value_parser = ["text", "json"])]
+        format: Option<String>,
+        /// The same as `--format json`. It stays for compatibility
+        #[arg(long, hide = true, conflicts_with = "format")]
         json: bool,
     },
 
     /// List the plugins of the project, their commands, and their permissions
     Plugins,
 
-    /// Remove a package from the project
+    /// Delete an installed package and drop it from `dependencies`; refuse when it was edited or something still imports it
     Remove {
         /// Name of the package to remove
         package: String,
     },
 
-    /// Print the part of the specification that one anchor or property uses.
+    /// Print what one anchor, property or variable depends on, as one Markdown document; the target is `file.pi#Anchor`, `file.pi#Anchor.property` or a bare name
     ///
     /// Follows the anchors that the target extends, reads, refers to, and
     /// embeds. Also follows the names in its types. It follows them
@@ -151,7 +162,7 @@ enum Command {
         target: String,
     },
 
-    /// Show one declaration or property of the specification
+    /// Show what a declaration is: its properties, `--resolved` values, `--explain` provenance and `--compiled` output; an ambiguous name lists its matches
     ///
     /// Without --resolved, shows what the declaration writes itself. With
     /// --resolved, shows each resolved property and where it comes from:
@@ -176,7 +187,7 @@ enum Command {
         format: Option<String>,
     },
 
-    /// List the declarations of the project
+    /// List the declarations of the project; `--kind`, `--path`, `--packages`, `--limit`
     List {
         /// Only this keyword, or the descendants of this anchor
         #[arg(long)]
@@ -197,7 +208,7 @@ enum Command {
         format: Option<String>,
     },
 
-    /// Search the specification by name and prose
+    /// Search the specification by name and prose, ranked
     Search {
         query: String,
         #[arg(long, default_value_t = 20)]
@@ -207,7 +218,7 @@ enum Command {
         format: Option<String>,
     },
 
-    /// Show the declarations that refer to, embed, read or extend a target
+    /// Show the declarations that refer to, embed, read or extend a target directly: `piton dependents --depth 1`
     References {
         target: String,
         /// Output form: text, markdown or json
@@ -215,7 +226,7 @@ enum Command {
         format: Option<String>,
     },
 
-    /// Show what a declaration depends on, transitively
+    /// Show what a declaration depends on, transitively; `--depth`, `--relation`
     Dependencies {
         target: String,
         #[arg(long, default_value_t = 1)]
@@ -229,7 +240,7 @@ enum Command {
         format: Option<String>,
     },
 
-    /// Show what depends on a declaration, transitively
+    /// Show what depends on a declaration, transitively; `--depth`, `--relation`
     Dependents {
         target: String,
         #[arg(long, default_value_t = 1)]
@@ -243,7 +254,7 @@ enum Command {
         format: Option<String>,
     },
 
-    /// Compile focused Markdown context for a task
+    /// Compile one bounded Markdown document for an agent: the targets, then dependencies, dependents, associated source and recent changes; omissions are listed
     ///
     /// Without targets, gives an overview of the project. The output states
     /// what it leaves out.
@@ -274,7 +285,7 @@ enum Command {
         max_bytes: usize,
     },
 
-    /// Show structural specification changes and their impact
+    /// Show the structural diff of two states (working tree, git revision, directory or `baseline`) with its impact; never checks anything out
     ///
     /// `piton diff` compares HEAD with the working tree. `piton diff main`
     /// compares a revision with the working tree. `piton diff v1 v2`
@@ -297,37 +308,19 @@ enum Command {
         format: Option<String>,
     },
 
-    /// Summarize outstanding work against the implementation baseline
-    Status {
-        /// Output form: text, markdown or json
-        #[arg(long)]
-        format: Option<String>,
-    },
+    /// The same as `piton baseline status`. It stays for compatibility
+    #[command(hide = true)]
+    Status(StatusArgs),
 
-    /// List outstanding work with fingerprints, or the changes of targets
-    Outstanding {
-        targets: Vec<String>,
-        /// Output form: text, markdown or json
-        #[arg(long)]
-        format: Option<String>,
-    },
+    /// The same as `piton baseline outstanding`. It stays for compatibility
+    #[command(hide = true)]
+    Outstanding(OutstandingArgs),
 
-    /// Record that declarations are implemented in their current form
-    ///
-    /// An acknowledgement is a report, not a proof. A target is a name, a
-    /// key, or a key prefix that ends in `/`.
-    Acknowledge {
-        targets: Vec<String>,
-        /// The fingerprint that you saw. The acknowledgement is refused if
-        /// the declaration changed since then
-        #[arg(long)]
-        expect: Option<String>,
-        /// Acknowledge all outstanding work
-        #[arg(long)]
-        all: bool,
-    },
+    /// The same as `piton baseline acknowledge`. It stays for compatibility
+    #[command(hide = true)]
+    Acknowledge(AcknowledgeArgs),
 
-    /// Manage the optional implementation baseline
+    /// Manage the optional implementation baseline in `.piton/baseline.json`
     #[command(subcommand)]
     Baseline(BaselineCommand),
 
@@ -335,40 +328,38 @@ enum Command {
     #[command(subcommand)]
     Guidance(GuidanceCommand),
 
-    /// Show implementation associations
+    /// Show the source files that declarations name through `implementation:`, `verification:` and `documentation:`, both ways; `--file <path>`
     ///
     /// With a target, the files that it names. With --file, the
     /// declarations that name a file. Without either, all associations and
-    /// their problems.
+    /// their problems. With --landmarks, the `piton:` comments of the code.
     Associations {
         target: Option<String>,
         #[arg(long)]
         file: Option<String>,
+        /// Count the landmarks of the code in each directory and show the
+        /// landmarks that name no declaration
+        #[arg(long)]
+        landmarks: bool,
         /// Output form: text, markdown or json
         #[arg(long)]
         format: Option<String>,
     },
 
-    /// Navigate source code: outline, symbol, find, refs, tests, search
+    /// Navigate source code
     ///
-    /// This works in any directory, also without a Piton project.
-    Source {
-        /// outline <file> | symbol <file> <name> | find <name> | refs <name>
-        /// | tests <name> | search <text>
-        action: String,
-        arguments: Vec<String>,
-        #[arg(long, default_value_t = 100)]
-        limit: usize,
-    },
+    /// Indexes Rust, TypeScript, JavaScript, Python and Go by lexical
+    /// structure. This works in any directory, also without a Piton project.
+    Source(SourceArgs),
 
-    /// Serve the Piton tools to an agent over MCP (stdio)
+    /// Serve the Piton tools to an agent over MCP on stdio; `--allow-writes` adds acknowledgement
     Mcp {
         /// Also offer the tool that acknowledges work in the baseline
         #[arg(long = "allow-writes")]
         allow_writes: bool,
     },
 
-    /// Start Piton Chat, a coding agent in the terminal
+    /// Start Piton Chat, a coding agent in the terminal; `piton` alone opens it, and `piton chat -p` runs one prompt without the interface
     ///
     /// It talks to the model API directly. Credentials come from the
     /// environment (ANTHROPIC_API_KEY, OPENAI_API_KEY, ...). Configure models
@@ -437,8 +428,9 @@ enum Command {
         spec_only: Option<String>,
     },
 
-    /// Clone and "un-git" repositories into the tethers directory
+    /// Install every dependency, or add `source` to `dependencies` and install it; `--as` picks the name, `--reinstall` fetches the dependencies again
     ///
+    /// Clones and "un-gits" repositories into the tethers directory.
     /// Without a source, installs all the dependencies in piton.config.pi.
     /// With a source, adds it to piton.config.pi and installs it.
     Tether {
@@ -448,11 +440,13 @@ enum Command {
         #[arg(long = "as")]
         rename: Option<String>,
         /// List the guidance packages that this Piton bundles, and change nothing
-        #[arg(long, conflicts_with_all = ["source", "rename"])]
+        #[arg(long, conflicts_with_all = ["source", "rename", "reinstall"])]
         list: bool,
+        #[command(flatten)]
+        reinstall: ReinstallArgs,
     },
 
-    /// Move an installed package into the source root, and change its imports
+    /// Move an installed package to `<root>/untethered/` and rewrite the imports that name it; `--as` renames it, `--no-rewrite` only moves it
     Untether {
         /// The name of the package to untether
         package: String,
@@ -464,17 +458,108 @@ enum Command {
         no_rewrite: bool,
     },
 
-    /// Update packages from the dependencies in piton.config.pi
+    /// The same as `piton tether --reinstall`. It stays for compatibility
+    #[command(hide = true)]
     Update {
-        /// Packages to update. When there are no names, update all packages
+        /// Packages to reinstall. When there are no names, reinstall all
         packages: Vec<String>,
         /// Replace packages with edits after their installation. This discards
         /// the edits
         #[arg(long)]
         force: bool,
-        /// Show a diff of each file that an update changes
+        /// Show a diff of each file that a reinstall changes
         #[arg(long)]
         diff: bool,
+    },
+}
+
+// piton: Tether.namedArguments
+/// The reinstall options of `piton tether`.
+#[derive(Args)]
+struct ReinstallArgs {
+    /// Fetch the dependencies in piton.config.pi again at their pins, and
+    /// replace the installed packages. Without names, reinstall all
+    #[arg(long, value_name = "PACKAGE", num_args = 0.., conflicts_with_all = ["source", "rename"])]
+    reinstall: Option<Vec<String>>,
+    /// With --reinstall, replace packages with edits after their
+    /// installation. This discards the edits
+    #[arg(long, requires = "reinstall")]
+    force: bool,
+    /// With --reinstall, show a diff of each file that a reinstall changes
+    #[arg(long, requires = "reinstall")]
+    diff: bool,
+}
+
+#[derive(Args)]
+struct StatusArgs {
+    /// Output form: text, markdown or json
+    #[arg(long)]
+    format: Option<String>,
+}
+
+#[derive(Args)]
+struct OutstandingArgs {
+    targets: Vec<String>,
+    /// Output form: text, markdown or json
+    #[arg(long)]
+    format: Option<String>,
+}
+
+#[derive(Args)]
+struct AcknowledgeArgs {
+    targets: Vec<String>,
+    /// The fingerprint that you saw. The acknowledgement is refused if
+    /// the declaration changed since then
+    #[arg(long)]
+    expect: Option<String>,
+    /// Acknowledge all outstanding work
+    #[arg(long)]
+    all: bool,
+}
+
+// piton: Source.subcommands
+#[derive(Args)]
+struct SourceArgs {
+    #[command(subcommand)]
+    action: SourceCommand,
+    /// The most results to show
+    #[arg(long, global = true, default_value_t = 100)]
+    limit: usize,
+}
+
+#[derive(Subcommand)]
+enum SourceCommand {
+    /// List the imports and symbols of a file in Rust, TypeScript, JavaScript, Python or Go; no project needed
+    Outline {
+        /// The file, relative to the current directory
+        file: String,
+    },
+    /// Show the source of one symbol of a file, with line numbers
+    Symbol {
+        /// The file, relative to the current directory
+        file: String,
+        /// The name of the symbol, also qualified as `Type::method`
+        name: String,
+    },
+    /// Find symbols by name
+    Find {
+        /// The name of the symbol, also qualified as `Type::method`
+        name: String,
+    },
+    /// List the places that call or mention a name
+    Refs {
+        /// The name of the symbol
+        name: String,
+    },
+    /// List the tests that name a symbol
+    Tests {
+        /// The name of the symbol
+        name: String,
+    },
+    /// Find text in the files; respects .gitignore
+    Search {
+        /// The literal text to find
+        text: String,
     },
 }
 
@@ -505,7 +590,7 @@ enum GuidanceCommand {
 
 #[derive(Subcommand)]
 enum BaselineCommand {
-    /// Start a baseline in .piton/baseline.json
+    /// Start the optional implementation baseline in `.piton/baseline.json`; `--include`, `--exclude`, `--acknowledge-all`
     Init {
         /// Track only keys with these prefixes
         #[arg(long)]
@@ -518,6 +603,31 @@ enum BaselineCommand {
         #[arg(long = "acknowledge-all")]
         acknowledge_all: bool,
     },
+    /// Summarize the work against the baseline: the tracked declarations that are current, changed, new and removed
+    Status(StatusArgs),
+    /// List the outstanding work with fingerprints and structural diffs, or the changes of targets
+    Outstanding(OutstandingArgs),
+    /// Record that declarations are implemented in their current form; `--expect <fingerprint>` guards a change, `--all` takes all
+    ///
+    /// An acknowledgement is a report, not a proof. A target is a name, a
+    /// key, or a key prefix that ends in `/`.
+    Acknowledge(AcknowledgeArgs),
+}
+
+fn baseline_status(args: StatusArgs) -> u8 {
+    commands::spec::status(&[], false, args.format.as_deref())
+}
+
+fn baseline_outstanding(args: OutstandingArgs) -> u8 {
+    commands::spec::status(&args.targets, true, args.format.as_deref())
+}
+
+fn baseline_acknowledge(args: AcknowledgeArgs) -> u8 {
+    commands::spec::acknowledge(&args.targets, args.expect.as_deref(), args.all)
+}
+
+fn dependents(target: &str, depth: usize, relations: &[String], format: Option<&str>) -> u8 {
+    commands::spec::relations(target, "dependents", depth, relations, format)
 }
 
 fn main() -> ExitCode {
@@ -525,7 +635,7 @@ fn main() -> ExitCode {
     // the CLI loads the built-in commands and the commands of all plugins of
     // the project.
     piton_plugin::bundled::register();
-    piton_chat::set_version(VERSION);
+    piton_chat_core::set_version(VERSION);
     let (project, config_diagnostics, mut manifests, mut problems) = plugins::load();
     // A plugin with a module hook gives the modules of files that are not
     // Piton, for example `.emul` files.
@@ -576,7 +686,7 @@ fn main() -> ExitCode {
     };
     let code = match command {
         Command::Build { config, dry_run } => commands::build::run(config.as_deref(), dry_run),
-        Command::Check { paths } => commands::check::run(&paths),
+        Command::Check { paths, format } => commands::check::run(&paths, format == "json"),
         Command::Compile {
             path,
             renderer,
@@ -591,8 +701,9 @@ fn main() -> ExitCode {
             no_unreachable,
             no_paths,
             include_tethers,
+            format,
             json,
-        } => commands::reach::run(&targets, !no_unreachable, !no_paths, include_tethers, json),
+        } => commands::reach::run(&targets, !no_unreachable, !no_paths, include_tethers, json || format.as_deref() == Some("json")),
         Command::Plugins => commands::plugins::run(),
         Command::Remove { package } => commands::remove::run(&package),
         Command::Slice { target } => commands::slice::run(&target),
@@ -614,13 +725,14 @@ fn main() -> ExitCode {
         Command::Search { query, limit, format } => {
             commands::spec::tool("piton_search", serde_json::json!({"query": query, "limit": limit}), format.as_deref())
         }
-        Command::References { target, format } => commands::spec::relations(&target, "dependents", 1, &[], format.as_deref()),
+        // piton: Query.family
+        // `references` is `dependents --depth 1` over all relations. Both use
+        // the same function, so that they cannot differ.
+        Command::References { target, format } => dependents(&target, 1, &[], format.as_deref()),
         Command::Dependencies { target, depth, relations, format } => {
             commands::spec::relations(&target, "dependencies", depth, &relations, format.as_deref())
         }
-        Command::Dependents { target, depth, relations, format } => {
-            commands::spec::relations(&target, "dependents", depth, &relations, format.as_deref())
-        }
+        Command::Dependents { target, depth, relations, format } => dependents(&target, depth, &relations, format.as_deref()),
         Command::Context { targets, detail, depth, no_dependents, no_implementation, source, changes, known, max_bytes } => {
             commands::spec::tool(
                 "piton_context",
@@ -635,20 +747,34 @@ fn main() -> ExitCode {
         Command::Diff { from, to, baseline, no_impact, detail, format } => {
             commands::spec::diff(from.as_deref(), to.as_deref(), baseline, !no_impact, detail, format.as_deref())
         }
-        Command::Status { format } => commands::spec::status(&[], false, format.as_deref()),
-        Command::Outstanding { targets, format } => commands::spec::status(&targets, true, format.as_deref()),
-        Command::Acknowledge { targets, expect, all } => commands::spec::acknowledge(&targets, expect.as_deref(), all),
+        // piton: Baseline.description
+        // The top-level spellings run the same functions as the commands of
+        // `piton baseline`.
+        Command::Status(args) | Command::Baseline(BaselineCommand::Status(args)) => baseline_status(args),
+        Command::Outstanding(args) | Command::Baseline(BaselineCommand::Outstanding(args)) => baseline_outstanding(args),
+        Command::Acknowledge(args) | Command::Baseline(BaselineCommand::Acknowledge(args)) => baseline_acknowledge(args),
         Command::Baseline(BaselineCommand::Init { include, exclude, acknowledge_all }) => {
             commands::spec::baseline_init(&include, &exclude, acknowledge_all)
         }
-        Command::Associations { target, file, format } => {
-            commands::spec::tool("piton_associations", serde_json::json!({"target": target, "file": file}), format.as_deref())
+        Command::Associations { target, file, landmarks, format } => {
+            let args = serde_json::json!({"target": target, "file": file, "landmarks": landmarks});
+            commands::spec::tool("piton_associations", args, format.as_deref())
         }
-        Command::Source { action, arguments, limit } => commands::spec::source(&action, &arguments, limit),
+        Command::Source(SourceArgs { action, limit }) => {
+            let (action, arguments) = match action {
+                SourceCommand::Outline { file } => ("outline", vec![file]),
+                SourceCommand::Symbol { file, name } => ("symbol", vec![file, name]),
+                SourceCommand::Find { name } => ("find", vec![name]),
+                SourceCommand::Refs { name } => ("refs", vec![name]),
+                SourceCommand::Tests { name } => ("tests", vec![name]),
+                SourceCommand::Search { text } => ("search", vec![text]),
+            };
+            commands::spec::source(action, &arguments, limit)
+        }
         Command::Mcp { allow_writes } => commands::spec::mcp(allow_writes),
         Command::Guidance(GuidanceCommand::Status) => {
             let root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-            match piton_chat::preview::status(&root) {
+            match piton_chat_core::preview::status(&root) {
                 Ok(out) => {
                     print!("{out}");
                     0
@@ -661,12 +787,12 @@ fn main() -> ExitCode {
         }
         Command::Guidance(GuidanceCommand::Preview { task, role, text, assisted }) => {
             let root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-            match piton_chat::guidance::Role::parse(&role) {
+            match piton_chat_core::guidance::Role::parse(&role) {
                 None => {
-                    eprintln!("error: --role is author, implementer or reviewer");
-                    2
+                    report::fail(format!("unknown role `{role}`; --role is author, implementer or reviewer"));
+                    EXIT_ERRORS
                 }
-                Some(role) => match piton_chat::preview::run(&root, &task, &piton_chat::preview::Options { role, text, assisted }) {
+                Some(role) => match piton_chat_core::preview::run(&root, &task, &piton_chat_core::preview::Options { role, text, assisted }) {
                     Ok(out) => {
                         print!("{out}");
                         0
@@ -703,9 +829,11 @@ fn main() -> ExitCode {
             });
             code.clamp(0, 255) as u8
         }
-        Command::Tether { source, rename, list } => {
+        Command::Tether { source, rename, list, reinstall } => {
             if list {
                 commands::tether::list()
+            } else if let Some(packages) = &reinstall.reinstall {
+                commands::update::run(packages, reinstall.force, reinstall.diff)
             } else {
                 commands::tether::run(source.as_deref(), rename.as_deref())
             }
@@ -715,6 +843,8 @@ fn main() -> ExitCode {
             rename,
             no_rewrite,
         } => commands::untether::run(&package, rename.as_deref(), no_rewrite),
+        // piton: Tether.namedArguments
+        // `piton update` is `piton tether --reinstall`, kept for compatibility.
         Command::Update {
             packages,
             force,

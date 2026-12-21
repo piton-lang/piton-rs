@@ -59,6 +59,6 @@ export anchor SpecificationAuthoring:
         - Each example obeys the rules, also with its data: a fact with its own
             identity has its own key and a typed value.
     implementation:
-        - crates/piton-chat/guidance/lib/roles/author.pi
-        - crates/piton-chat/guidance/lib/specification
-        - crates/piton-chat/guidance/lib/examples
+        - crates/piton-chat-core/guidance/lib/roles/author.pi
+        - crates/piton-chat-core/guidance/lib/specification
+        - crates/piton-chat-core/guidance/lib/examples

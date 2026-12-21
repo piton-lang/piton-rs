@@ -28,6 +28,8 @@ pub enum Purpose {
     Delete(std::path::PathBuf),
     /// Esc during a turn: the turn stops after a yes.
     StopTurn,
+    /// Quit with work that the exit loses: it quits after a yes.
+    Quit,
     /// Edit the file in the external editor.
     EditFile(std::path::PathBuf),
     /// The tool items: expand or collapse one.
@@ -80,7 +82,7 @@ pub enum Purpose {
     /// A new test, or one that the user edits.
     TestWrite,
     TestList,
-    TestDelete(Box<crate::test_files::Known>),
+    TestDelete(Box<piton_chat_core::test_files::Known>),
     TestFix,
     TestResults,
     /// The errors or the unused parts of the specification.

@@ -12,6 +12,7 @@ import { stripPrefix } from "./paths";
 import { plan } from "./plan";
 import { Source } from "./source";
 
+// piton: BelayPlugin.build
 export function build(ctx: Context): Plan {
   const source = new Source(ctx);
   const options = loadOptions(source);
@@ -29,6 +30,7 @@ export function build(ctx: Context): Plan {
     }
   }
   const targets: Record<string, string> = {};
+  // piton: Adapter.requirements
   for (const target of options.targets) targets[target.id] = target.documentationChecked;
   return { files, copies, diagnostics: draft.diagnostics, targets };
 }

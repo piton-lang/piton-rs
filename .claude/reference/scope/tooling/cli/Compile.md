@@ -4,7 +4,7 @@
 
 Compiles Piton
 Pointing at a single file, compile will output the compiled result to stdout. Glob-based paths won't work unless we also use Write the result next to the input file.
-If Write the result next to the input file. is set, the compiled result will be written to a file with the appropriate extension for the selected renderer that lives next to the input file.
+If Write the result next to the input file. is set, the compiled result will be written to a file with the appropriate extension for the selected renderer that lives next to the input file. It never replaces a file that it didn't write: a different file already there, that no earlier compile wrote, is an error that names it, and the input is skipped. The files it wrote are listed in .piton/compiled.json beside piton.config.pi.
 
 ## Command Name
 

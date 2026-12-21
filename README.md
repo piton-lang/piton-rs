@@ -25,7 +25,7 @@ cargo build --release
 ./target/release/piton --help
 ```
 
-Requires Rust 1.75 or newer. The package commands (`tether`, `update`) also
+Requires Rust 1.75 or newer. The package commands (`tether`, `remove`) also
 need `git` on `PATH`; nothing else does.
 
 ## Installing
@@ -66,31 +66,56 @@ what would happen. `cargo xtask` on its own lists the tasks.
 
 ## Commands
 
+<!-- commands:start -->
 | Command | What it does |
 | --- | --- |
-| `piton agent [claude]` | Launches the agent with a primer on the project and the fluency prompt; `--print-fluency` prints the prompt instead |
-| `piton build [config]` | Builds the project configured by `piton.config.pi`; `--dry-run` reports without writing |
-| `piton check [paths]` | Validates syntax, imports, references, types, inheritance, composition, exports, and circular dependencies; exits 1 on any error |
-| `piton compile <path>` | Prints one file's output, or writes a glob's with `--write`; `--renderer json\|yaml\|markdown`, `--dependencies` |
-| `piton format [path]` | Applies canonical formatting; `--check` reports without writing, and `piton format -` formats stdin to stdout |
+| `piton build [config]` | Build the project with the configuration in piton.config.pi; `--dry-run` reports without writing |
+| `piton check [paths]...` | Validate syntax, imports, references, types, inheritance, composition, exports and circular dependencies; exit 1 on any error |
+| `piton compile <path>` | Print the output of one file, or write the output of a glob with `--write`; `--renderer json\|yaml\|markdown` |
+| `piton format [path]` | Apply the canonical format; `--check` reports without writing, and `piton format -` formats stdin to stdout |
+| `piton loc [paths]...` | Count the total, code, comment and blank lines of each Piton file, for specific files or the project |
+| `piton lsp` | Run the Piton language server over stdio |
+| `piton reach [targets]...` | Report the reachable anchors with their depth and path, and what is unreachable; `--no-paths` and `--no-unreachable` trim the report |
+| `piton plugins` | List the plugins of the project, their commands, and their permissions |
+| `piton remove <package>` | Delete an installed package and drop it from `dependencies`; refuse when it was edited or something still imports it |
+| `piton slice <target>` | Print what one anchor, property or variable depends on, as one Markdown document; the target is `file.pi#Anchor`, `file.pi#Anchor.property` or a bare name |
+| `piton query <target>` | Show what a declaration is: its properties, `--resolved` values, `--explain` provenance and `--compiled` output; an ambiguous name lists its matches |
+| `piton list` | List the declarations of the project; `--kind`, `--path`, `--packages`, `--limit` |
+| `piton search <query>` | Search the specification by name and prose, ranked |
+| `piton references <target>` | Show the declarations that refer to, embed, read or extend a target directly: `piton dependents --depth 1` |
+| `piton dependencies <target>` | Show what a declaration depends on, transitively; `--depth`, `--relation` |
+| `piton dependents <target>` | Show what depends on a declaration, transitively; `--depth`, `--relation` |
+| `piton context [targets]...` | Compile one bounded Markdown document for an agent: the targets, then dependencies, dependents, associated source and recent changes; omissions are listed |
+| `piton diff [from] [to]` | Show the structural diff of two states (working tree, git revision, directory or `baseline`) with its impact; never checks anything out |
+| `piton baseline init` | Start the optional implementation baseline in `.piton/baseline.json`; `--include`, `--exclude`, `--acknowledge-all` |
+| `piton baseline status` | Summarize the work against the baseline: the tracked declarations that are current, changed, new and removed |
+| `piton baseline outstanding [targets]...` | List the outstanding work with fingerprints and structural diffs, or the changes of targets |
+| `piton baseline acknowledge [targets]...` | Record that declarations are implemented in their current form; `--expect <fingerprint>` guards a change, `--all` takes all |
+| `piton guidance preview <task>` | Show the guidance that Piton Chat selects for a task in this project, without a session, a build or a change. No model call without --assisted |
+| `piton guidance status` | Show which guidance this executable and the project use: the embedded revision, the library fingerprint, tethered and activatable packages and the cache |
+| `piton associations [target]` | Show the source files that declarations name through `implementation:`, `verification:` and `documentation:`, both ways; `--file <path>` |
+| `piton source outline <file>` | List the imports and symbols of a file in Rust, TypeScript, JavaScript, Python or Go; no project needed |
+| `piton source symbol <file> <name>` | Show the source of one symbol of a file, with line numbers |
+| `piton source find <name>` | Find symbols by name |
+| `piton source refs <name>` | List the places that call or mention a name |
+| `piton source tests <name>` | List the tests that name a symbol |
+| `piton source search <text>` | Find text in the files; respects .gitignore |
+| `piton mcp` | Serve the Piton tools to an agent over MCP on stdio; `--allow-writes` adds acknowledgement |
+| `piton chat` | Start Piton Chat, a coding agent in the terminal; `piton` alone opens it, and `piton chat -p` runs one prompt without the interface |
+| `piton tether [source]` | Install every dependency, or add `source` to `dependencies` and install it; `--as` picks the name, `--reinstall` fetches the dependencies again |
+| `piton untether <package>` | Move an installed package to `<root>/untethered/` and rewrite the imports that name it; `--as` renames it, `--no-rewrite` only moves it |
+<!-- commands:end -->
+
+Plugins add commands of their own. The bundled plugins and Belay add these:
+
+| Command | What it does |
+| --- | --- |
+| `piton agent [claude\|codex\|opencode\|muse\|agy]` | Launches the agent with a primer on the project and the fluency prompt; `--model` chooses or lists its models, `--print-fluency` prints the prompt instead |
 | `piton init [name]` | Starts a project, asking for its name (also its directory; `.` uses the current one) and its type: `basic` (pick a renderer), `application` (Belay with its adapters and roots, piton test, the crux skills) or `tether` (a package, with spec-only piton test). Each question has a flag (`--type`, `--renderer`, `--belay`/`--no-belay`, `--adapter`, `--code-root`, `--instruction-root`, `--testing`/`--no-testing`, `--crux`/`--no-crux`). `init` is the bundled init plugin (`plugins/init`); the parts it combines live in `plugins/init/templates/` and are embedded in the binary. Never overwrites a file |
-| `piton loc [paths]` | Counts total, code, comment, and blank lines per file |
-| `piton lsp` | Runs the language server over stdio |
-| `piton query <target> [property]` | What a declaration is: its properties, `--resolved` values, `--explain` provenance (declared, inherited, composed, overridden), `--compiled` output. An ambiguous name lists its matches instead of guessing |
-| `piton list`, `search`, `references`, `dependencies`, `dependents` | Find declarations and walk the graph; `--kind`, `--depth`, `--relation`, `--limit` |
-| `piton context <targets>` | One bounded document for an agent: the targets, then dependencies, dependents, associated source and recent changes; omissions are listed |
-| `piton diff [from] [to]` | Structural diff of two states (working tree, git revision, directory or `baseline`) with impact; never checks anything out |
-| `piton baseline init`, `status`, `outstanding`, `acknowledge` | The optional implementation baseline in `.piton/baseline.json` |
-| `piton associations [target]`, `--file <path>` | Source files that declarations name through `implementation:`, `verification:` and `documentation:`, both ways |
-| `piton source <action>` | Outline, symbol, find, refs, tests and search over Rust, TS/JS, Python and Go, no project needed |
-| `piton mcp` | Serves the Piton tools over MCP on stdio; `--allow-writes` adds acknowledgement |
-| `piton`, `piton chat` | Piton Chat in the terminal; `piton` alone opens it, and `piton chat -p` runs one prompt without the interface |
-| `piton reach [targets]` | Reports reachable anchors with depth and path, and what is unreachable; `--no-paths` and `--no-unreachable` trim the report |
-| `piton remove <package>` | Deletes an installed package and drops it from `dependencies`, refusing if it was edited or anything still imports it |
-| `piton slice <target>` | Prints what one anchor, property, or variable depends on as a single Markdown document; the target is `file.pi#Anchor`, `file.pi#Anchor.property`, or a bare name; `--adapter <target>` links to what that Belay target compiles instead of the source |
-| `piton tether [source]` | Installs every dependency, or adds `source` to `dependencies` and installs it; `--as` picks the name |
-| `piton untether <package>` | Moves an installed package to `<root>/untethered/` and rewrites the imports that named it; `--as` renames it, `--no-rewrite` only moves it |
-| `piton update [packages]` | Reinstalls the dependencies declared in `piton.config.pi` at their pinned versions |
+| `piton test` | Has an agent judge the project's tests (the bundled test plugin) |
+| `piton migrate` | Brings a project written for an older Piton up to date |
+| `piton emul` | Lists the Emul designs that the project imports |
+| `piton belay <command>` | Commands of the Belay plugin, such as `slice` |
 
 `piton build` writes the renderer's output to the `output` directory in the
 config (default `./dist`, as JSON unless `renderer` says otherwise): the entry
@@ -137,8 +162,8 @@ src/net/retry.rs` goes the other way, and a missing file or symbol is an
 
 ```sh
 piton baseline init --acknowledge-all   # the code implements the spec as it is now
-piton outstanding                       # what changed since, with diffs
-piton acknowledge RetryPolicy --expect <fingerprint>
+piton baseline outstanding              # what changed since, with diffs
+piton baseline acknowledge RetryPolicy --expect <fingerprint>
 ```
 
 Acknowledgement is always explicit, can cover one declaration at a time, and
@@ -202,7 +227,7 @@ or the model of a profile. Values that the provider does not give stay
 unknown. Changes go to `~/.config/piton/chat.toml` and apply without a
 restart; during a turn they apply when the turn ends. Other providers,
 models, limits, appearance and profiles go in `~/.config/piton/chat.toml`.
-[`crates/piton-chat/chat.example.toml`](crates/piton-chat/chat.example.toml)
+[`crates/piton-chat-core/chat.example.toml`](crates/piton-chat-core/chat.example.toml)
 is a reference configuration with each part. A model without `pricing`
 reports its cost as unknown, never as zero. A project can add
 `.piton/chat.toml` (`model`, `profile`, `instructions`, `mode`, `deny_read`,
@@ -280,7 +305,7 @@ last commit, and `/spec format` formats every file (`/undo` takes it back).
 
 **Build.** Build in the Spec menu (`/build spec`) compiles the specification, as
 `piton build` does. Build in the Implementation menu (`/build`) asks where to send it:
-Claude Code, Codex, OpenCode, Muse or a command of your own. The task is always
+Claude Code, Codex, OpenCode, Muse, Antigravity or a command of your own. The task is always
 the whole specification. What changed since the last build goes with it as a list
 to make sure of, not as the limit of the work. `/build <note>` adds something of
 yours, such as `/build make sure undo works after a restart`. The agent starts
@@ -308,7 +333,7 @@ the code to a coding agent, and `/test failed` runs those tests again.
 after a confirmation; `/undo edit` reverts only the last edit.
 
 The prompts of all three roles come from a guidance library written in Piton
-(`crates/piton-chat/guidance`, bundled into the binary). Each prompt has a short
+(`crates/piton-chat-core/guidance`, bundled into the binary). Each prompt has a short
 core, guidance selected from the project's languages, dependencies and the
 task, and a catalogue that the model reads on demand with `guidance_search` and
 `guidance_query`. Files in `~/.config/piton/guidance` replace or extend the
@@ -340,6 +365,24 @@ behaviour that looks wrong does not become a rule: the declaration holds it in
 `undecided`, with what the software does for now, and you get a question. The
 questions are ranked as risks, defects and choices.
 
+**Compare the code with the specification.** *Implementation → Compare against spec*
+(or `/spec compare`, or ask in the chat) runs the same engine on a project that
+has a specification. The survey finds the areas of the code and names the
+declarations that already describe each one. An area that nothing covers is
+imported. A covered area is checked: a declaration that the code fulfils is
+adopted, and where they disagree you get a difference to decide. The
+specification is the authority, so the declaration stays as it is until you
+answer: if the specification is right, it stays outstanding and the next
+implementation changes the code; if the code is right, the author changes the
+declaration. A comparison never changes code. At the end it reports what
+agrees, what differs, what it imported and what the code must still do.
+
+The differences are work for an implementer. *Implementation → Build…*
+(Ctrl-F5) puts each one in the prompt for the coding agent, with what the
+specification says and what the code does. Piton Chat itself does not change
+code. A difference ends when its declarations are recorded as implemented after
+it was found, for example when you record the build as complete.
+
 The analysis is deepest for Rust: syntax trees, resolved calls, and slices that
 follow values and conditions across functions. TypeScript, JavaScript, Python,
 Go, Svelte and Vue are parsed for definitions, calls by name and texts. For
@@ -353,7 +396,7 @@ The preview says what the analysis could not read. With
 `rust-analyzer`, `scip-typescript` or `scip-python` installed, the preview also
 offers a compiler index (`i`), which gives exact callers. The decision
 model below can sort the texts that the specification does not have.
-`crates/piton-chat/evals/import/reconstruct.sh` measures with the configured
+`crates/piton-chat-core/evals/import/reconstruct.sh` measures with the configured
 model whether a fresh implementer can rebuild the fixture from its import.
 
 With an optional decision model, TypeSafe Jev or a local Kev server, Piton Chat
@@ -380,7 +423,7 @@ pins and commits like any other dependency:
 piton tether --list                       # the guidance packages and their declarations
 piton tether guidance:rust                # rust, computational-geometry, graphics, wgpu, egui,
 piton tether guidance:wgpu                #   interface, historical-interfaces, desktop, web, typescript, python, go, databases,
-piton update                              #   networking, security, audio, games, ai
+piton tether --reinstall                  #   networking, security, audio, games, ai
 piton remove guidance-wgpu
 ```
 
@@ -476,7 +519,7 @@ a large paste shows as one token. `/` completes commands and their arguments,
 Ctrl-F searches the conversation, Ctrl-Up and Ctrl-Down select an entry (Enter
 expands it, `y` copies it, `c` copies its code), and Ctrl-O expands everything.
 The view stays where you scrolled while output arrives. The mouse
-wheel scrolls, a click expands, a drag copies through OSC 52; `/mouse` gives
+wheel scrolls, a drag selects and copies through OSC 52; `/mouse` gives
 the mouse to the terminal. Esc closes and cancels first, then interrupts a
 turn; `/suspend` gives the shell back. `NO_COLOR` turns the colours off. Each turn ends with a line of facts such as
 `1 specification file changed · 2 files changed · checks 1 passed · 6 requests · 31s · $0.0140`.
@@ -506,7 +549,7 @@ data in `ChatThemes.pi`.
 | `/usage`, `/context`, `/prompt [role]`, `/tools`, `/request`, `/permissions` | views of what the model gets and what it cost, by role |
 | `/inspector [context\|library]`, `/guidance`, `/roles` | the context inspector (Alt-G); the guidance library and selections; the model of each role |
 | `/changes`, `/diff`, `/undo` | the session's edits, apart from your earlier changes |
-| `/spec [name\|diff\|context]`, `/copy [code]`, `/search` | outstanding work or a declaration; copy; search |
+| `/spec [name\|diff\|context\|compare]`, `/copy [code]`, `/search` | outstanding work or a declaration; compare it with the code; copy; search |
 | `/import [progress\|pause\|resume\|cancel]` | bring an existing project into the specification; Project → Import |
 | `/sessions`, `/rename`, `/new`, `/clear` | the session browser: resume, rename, delete |
 | `/config`, `/reload` | edit the user file in `$EDITOR`; read it again |
@@ -564,7 +607,7 @@ use my-package
 Dependencies are flat: one version of a repository is installed for the whole
 project. When two packages want different versions, the newest commit wins and
 a warning says so. `.piton/tether.lock` records the URL and commit each package
-came from and a hash of its files, which is what lets `update` and `remove`
+came from and a hash of its files, which is what lets `tether --reinstall` and `remove`
 tell an untouched package from an edited one. An edited package is never
 overwritten — `piton untether` is the way to keep the edits, and it moves
 the package to `<root>/untethered/` and rewrites every import that named it.
@@ -581,7 +624,10 @@ crates/piton-lsp       the language server
 crates/piton-query     inference-free query, provenance, graph, diff, impact, fingerprints
 crates/piton-source    source indexing, search, checked edits, managed processes
 crates/piton-dev       associations, baseline, context documents, the MCP server
-crates/piton-chat      Piton Chat: providers, the agent loop, the terminal interface
+crates/piton-chat-provider Piton Chat: the model APIs, endpoints and keys
+crates/piton-chat-web  Piton Chat: web search, web fetch, the page cache
+crates/piton-chat-core Piton Chat without a terminal: the agent loop, tools, guidance, import
+crates/piton-chat      Piton Chat: the terminal interface and the `chat` entry
 crates/piton-cli       the `piton` binary
 crates/xtask           repository automation, run as `cargo xtask <task>`
 editors/               syntax definitions and language-server wiring
@@ -783,7 +829,7 @@ at:
 
 | Export | Resolves to |
 | --- | --- |
-| `BELAY_AGENT_ROOT` | The directory of the target being compiled — `.claude`, `.codex`, `.opencode` |
+| `BELAY_AGENT_ROOT` | The directory of the target being compiled — `.claude`, `.codex`, `.opencode`, `.muse` or `.agents` |
 | `BELAY_PROJECT_ROOT` | The project root |
 | `BELAY_INSTRUCTION_ROOT` | The configured `instructionRoot`, or the project root |
 | `BELAY_CODE_ROOT` | The configured `codeRoot` |

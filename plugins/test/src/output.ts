@@ -21,6 +21,7 @@ const MAX_WIDTH = 100;
 
 export type Status = "pass" | "fail" | "error";
 
+// piton: TestColour
 const MARKS: Record<Status, [string, string, Style]> = {
   pass: ["✓", "pass", "success"],
   fail: ["✗", "FAIL", "error"],
@@ -50,6 +51,7 @@ export function clock(ms: number): string {
 
 /** Gives the width for the layout. This is the width of the terminal, up to
  * MAX_WIDTH. */
+// piton: TestOutput
 export function width(ctx: Context): number {
   const columns = ctx.terminal.stdout ? ctx.terminal.width : null;
   return Math.min(Math.max(columns ?? MAX_WIDTH, 40), MAX_WIDTH);
@@ -86,6 +88,7 @@ export function details(file: string, tags: string[]): string {
 }
 
 /** Makes the block for one test that finished. */
+// piton: TestOutput
 export function result(
   ctx: Context,
   status: Status,
@@ -128,6 +131,7 @@ export function result(
 
 /** Shows again the tests that did not pass, after all the results. Thus,
  * these tests do not go out of view above a long output. */
+// piton: TestRecap
 export function recap(ctx: Context, entries: [Status, string, string, Sides][]): string {
   if (entries.length === 0) return "";
   const nameWidth = Math.max(...entries.map(([, name]) => length(name)));
@@ -147,6 +151,7 @@ export function recap(ctx: Context, entries: [Status, string, string, Sides][]):
 /** Shows the fix prompt of each failed test, after the recap. The prompts are
  * not wrapped and not indented. Thus, a user can copy each prompt to an agent
  * without changes. A rule above each prompt gives the name of the test. */
+// piton: TestRecap
 export function fixPrompts(ctx: Context, prompts: [string, string][], width: number): string {
   if (prompts.length === 0) return "";
   let out = `${ctx.paint("heading", "Fix prompts")}\n`;
@@ -170,6 +175,7 @@ export interface Listed {
 
 /** Shows the tests that a run will include. It puts each test below the file
  * of that test. */
+// piton: TestListing
 export function list(ctx: Context, tests: Listed[], width: number): string {
   const files = new Map<string, Listed[]>();
   for (const test of tests) {

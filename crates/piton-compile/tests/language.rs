@@ -123,8 +123,8 @@ export anchor ChildAnchor extends FirstBaseAnchor, SecondBaseAnchor:
         json,
         r#"{
   "firstBaseAnchorProperty": "Hello from the First Base Anchor",
-  "description": "Description from SecondBaseAnchor",
   "secondBaseAnchorProperty": "Hello from the Second Base Anchor",
+  "description": "Description from SecondBaseAnchor",
   "childAnchorProperty": "Hello from Child Anchor"
 }"#
     );
@@ -1678,4 +1678,247 @@ fn a_missing_entry_is_a_diagnostic_and_no_panic() {
     let wide = Compilation::build_including(project, &[sandbox.dir.join("other.pi")]);
     assert!(wide.find_anchor("Other").is_some() && wide.entry().is_none());
     assert!(piton_compile::reach::from_entry_with_imports(&wide).reached.is_empty());
+}
+
+// -- fixes from the review of the language core -----------------------------
+
+/// Compiles `source` as `main.pi` and gives all its diagnostics.
+fn compiled(name: &str, files: &[(&str, &str)]) -> (Sandbox, Compilation) {
+    let sandbox = Sandbox::new(name);
+    for (path, contents) in files {
+        sandbox.file(path, contents);
+    }
+    let compilation = sandbox.compile("main.pi");
+    (sandbox, compilation)
+}
+
+fn variable(compilation: &Compilation, name: &str) -> Value {
+    let def = compilation
+        .store()
+        .variables
+        .iter()
+        .find(|def| def.name == name)
+        .unwrap_or_else(|| panic!("no variable `{name}`"));
+    compilation.variables.get(&def.id).cloned().expect("a value")
+}
+
+fn errors_of(compilation: &Compilation) -> Vec<(String, String)> {
+    compilation
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .map(|d| (d.code.clone(), d.message.clone()))
+        .collect()
+}
+
+// piton: Inference.description
+#[test]
+fn text_with_an_interpolation_is_never_read_as_a_literal_again() {
+    let (_sandbox, compilation) = compiled(
+        "interpolated-text",
+        &[(
+            "main.pi",
+            "major: 1\nminor: 10\nflag: tr\nexport version: {major}.{minor}\nexport stringified: ${major}.${minor}\n\
+             export word: {flag}ue\nexport joined: {1}{2}\nexport alone: {minor}\nexport plain: 1.5\n",
+        )],
+    );
+    assert!(errors_of(&compilation).is_empty(), "{:?}", errors_of(&compilation));
+    assert_eq!(variable(&compilation, "version"), Value::string("1.10"));
+    assert_eq!(variable(&compilation, "stringified"), Value::string("1.10"));
+    assert_eq!(variable(&compilation, "word"), Value::string("true"));
+    assert_eq!(variable(&compilation, "joined"), Value::string("12"));
+    // A value that is exactly one interpolation keeps its own type.
+    assert_eq!(variable(&compilation, "alone"), Value::Number(10.0));
+    assert_eq!(variable(&compilation, "plain"), Value::Number(1.5));
+}
+
+// piton: Expressions.description
+#[test]
+fn an_anchor_that_copies_itself_in_is_a_cyclic_value() {
+    let (_sandbox, compilation) = compiled(
+        "copy-cycle",
+        &[(
+            "main.pi",
+            "export anchor A:\n    me: {this}\n    link: @{this}\n\nexport anchor B:\n    other: {C}\n\nexport anchor C:\n    back: See {B} here\n",
+        )],
+    );
+    let found: Vec<_> = compilation.diagnostics.iter().filter(|d| d.code == "cyclic-value").collect();
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert!(found.iter().any(|d| d.message.contains("(A -> A)")), "{found:?}");
+    assert!(found.iter().any(|d| d.message.contains("(B -> C -> B)")), "{found:?}");
+    // The report is at the name of the property.
+    let self_copy = found.iter().find(|d| d.message.contains("`A.me`")).expect("A.me");
+    assert_eq!(self_copy.span.start, "export anchor A:\n    ".len());
+    // The values end. Each renderer gets a value without the cycle.
+    let a = compilation.find_anchor("A").expect("A");
+    assert_eq!(compilation.properties(a).get("me"), Some(&Value::Null));
+    assert!(matches!(compilation.properties(a).get("link"), Some(Value::Reference(_))));
+    for name in ["A", "B", "C"] {
+        let id = compilation.find_anchor(name).expect("anchor");
+        let _ = json::value(&Value::Anchor(id), &compilation);
+        let context = markdown::Context { anchors: &compilation, links: &markdown::NoLinks };
+        let _ = markdown::document(id, &context);
+    }
+}
+
+// piton: ImportExport.description
+#[test]
+fn a_name_can_be_bound_only_once_in_a_file() {
+    let (_sandbox, compilation) = compiled(
+        "duplicate-import",
+        &[
+            ("a.pi", "export ok: 1\n"),
+            ("b.pi", "export x: 2\n"),
+            ("main.pi", "from ./a import x\nfrom ./b import x\nexport y: {x}\n"),
+        ],
+    );
+    let errors = errors_of(&compilation);
+    assert!(errors.iter().any(|(code, _)| code == "unresolved-import"), "{errors:?}");
+    assert!(errors.iter().any(|(code, _)| code == "duplicate-import"), "{errors:?}");
+    // The message names the module as the source writes it.
+    let unresolved = errors.iter().find(|(code, _)| code == "unresolved-import").expect("diagnostic");
+    assert_eq!(unresolved.1, "`x` is not exported by `./a`");
+
+    let (_sandbox, compilation) = compiled(
+        "shadowed-import",
+        &[("b.pi", "export x: 2\n"), ("main.pi", "from ./b import x\nx: 3\nexport y: {x}\n")],
+    );
+    let errors = errors_of(&compilation);
+    assert!(errors.iter().any(|(code, _)| code == "duplicate-declaration"), "{errors:?}");
+
+    // An alias keeps both.
+    let (_sandbox, compilation) = compiled(
+        "aliased-import",
+        &[("b.pi", "export x: 2\n"), ("main.pi", "from ./b import x OtherX\nx: 3\nexport y: {x + OtherX}\n")],
+    );
+    assert!(errors_of(&compilation).is_empty(), "{:?}", errors_of(&compilation));
+    assert_eq!(variable(&compilation, "y"), Value::Number(5.0));
+}
+
+// piton: Numbers.representation
+#[test]
+fn a_number_too_large_for_a_float_is_an_error() {
+    let big = format!("1{}", "0".repeat(400));
+    let (_sandbox, compilation) = compiled(
+        "infinite",
+        &[(
+            "main.pi",
+            &format!("export a: {{1{zeros} * 1{zeros}}}\nexport b: {big}\nexport c: {{a + 1}}\n", zeros = "0".repeat(200)),
+        )],
+    );
+    let errors = errors_of(&compilation);
+    let codes: Vec<&str> = errors.iter().map(|(code, _)| code.as_str()).collect();
+    assert_eq!(codes, vec!["number-out-of-range", "number-out-of-range"], "{errors:?}");
+    assert_eq!(piton_core::format_number(f64::INFINITY), "null");
+}
+
+// piton: UserDefinedKeywords.description
+#[test]
+fn a_keyword_has_one_meaning_in_a_file() {
+    let (_sandbox, compilation) = compiled(
+        "duplicate-keyword",
+        &[(
+            "main.pi",
+            "export abstract anchor Skill as skill:\n    title:: string\nexport abstract anchor Other as skill:\n    t:: string\nexport skill S:\n    title: hi\n",
+        )],
+    );
+    let errors = errors_of(&compilation);
+    assert_eq!(errors.iter().filter(|(code, _)| code == "duplicate-keyword").count(), 1, "{errors:?}");
+    // The first declaration keeps the keyword. Thus `S` needs only `title`.
+    assert!(!errors.iter().any(|(code, _)| code == "unimplemented-property"), "{errors:?}");
+
+    let (_sandbox, compilation) = compiled(
+        "own-keyword-wins",
+        &[
+            ("k.pi", "export abstract anchor Used as skill:\n    other:: string\n"),
+            ("main.pi", "use ./k\nexport abstract anchor Own as skill:\n    title:: string\nexport skill S:\n    title: hi\n"),
+        ],
+    );
+    assert!(errors_of(&compilation).is_empty(), "{:?}", errors_of(&compilation));
+    let s = compilation.find_anchor("S").expect("S");
+    let own = compilation.find_anchor("Own").expect("Own");
+    assert!(compilation.store().inherits_from(s, own));
+}
+
+#[test]
+fn a_failed_value_gives_one_error_and_no_more() {
+    let source = "export a: {!!1}\nx:\n    a: 1\nexport d: {x.a.a.a}\nexport e: {nope + 1}\nexport f: {e + 1}\n\
+                  export g: {p + 1}\nexport p: {g + 1}\n";
+    let (_sandbox, compilation) = compiled("cascade", &[("main.pi", source)]);
+    let errors = errors_of(&compilation);
+    let codes: Vec<&str> = errors.iter().map(|(code, _)| code.as_str()).collect();
+    assert_eq!(codes, vec!["invalid-operand", "invalid-access", "unresolved-symbol", "cyclic-value"], "{errors:?}");
+    // A cycle of variables shows its chain, as a cycle of properties does.
+    let cycle = &errors.iter().find(|(code, _)| code == "cyclic-value").expect("cycle").1;
+    assert!(cycle.contains("(g -> p -> g)"), "{cycle}");
+
+    let (_sandbox, compilation) = compiled(
+        "property-cycle",
+        &[("main.pi", "export anchor A:\n    x: {B.y + 1}\n\nexport anchor B:\n    y: {A.x + 1}\n")],
+    );
+    let found: Vec<_> = compilation.diagnostics.iter().filter(|d| d.is_error()).collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].code, "cyclic-value");
+    assert!(found[0].message.contains("(A.x -> B.y -> A.x)"), "{}", found[0].message);
+    // The report is at the property, not at the anchor.
+    assert_eq!(found[0].span.start, "export anchor A:\n    ".len());
+}
+
+// piton: Expressions.description
+#[test]
+fn deep_inputs_give_errors_and_do_not_crash() {
+    // The editor compiles on threads with a stack of 2 MiB. A build without
+    // optimization has larger frames, so it gets the 8 MiB of a main thread.
+    let stack = if cfg!(debug_assertions) { 8 } else { 2 } * 1024 * 1024;
+    let result = std::thread::Builder::new()
+        .stack_size(stack)
+        .spawn(|| {
+            // Each value reads the next one. Thus the first read goes down
+            // the full chain.
+            let mut chain = String::from("export first: {v0}\n");
+            for index in 0..2_000 {
+                chain.push_str(&format!("v{index}: {{v{} + 1}}\n", index + 1));
+            }
+            chain.push_str("v2000: 1\n");
+            let mut inheritance = String::from("anchor A0:\n    x: 1\n");
+            for index in 1..2_000 {
+                inheritance.push_str(&format!("anchor A{index} extends A{}:\n    x: {{super.x + 1}}\n", index - 1));
+            }
+            inheritance.push_str("export anchor Last extends A1999:\n    y: 1\n");
+            let mut cycle = String::new();
+            for index in 0..5_000 {
+                cycle.push_str(&format!("anchor C{index} extends C{}:\n    x: 1\n", (index + 1) % 5_000));
+            }
+            let sources = [
+                ("brackets", format!("export a: {{{}1{}}}\n", "[".repeat(20_000), "]".repeat(20_000))),
+                ("bangs", format!("export a: {{{}true}}\n", "!".repeat(20_000))),
+                ("chain", chain),
+                ("inheritance", inheritance),
+            ];
+            for (name, source) in &sources {
+                let (_sandbox, compilation) = compiled(name, &[("main.pi", source)]);
+                let errors = errors_of(&compilation);
+                assert!(errors.iter().any(|(code, _)| code == "too-deep"), "{name}: {errors:?}");
+            }
+            let (_sandbox, compilation) = compiled("long-cycle", &[("main.pi", &cycle)]);
+            let errors = errors_of(&compilation);
+            assert_eq!(errors.iter().filter(|(code, _)| code == "inheritance-cycle").count(), 5_000);
+        })
+        .expect("thread")
+        .join();
+    assert!(result.is_ok());
+}
+
+// piton: FilesAndModules.SourceFilesAndModules
+#[test]
+fn a_byte_order_mark_at_the_start_is_ignored() {
+    let (_sandbox, compilation) = compiled("bom", &[("main.pi", "\u{FEFF}export a: 1\n")]);
+    assert!(compilation.diagnostics.is_empty(), "{:?}", compilation.diagnostics);
+    assert_eq!(variable(&compilation, "a"), Value::Number(1.0));
+}
+
+#[test]
+fn an_unclosed_string_or_escape_is_named_as_such() {
+    let codes = error_codes("export a: {\"unterminated}\nexport b: \\ abc\n");
+    assert_eq!(codes, vec!["unterminated-string", "unterminated-escape"]);
 }

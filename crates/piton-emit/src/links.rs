@@ -41,6 +41,7 @@ impl FileIndex {
     /// This function assigns fragments as GitHub does. A repeated slug has
     /// `-1`, `-2` and so on, across the whole file. Thus a link to the
     /// `Description` of the second anchor goes to the header of that anchor.
+    // piton: PluginRendering.markdown
     pub fn build(parts: &[(AnchorId, &str)]) -> FileIndex {
         let mut counts: HashMap<String, usize> = HashMap::new();
         let chunks = parts
@@ -77,6 +78,7 @@ impl FileIndex {
     /// or the header of the property that the reference names. Some
     /// properties render without a header, in a list or a fenced structure. A
     /// link to such a property goes to the nearest header above it.
+    // piton: ReferenceExpression.markdown.requirements
     pub fn fragment(&self, target: &Ref, anchors: &dyn AnchorView) -> Option<String> {
         let chunk = self.chunks.iter().find(|chunk| chunk.anchor == target.anchor)?;
         let headings = &chunk.headings;

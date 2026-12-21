@@ -71,7 +71,7 @@ pub const LETTERS: &[(&str, char)] = &[
     ("import", 'i'), ("import.progress", 'p'),
     ("copy", 'c'), ("search", 's'), ("undo", 'u'), ("expand", 'e'),
     ("build.spec", 'b'), ("spec.browse", 'r'), ("spec.changes", 'c'), ("spec.check", 'k'), ("spec.unused", 'u'), ("spec.format", 'f'), ("before.writing", 'w'),
-    ("build", 'b'),
+    ("build", 'b'), ("compare", 'c'),
     ("test.write", 'a'), ("test.list", 'l'), ("test", 'r'), ("test.failed", 'f'), ("test.stop", 's'), ("test.results", 'e'), ("test.fix", 'c'),
     ("settings", 's'), ("judge", 'd'),
     ("help", 'k'), ("palette", 'c'), ("about", 'a'),
@@ -130,6 +130,8 @@ pub const COMMANDS: &[Command] = &[
     //
     // piton: BuildHandoff.command
     slash("build", "Implementation", "", "Build…", "Ctrl-F5", "/build"),
+    // piton: CodeComparison.routes
+    slash("compare", "Implementation", "", "Compare against spec", "", "/spec compare"),
     //
     // piton: ChatTesting.command
     slash("test.write", "Test", "", "Add a test…", "Ctrl-F7", "/test write"),
@@ -204,22 +206,22 @@ pub struct State {
 
 impl App {
     pub fn command_state(&self, command: &Command) -> State {
-        let busy = self.busy.is_some();
+        let busy = self.turn.busy.is_some();
         let checked = match command.id {
-            "mouse" => Some(self.mouse),
-            "spec.only" => Some(self.snapshot.spec_only),
+            "mouse" => Some(self.layout.mouse),
+            "spec.only" => Some(self.shared.snapshot.spec_only),
             "expand" => Some(self.transcript.expand_all),
             _ => None,
         };
         let enabled = match command.id {
             // These change the conversation or the session; a turn must end first.
             "new" | "clear" | "compact" | "continue" | "undo" | "reload" | "model" | "profile" | "sessions" | "rename" => !busy,
-            "before.writing" | "spec.only" => self.config.harness.spec_first,
+            "before.writing" | "spec.only" => self.shared.config.harness.spec_first,
             "import" => !busy || self.importing(),
-            "import.progress" => self.ctx.piton.is_some(),
-            "spec.outstanding" => self.ctx.piton.is_some(),
+            "import.progress" => self.shared.ctx.piton.is_some(),
+            "spec.outstanding" => self.shared.ctx.piton.is_some(),
             "spec.browse" | "spec.changes" | "spec.check" | "spec.unused" => self.specified(),
-            "spec.format" | "build.spec" => self.specified() && !busy,
+            "spec.format" | "build.spec" | "compare" => self.specified() && !busy,
             _ => true,
         };
         State { enabled, checked }
@@ -229,26 +231,28 @@ impl App {
     pub fn run(&mut self, id: &str) {
         let Some(command) = get(id) else { return };
         if !self.command_state(command).enabled {
-            let why = if self.busy.is_some() { " while the agent works; Esc interrupts it" } else { " now" };
+            let why = if self.turn.busy.is_some() { " while the agent works; Esc interrupts it" } else { " now" };
             self.info(format!("{} is not available{why}.", command.title.trim_end_matches('…')));
             return;
         }
         match command.action {
             Action::Separator => {}
-            Action::Slash(line) => self.pending_command = Some(line.to_string()),
+            Action::Slash(line) => self.requests.command = Some(line.to_string()),
             Action::Type(text) => {
                 self.close_sheet();
                 self.composer.clear();
                 self.composer.type_text(text);
-                self.update_completion();
+                self.completion.update(&self.composer);
             }
             Action::Call(call) => match call {
                 Call::Panel(kind) => self.toggle_panel(kind, true),
-                Call::Palette => self.overlay = Some(super::views::palette()),
-                Call::ActionBar => self.menu.open_bar(0),
+                Call::Palette => self.dialogs.overlay = Some(super::views::palette()),
+                Call::ActionBar => {
+                    let _ = self.dialogs.menu.open_bar(0);
+                }
                 Call::ExpandAll => self.transcript.expand_all = !self.transcript.expand_all,
                 Call::Redraw => self.transcript.touch_all(),
-                Call::About => self.info(format!("Piton Chat {} · theme {}", crate::version(), self.theme.ws.title)),
+                Call::About => self.info(format!("Piton Chat {} · theme {}", piton_chat_core::version(), self.look.theme.ws.title)),
             },
         }
     }

@@ -20,7 +20,7 @@ use piton_emit::Adapter;
 use piton_syntax::language;
 
 use crate::analysis::Analysis;
-use crate::index::Index;
+use piton_query::index::Index;
 
 /// The location where `piton compile` writes, and the format.
 ///
@@ -128,15 +128,17 @@ pub struct World {
     /// Shared, so that the slow checks can run on another thread. See
     /// [`SlowJob`].
     pub compilation: Option<Arc<Compilation>>,
+    /// The dependency graph of `compilation`, built at the first request
+    /// that needs it and kept until the next compilation.
+    pub graph: std::sync::OnceLock<Arc<piton_query::DepGraph>>,
     pub index: Arc<Index>,
     /// The analysis of `compilation`. It examines imports, composition and
     /// conflicts. It also maps the source to the output.
     pub analysis: Analysis,
-    /// Paths that had diagnostics the last time. Thus the server sends an
-    /// empty list for files without problems, not old diagnostics.
-    pub last_reported: Vec<PathBuf>,
     /// The diagnostics that the client has for each file, with the version
-    /// of the buffer. The server sends a file again only when they change.
+    /// of the buffer. The server sends a file again only when they change. A
+    /// file with diagnostics here gets an empty list when its problems go. A
+    /// closed file without diagnostics has no entry.
     pub sent: HashMap<PathBuf, (Vec<tower_lsp::lsp_types::Diagnostic>, Option<i32>)>,
     /// The buffers that `compilation` used, and their versions.
     compiled_documents: HashMap<PathBuf, String>,
@@ -166,6 +168,7 @@ pub struct World {
 
 /// The inputs of one compilation. It owns copies of them. Thus the server can
 /// compile on a different thread, and requests do not wait for the lock.
+// piton: Lsp.features.incrementalAnalysis
 pub struct CompileJob {
     project: Project,
     documents: HashMap<PathBuf, String>,
@@ -195,6 +198,8 @@ impl SlowJob {
     pub fn run(self) -> SlowResult {
         let started = std::time::Instant::now();
         let mut diagnostics = crate::analysis::slow_diagnostics(&self.compilation, &self.index, &self.reached);
+        // piton: Lsp.features.associations
+        // piton: Associations.problems
         // Implementation associations name files. A file that is not there
         // is a warning at the property that names it.
         let model = piton_query::Model::new(&self.compilation);
@@ -329,9 +334,9 @@ impl World {
             caps: ClientCaps::default(),
             generation: 0,
             compilation: None,
+            graph: std::sync::OnceLock::new(),
             index: Arc::new(Index::default()),
             analysis: Analysis::default(),
-            last_reported: Vec::new(),
             sent: HashMap::new(),
             compiled_documents: HashMap::new(),
             compiled_versions: HashMap::new(),
@@ -368,8 +373,15 @@ impl World {
     /// change to it changes the set of files in the project. A new compile of the
     /// old project does not see this change.
     pub fn reload_project(&mut self) {
-        self.plans_stale = true;
         self.parses.forget_paths();
+        self.load_project();
+    }
+
+    /// Reads the configuration of the project at `root`. The import paths
+    /// that the server resolved stay. The directory of a file decides its
+    /// project, so an import path names the same file in each project.
+    fn load_project(&mut self) {
+        self.plans_stale = true;
         let (project, diagnostics) = config::load(&self.root, None);
         crate::plugins::install_modules(&project);
         self.output = output_settings(&project);
@@ -384,6 +396,7 @@ impl World {
     /// project of the file, the server has no plugins, no source root and no
     /// packages. Then all imports of `.emul` files, rooted paths and packages
     /// fail. An installed package in `tethers/` stays in the current project.
+    // piton: Lsp.features.workspaceIndexing
     fn follow(&mut self, path: &Path) {
         let Some(directory) = path.parent().and_then(project_directory) else {
             return;
@@ -396,7 +409,20 @@ impl World {
             return;
         }
         self.root = directory;
-        self.reload_project();
+        self.load_project();
+    }
+
+    /// Tells if an open file belongs to a project that is not the current
+    /// project. The server does not compile it with the current project.
+    pub fn elsewhere(&self, path: &Path) -> bool {
+        let Some(directory) = path.parent().and_then(project_directory) else {
+            return false;
+        };
+        if directory == self.root {
+            return false;
+        }
+        let tethers = self.project.root.join(piton_compile::packages::TETHERS);
+        !(self.project.config_path.is_some() && directory.starts_with(&tethers))
     }
 
     pub fn set_document(&mut self, path: PathBuf, text: String) {
@@ -454,6 +480,16 @@ impl World {
     /// Tells if the compilation is different from the buffers or the disk.
     pub fn needs_compile(&self) -> bool {
         self.stale || self.compilation.is_none() || self.compiled_documents != self.documents
+    }
+
+    /// The text that the current compilation read for a file. The spans of
+    /// the compilation and of the index are offsets into this text. A file
+    /// that the compilation did not load gives its current text.
+    pub fn source(&self, path: &Path) -> Option<String> {
+        if let Some(source) = self.compilation.as_ref().and_then(|compilation| compilation.source_of(path)) {
+            return Some(source.to_string());
+        }
+        self.text(path)
     }
 
     /// The current text of a file. This is the open buffer if there is one.
@@ -560,9 +596,13 @@ impl World {
         }
 
         // The user still edits a buffer that is open from outside the project
-        // root. The user also edits the file that the edit came for.
+        // root. The user also edits the file that the edit came for. A buffer
+        // of another project does not compile here, because its imports name
+        // the files of its own project.
+        // piton: Lsp.features.workspaceIndexing
         let mut outside: Vec<PathBuf> = self.documents.keys().cloned().collect();
         outside.extend(focus.map(Path::to_path_buf));
+        outside.retain(|path| !self.elsewhere(path));
 
         // The job takes the buffers as they are now. A change after this
         // makes the compilation old again.
@@ -600,7 +640,14 @@ impl World {
         self.compiled_documents = compiled.documents;
         self.compiled_versions = compiled.versions;
         self.generation += 1;
+        self.graph = std::sync::OnceLock::new();
         self.compilation.replace(compilation)
+    }
+
+    /// A query model of the current compilation, with its kept graph.
+    pub fn model<'w>(&'w self, compilation: &'w Compilation) -> piton_query::Model<'w> {
+        let graph = self.graph.get_or_init(|| Arc::new(piton_query::DepGraph::build(compilation)));
+        piton_query::Model::with_graph(compilation, graph.clone())
     }
 
     /// The slow checks of the current compilation.
@@ -646,16 +693,70 @@ impl World {
         self.analysis.at_output(compilation, file, offset)
     }
 
+    /// The diagnostics to send: each file whose diagnostics, or whose version,
+    /// differ from what the client has. A large project has thousands of
+    /// files. A keystroke changes the diagnostics of few of them. The world
+    /// records the result as sent. Thus the caller must send it, and in the
+    /// order of the calls.
+    pub fn outgoing(&mut self) -> Vec<(tower_lsp::lsp_types::Url, Vec<tower_lsp::lsp_types::Diagnostic>, Option<i32>)> {
+        let grouped = self.diagnostics_by_file();
+        let mut out = Vec::new();
+        let mut sent = Vec::new();
+        {
+            let text_of = |path: &Path| self.source(path);
+            for (path, diagnostics) in grouped {
+                let Some(url) = crate::convert::path_to_url(&path) else {
+                    continue;
+                };
+                // The spans are offsets into the text that the compilation
+                // read. One line index serves all diagnostics of the file.
+                let text = self.source(&path).unwrap_or_default();
+                let lines = crate::convert::LineIndex::new(&text);
+                let items = diagnostics
+                    .iter()
+                    .map(|diagnostic| crate::features::lsp_diagnostic(diagnostic, &lines, &text_of))
+                    .collect::<Vec<_>>();
+                // The result holds the version of the buffer that these came
+                // from. Thus a client can discard them if the buffer changed
+                // after that.
+                let version = self.compiled_version(&path);
+                if self.sent.get(&path) == Some(&(items.clone(), version)) {
+                    continue;
+                }
+                sent.push((path, items.clone(), version));
+                out.push((url, items, version));
+            }
+        }
+        for (path, items, version) in sent {
+            self.sent.insert(path, (items, version));
+        }
+        // A closed file without problems needs no entry.
+        let documents = &self.documents;
+        self.sent
+            .retain(|path, (items, _)| !items.is_empty() || documents.contains_key(path));
+        out
+    }
+
     /// Diagnostics, in groups by the file that they belong to.
     pub fn diagnostics_by_file(&self) -> HashMap<PathBuf, Vec<Diagnostic>> {
         let mut out: HashMap<PathBuf, Vec<Diagnostic>> = HashMap::new();
-        // Each open buffer has an entry. Thus when a problem stops, the
-        // server also removes its diagnostic.
-        for path in self.documents.keys() {
-            out.entry(path.clone()).or_default();
-        }
-        for path in &self.last_reported {
-            out.entry(path.clone()).or_default();
+        // Each open buffer has an entry, and each file that had problems. Thus
+        // when a problem stops, the server also removes its diagnostic. The
+        // files of another project keep what they have.
+        let compiled = |path: &Path| {
+            self.compilation
+                .as_ref()
+                .is_some_and(|compilation| compilation.graph().id_for(path).is_some())
+        };
+        let had = self
+            .sent
+            .iter()
+            .filter(|(_, (items, _))| !items.is_empty())
+            .map(|(path, _)| path);
+        for path in self.documents.keys().chain(had) {
+            if compiled(path) || !self.elsewhere(path) {
+                out.entry(path.clone()).or_default();
+            }
         }
         if let Some(compilation) = &self.compilation {
             for diagnostic in compilation.diagnostics.iter() {
@@ -683,6 +784,7 @@ impl World {
             if diagnostic.file.to_string_lossy().starts_with('@') {
                 continue;
             }
+            // piton: Lsp.features.workspaceIndexing
             // A plugin gives the module of a file that is not Piton, for
             // example an `.emul` file. The user did not write that Piton
             // source. Thus the checks of the editor do not apply to it.

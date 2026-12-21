@@ -41,8 +41,9 @@ pub struct Reached {
 }
 
 impl DepGraph {
-    pub(crate) fn build(model: &Model<'_>) -> DepGraph {
-        let compilation = model.compilation;
+    /// Builds the graph of a compilation. A caller that keeps the
+    /// compilation can keep the graph too, and give it to each new model.
+    pub fn build(compilation: &piton_compile::Compilation) -> DepGraph {
         let store = compilation.store();
         let mut forward: BTreeMap<Decl, Vec<DeclEdge>> = BTreeMap::new();
         let mut reverse: BTreeMap<Decl, Vec<DeclEdge>> = BTreeMap::new();

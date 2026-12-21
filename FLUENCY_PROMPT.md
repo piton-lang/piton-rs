@@ -623,6 +623,8 @@ dictionary rules.
   properties of the child.
 - **The base at the right wins. The child wins against all bases.**
 - Constraints follow the same rule.
+- Key order: a key that a later base also has moves to its position in that
+  base. A key that the child overrides keeps its inherited position.
 - Inheritance is structural. It is not polymorphic.
 - Errors: `inheritance-cycle` (an anchor that extends itself, directly or
   not directly), `invalid-base` (not an anchor), `unresolved-base`.
@@ -813,7 +815,9 @@ test-config Tests:
 Config diagnostics: `missing-config`, `unknown-config-key`,
 `frameworks-removed`, `package-without-root`, `invalid-package-name`,
 `multiple-pins`. Belay settings diagnostics: `unknown-adapter`,
-`invalid-adapter`, `invalid-cross-discovery`, `invalid-instruction-byte-limit`.
+`invalid-adapter`, `invalid-cross-discovery`, `invalid-instruction-byte-limit`,
+`inseparable-adapters` (`crossDiscovery: separate` with two of Codex, Muse
+and Antigravity, which share `.agents/skills`).
 
 ## 11. Plugins (`spec/scope/plugins/`)
 
@@ -864,7 +868,7 @@ export piton-plugin TestPlugin:
     reach: true
     description: Has an agentic tool judge the project's tests.
     capabilities:
-        process: [claude, codex, opencode, muse]
+        process: [claude, codex, opencode, muse, agy]
         temporaryFiles: true
         interactive: true
     commands:
@@ -1531,7 +1535,7 @@ Belay plugin declaration (`plugins/belay/plugin.pi`):
 | `settings` | `BelayConfig` (`belay-config`). |
 | `build` | `true`. |
 | `placeholders` | The five special imports (12.4). |
-| `capabilities` | `files: read` (vendored files), `process: [claude, codex, opencode, muse]`, `temporaryFiles`, `interactive` (the model menu of `piton agent`), `outputs`: `.claude/**`, `.codex/**`, `.agents/**`, `.opencode/**`, `.muse/**`, `**/CLAUDE.md`, `**/AGENTS.md`. |
+| `capabilities` | `files: read` (vendored files), `process: [claude, codex, opencode, muse, agy]`, `temporaryFiles`, `interactive` (the model menu of `piton agent`), `outputs`: `.claude/**`, `.codex/**`, `.agents/**`, `.opencode/**`, `.muse/**`, `**/CLAUDE.md`, `**/AGENTS.md`. |
 | `commands` | `agent` (15) and `slice` in the group `belay` (`piton belay slice`, 15). |
 
 - The build of Belay is its plan (12.5). The host writes it and owns the
@@ -1579,7 +1583,7 @@ export abstract anchor BelayConfig as belay-config:
 | --- | --- |
 | `codeRoot` | Required. The location of the application code. |
 | `instructionRoot` | Optional. The location of scoped instructions. If you do not set it, `BELAY_INSTRUCTION_ROOT` is the project root and Piton places no scoped instruction. A project instruction does not need it. The old name `shapeRoot` gives `renamed-setting`. Run `piton migrate`. |
-| `adapters` | Required. `ClaudeCodeAdapter`, `CodexAdapter`, `OpenCodeAdapter`, `MuseAdapter`. |
+| `adapters` | Required. `ClaudeCodeAdapter`, `CodexAdapter`, `OpenCodeAdapter`, `MuseAdapter`, `AntigravityAdapter`. |
 | `crossDiscovery` | Optional. `separate`: each tool is deployed alone, and each adapter writes a full tree. `allow`: accept that a tool shows the command skills of another tool as usual skills. If not set: one shared project (12.6). |
 | `instructionByteLimit` | Optional number. Piton checks it for targets that have a limit (Codex `project_doc_max_bytes`). |
 
@@ -1753,7 +1757,7 @@ resolves them at compile time, not when the agent runs.
 | Import | Value in a Belay file |
 | --- | --- |
 | `BELAY_COMPILED_INSTRUCTIONS` | The compiled instruction tree of the adapter (`.claude/reference/instructions`). |
-| `BELAY_AGENT_ROOT` | `.claude`, `.codex`, `.opencode` or `.muse`. |
+| `BELAY_AGENT_ROOT` | `.claude`, `.codex`, `.opencode`, `.muse` or `.agents`. |
 | `BELAY_PROJECT_ROOT` | The directory of `piton.config.pi`. |
 | `BELAY_INSTRUCTION_ROOT` | `instructionRoot`, or the project root. |
 | `BELAY_CODE_ROOT` | `codeRoot`. |
@@ -1797,6 +1801,21 @@ Each adapter extends the abstract `belay-agent-adapter`
 | Agent | `.claude/agents/<n>.md`: `name`, `description`, optional `tools`, `model`. | `.codex/agents/<n>.toml`: `name`, `description`, `developer_instructions` (one TOML string: role, prompt, extras), optional `model`, `model_reasoning_effort`, `sandbox_mode`. | `.opencode/agents/<n>.md`: `description`, `mode` (`primary`, `subagent` or `all`; always explicit; default `subagent`), optional `model`, `permission`. The file name is the identity. It has no `name` field. | **Not supported.** No file. Warning `unsupported-construct`. Piton never changes it into a skill. |
 | Native options | Agent: `tools`, `model`. Skill: `allowed-tools`, `model`. Command metadata: `name`, `description`, `disable-model-invocation`. | Agent only: `model`, `model_reasoning_effort`, `sandbox_mode`. | Agent: `mode`, `model`, `permission`. Command: `agent`, `model`. | None. Approval mode, sandbox and permission profiles belong to Muse. |
 | Load | Ancestor files at the start. Nested files when Claude reads that subtree. | The chain from the root to the current directory at the start. A same-directory `AGENTS.override.md` hides the file (`shadowed-instruction`). Byte limit (`instruction-over-budget`). | It searches up from the current directory. It prefers `AGENTS.md` to `CLAUDE.md`. Do not assume that it loads nested files (`unguaranteed-instruction-scope`). It also finds `.claude/skills` and `.agents/skills`. | Rules files from the current directory up to the workspace root, only in trusted workspaces. `AGENTS.md` wins against a same-directory `CLAUDE.md`, which it ignores with a warning. Descendant files are not sure to load. Skills come from `.agents/skills`, `.claude/skills`, `.codex/skills`, in that priority. It keeps one copy. It obeys the `disable-model-invocation` of Claude and the `openai.yaml` policy of Codex. |
+
+**Antigravity (`antigravity`, the `agy` CLI)**, checked `2026-12-21`
+(Antigravity CLI 1.6.1). Instructions: `AGENTS.md` at the project root. It
+does not read `AGENTS.md` below the workspace, so a scoped instruction is a
+glob rule `.agents/rules/<scope, each - doubled, each / as ->.md` with `trigger: glob` and
+`globs: <scope>/**`; a rule over 24,000 bytes is `rule-over-budget`.
+Reference root `.agents/reference`. Skill: `.agents/skills/<n>/SKILL.md`,
+shared with Codex and Muse; a description is required. Command: **not
+supported**, warning `unsupported-construct`; the command skills of Codex and
+Muse in `.agents/skills` give `cross-discovery-activation` unless
+`crossDiscovery` is set, because Antigravity cannot hide a skill. Agent:
+`.agents/agents/<n>.md` with `name`, `description`, optional `model`
+(`inherit`, `flash`, `pro`), `tools`, `commandExecutionPolicy` (`off`,
+`auto`, `eager`, `sandbox`). Of two tools that discover the skill directory
+of each other, the adapter listed first writes the skills.
 
 Rules for all adapters:
 
@@ -2004,18 +2023,18 @@ Rules:
   `use my-package/X`. The package name is a placeholder for a path. If the
   package is not there, the result is an error.
 - **Lock**: `.piton/tether.lock` is next to `piton.config.pi`. It holds the
-  URL, commit and file hash of each package. `tether` and `update` write it.
+  URL, commit and file hash of each package. `tether` writes it.
   Commit it.
 - **Edits**: each operation first compares the files with the lock. If you
   edited a package, the operation stops. It tells you to use `untether` or
-  `update --force`.
+  `tether --reinstall --force`.
 
 Commands:
 
 | Command | Behaviour |
 | --- | --- |
 | `piton tether [source] [--as name]` | Without a source: install all dependencies. With a URL or directory: install it, then add it to `dependencies`. Piton reads a relative path from the current directory and writes it relative to the config. |
-| `piton update [packages...] [--force] [--diff]` | Install again. The default is all packages. |
+| `piton tether --reinstall [packages...] [--force] [--diff]` | Install again at the pins, and report what changed. The default is all packages. `piton update` is an old spelling of it. |
 | `piton untether <pkg> [--as name] [--no-rewrite]` | Move the package to `<root>/untethered/` and change the imports. It becomes project source. `--no-rewrite` moves the package and changes no imports. |
 | `piton remove <pkg>` | Delete the package and remove it from `dependencies`. The command refuses if you edited the package or if a file imports it. |
 
@@ -2406,7 +2425,7 @@ General rules for each command:
   command with the name of a built-in command is reported and left out.
 - `piton --update` replaces the running `piton` with the latest release.
   It is a flag of `piton`, not a command, and it takes no command. It is
-  not `piton update`, which updates packages.
+  not `piton tether --reinstall`, which reinstalls packages.
   - The source is the GitHub releases of `piton-lang/piton-rs`, or
     `PITON_DOWNLOAD_BASE` if it is set. This is the source of `install.sh`.
   - It finds the latest version from the redirect of `releases/latest`. It
@@ -2425,18 +2444,18 @@ General rules for each command:
 
 | Command | Source | Behaviour |
 | --- | --- | --- |
-| `check [paths...]` | built in | Validates syntax, imports, references, types, inheritance, composition, exports and cycles. Runs build hooks for their diagnostics. Writes nothing. Exits with 1 on errors. A path is a file or a glob. The default is the project. |
+| `check [paths...] [--format text\|json]` | built in | Validates syntax, imports, references, types, inheritance, composition, exports and cycles. Runs build hooks for their diagnostics. Writes nothing. Exits with 1 on errors. A path is a file or a glob. The default is the project. `--format json` prints the diagnostics as one object. |
 | `build [config] [--dry-run]` | built in | Writes renderer output and plugin build output. |
 | `compile <path> [--renderer json\|yaml\|markdown] [--write] [--dependencies]` | built in | Compiles one file to stdout, with a key for each export. |
 | `format [path] [--check]` | built in | Writes the canonical format. |
-| `reach [targets...] [--no-unreachable] [--no-paths]` | built in | Shows what is reachable and what is not. |
+| `reach [targets...] [--no-unreachable] [--no-paths] [--format text\|json]` | built in | Shows what is reachable and what is not. |
 | `slice <target>` | built in | Shows the spec that one item needs, as one Markdown document. |
 | `init [dir] [--template/-t group/name] [--adapter/-a id...] [--list] [--no-tether]` | init plugin | Makes a new project from a template. |
 | `loc [paths...]` | built in | Shows total, code, comment and blank lines for each file, and a summary. Exits with 0. |
 | `lsp` | built in | Starts the language server on stdio (16). |
 | `plugins` | built in | Section 11.9. |
-| `tether`, `update`, `untether`, `remove` | built in | Section 13. |
-| `agent [claude\|codex\|opencode\|muse] [--model/-m [M]] [--print-fluency] [args...]` | Belay | Starts an agentic tool with this prompt. |
+| `tether`, `untether`, `remove` | built in | Section 13. |
+| `agent [claude\|codex\|opencode\|muse\|agy] [--model/-m [M]] [--print-fluency] [args...]` | Belay | Starts an agentic tool with this prompt. |
 | `belay slice <target> --adapter <id>` | Belay | A slice that cites the compiled output of one adapter. |
 | `test` | test plugin | Section 14. |
 | `migrate [--check]` | migrate plugin | Section 11.12. |
@@ -2669,6 +2688,7 @@ General rules for each command:
 | `codex` | `-c developer_instructions=<short prompt as a TOML string>`. Codex has no option that adds developer instructions from a file. `model_instructions_file` replaces its base instructions, and Piton never does that. |
 | `opencode` | `--standalone`, with `OPENCODE_CONFIG_CONTENT` that lists a temporary file (private server). |
 | `muse` | `-c run.developer_prompt=<short prompt as a JSON string>`. Muse has no documented option that adds a developer prompt from a file. |
+| `agy` | `-i <short prompt>`. The Antigravity CLI has no option that adds instructions, so the short prompt is the first message. A `--message` follows it in that message. Models come from `agy models`. |
 
 - Piton removes each temporary file when the command ends.
 - Piton refuses an argument or env value that is too large for the OS before
@@ -3134,8 +3154,9 @@ Differences and limits:
   without a value wins. Set the property on the anchor itself.
 - `piton check` without paths checks only what the entry reaches. Name the
   files that it does not reach.
-- **Prose directly in an anchor body (with no key) disappears without an
-  error.** Put it below a key such as `description:`.
+- **Prose directly in an anchor body (with no key) is not emitted.** The
+  compiler only warns (`non-property-in-anchor`). Put it below a key such as
+  `description:`.
 - `==` on two different types gives false (`{1 == "1"}`). It is not an error.
 
 Problems in the spec. Report them if your work touches them:
@@ -3145,9 +3166,6 @@ Problems in the spec. Report them if your work touches them:
 - `spec/scope/tooling/project-config/index.pi` finds `piton.config.pi` in the
   current directory. `spec/scope/plugins/Sources.pi` finds the nearest one in
   the current directory or above it. This document follows `Sources.pi`.
-- `StructuralInheritance.pi` shows an override key at the position of the
-  last writer. `SelfReference.pi` keeps an override key at its first
-  position. The key order after inheritance is not clear.
 - `Adapter.pi` says `crossDiscovery: allow` stops
   `cross-discovery-activation`. `OpenCode.pi` says that each value of
   `crossDiscovery` stops it.

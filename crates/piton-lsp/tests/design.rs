@@ -716,3 +716,84 @@ fn diagnostics_carry_the_version_they_were_computed_from() {
     assert_eq!(ws.world.compiled_version(&ws.path("spec/index.pi")), Some(7));
     assert_eq!(ws.world.compiled_version(&ws.path("piton.config.pi")), None);
 }
+
+#[test]
+fn a_property_rename_reaches_the_overrides_of_siblings() {
+    let ws = Workspace::new(
+        "\
+//- /spec/index.pi
+export anchor A:
+    p: one
+export anchor B extends A:
+    $0p: two
+export anchor C extends A:
+    p: three
+",
+    );
+    let uri = ws.uri("spec/index.pi");
+    let edit = features::rename(&ws.world, &uri, ws.position(), "q").expect("valid").expect("edit");
+    let edits = edits_by_file(&ws.dir, &edit);
+    let renamed = apply(&ws.text("spec/index.pi"), &edits[0].1);
+    assert_eq!(edits.len(), 1);
+    assert!(!renamed.contains("p:"), "every member of the family is renamed:\n{renamed}");
+    assert_eq!(renamed.matches("q:").count(), 3, "{renamed}");
+
+    let locations = features::references(&ws.world, &uri, ws.position(), true).expect("references");
+    assert_eq!(locations.len(), 3, "{locations:?}");
+
+    // A sibling that already has the new name refuses the rename.
+    let clash = Workspace::new(
+        "\
+//- /spec/index.pi
+export anchor A:
+    p: one
+export anchor B extends A:
+    $0p: two
+export anchor C extends A:
+    q: three
+",
+    );
+    let refused = features::rename(&clash.world, &clash.uri("spec/index.pi"), clash.position(), "q")
+        .expect_err("a clash in the family");
+    assert!(refused.contains("already has a property `q`"), "{refused}");
+}
+
+#[test]
+fn a_cursor_right_after_a_name_finds_the_name() {
+    let ws = Workspace::new("//- /spec/index.pi\nexport anchor Thing$0:\n    pass\n");
+    let uri = ws.uri("spec/index.pi");
+    let Some(PrepareRenameResponse::RangeWithPlaceholder { placeholder, .. }) =
+        features::prepare_rename(&ws.world, &uri, ws.position()).expect("renameable")
+    else {
+        panic!("the name before the cursor")
+    };
+    assert_eq!(placeholder, "Thing");
+    assert!(ws.hover().is_some());
+    let locations = features::references(&ws.world, &uri, ws.position(), true).expect("references");
+    assert_eq!(locations.len(), 1);
+}
+
+#[test]
+fn an_edit_after_the_compilation_does_not_shift_a_rename() {
+    let caps = ClientCaps {
+        document_changes: true,
+        ..Default::default()
+    };
+    let mut ws = Workspace::with_caps("//- /spec/index.pi\nexport anchor Th$0ing:\n    pass\n", caps);
+    let position = ws.position();
+    let path = ws.path("spec/index.pi");
+    // A keystroke arrives after the compilation and before the request.
+    let typed = format!("\n\n{}", ws.text("spec/index.pi"));
+    ws.world.open_document(path, typed, 8);
+    let edit = features::rename(&ws.world, &ws.uri("spec/index.pi"), position, "Renamed")
+        .expect("valid")
+        .expect("edit");
+    let Some(DocumentChanges::Edits(changes)) = edit.document_changes else {
+        panic!("document changes")
+    };
+    assert_eq!(changes[0].text_document.version, Some(7), "the version that the compilation read");
+    let OneOf::Left(first) = &changes[0].edits[0] else {
+        panic!("a plain edit")
+    };
+    assert_eq!(first.range.start.line, 0, "a range in the compiled text");
+}

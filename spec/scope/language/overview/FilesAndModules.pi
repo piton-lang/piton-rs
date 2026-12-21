@@ -2,5 +2,6 @@ from ../reuse/Modules import Modules
 
 export anchor FilesAndModules:
     SourceFilesAndModules:
-        Piton files carry the .pi extension. Directories with an index.pi file
-        become modules, which we cover in @{Modules}.
+        Piton files carry the .pi extension and are UTF-8 text; a byte order
+        mark at the start of a file is ignored. Directories with an index.pi
+        file become modules, which we cover in @{Modules}.

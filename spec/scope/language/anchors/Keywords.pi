@@ -74,3 +74,8 @@ export anchor UserDefinedKeywords:
         my anchor”.
 
         You can't use a reserved word as a keyword.
+
+        A keyword has one meaning in a file. Two anchors of one file can't
+        declare the same keyword; that is a compiler error. A keyword that the
+        file declares itself wins over one that `use` brings in, and of two
+        `use` lines that bring in the same keyword, the later one wins.

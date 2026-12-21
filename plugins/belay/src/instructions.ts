@@ -10,6 +10,7 @@ import { join, normalize, parent, stripPrefix } from "./paths";
 
 /** The directory under `codeRoot` that an instruction's guidance goes to,
  * or null when not even `codeRoot` exists. */
+// piton: InstructionMapping
 export function place(
   sourcePath: string,
   instructionRoot: string,

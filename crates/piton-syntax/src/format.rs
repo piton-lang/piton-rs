@@ -16,6 +16,7 @@ use crate::prose;
 
 /// The indent width. The language prefers four spaces. The user cannot
 /// change this width.
+// piton: Whitespace.whitespaceAndStructure
 pub const INDENT: usize = 4;
 
 /// The column where an import declaration and prose wrap to more lines.
@@ -27,6 +28,7 @@ pub const WRAP_COLUMN: usize = 80;
 /// that has no space. It reindents comment lines together with the code around
 /// them. It does not change the other text of a comment. Thus commented-out
 /// code keeps its own spaces.
+// piton: Format.description
 pub fn format(source: &str, path: &Path) -> String {
     format_impl(source, path, false)
 }
@@ -65,6 +67,7 @@ pub fn format_checked(source: &str, path: &Path) -> Result<String, Vec<Diagnosti
 
 /// Puts one space after the `//` of a comment when the next character is not
 /// whitespace. It does not change the text after that.
+// piton: Comments.comments
 fn space_comment(comment: &str) -> String {
     let Some(rest) = comment.strip_prefix("//") else {
         return comment.to_string();
@@ -149,13 +152,14 @@ fn format_impl(source: &str, path: &Path, preserve_comments: bool) -> String {
     if !out.ends_with('\n') && !out.is_empty() {
         out.push('\n');
     }
-    crate::wrap::reflow(&separate_imports(&sort_import_lines(&out)), path)
+    crate::wrap::reflow(&separate_imports(&sort_imports(&out, path)), path)
 }
 
 /// Puts a blank line after the imports. A top-level `use` or `from` statement
 /// must not have a declaration directly below it. Comment lines between two
 /// imports stay part of the imports. A comment line after the last import
 /// gets the blank line above it, because it describes the declaration.
+// piton: Format.imports
 fn separate_imports(text: &str) -> String {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let is_import = |line: &str| line.starts_with("use ") || line.starts_with("from ");
@@ -186,59 +190,56 @@ fn separate_imports(text: &str) -> String {
     out
 }
 
-/// Sorts each run of import lines. The `use` lines come first, then the `from`
-/// lines. It sorts each group by path. A run is a group of top-level `use` and
-/// `from` statements with no other lines between them. Thus a blank line
-/// divides two groups. This function does not change a run with a comment.
-/// A move of the lines separates the comment from the lines it describes.
-fn sort_import_lines(text: &str) -> String {
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let is_import = |line: &str| line.starts_with("use ") || line.starts_with("from ");
-    let is_continuation = |line: &str| {
-        line.starts_with([' ', '\t']) && !line.trim().is_empty() && !line.trim_start().starts_with("//")
-    };
+// piton: ImportLineBreaks.description
+/// Sorts each run of imports. The `use` lines come first, then the `from`
+/// lines. It sorts each group by path. The parse of the text gives the
+/// imports. A run is a group of imports with only comment lines between them.
+/// Thus a blank line or a declaration divides two runs. A comment between two
+/// imports belongs to the import below it. The comment moves with that import.
+fn sort_imports(text: &str, path: &Path) -> String {
+    let parse = parser::parse(text, path);
+    // Each run holds its statements. A statement is its range and its key.
+    let mut runs: Vec<Vec<(usize, usize, (u8, String))>> = Vec::new();
+    let mut open = false;
+    for item in &parse.file.items {
+        let key = match item {
+            Item::Use(decl) => (0, decl.path.text.clone()),
+            Item::From(decl) => (1, decl.path.text.clone()),
+            _ => {
+                open = false;
+                continue;
+            }
+        };
+        let span = item.span();
+        let start = text[..span.start.min(text.len())]
+            .rfind('\n')
+            .map_or(0, |index| index + 1);
+        let end = (line_end(text, span.end) + 1).min(text.len());
+        let previous = runs.last().and_then(|run| run.last()).map(|last| last.1);
+        match previous {
+            // Only comment lines come between this import and the import above.
+            Some(previous)
+                if open
+                    && previous <= start
+                    && text[previous..start]
+                        .lines()
+                        .all(|line| line.trim_start().starts_with("//")) =>
+            {
+                runs.last_mut().unwrap().push((previous, end, key));
+            }
+            _ => runs.push(vec![(start, end, key)]),
+        }
+        open = true;
+    }
 
-    let mut out = String::with_capacity(text.len());
-    let mut i = 0;
-    while i < lines.len() {
-        if !is_import(lines[i]) {
-            out.push_str(lines[i]);
-            i += 1;
-            continue;
-        }
-        // Collect the run. Each statement is its line and its wrapped lines.
-        let mut statements: Vec<String> = Vec::new();
-        let mut commented = false;
-        while i < lines.len() && is_import(lines[i]) {
-            let mut statement = lines[i].to_string();
-            i += 1;
-            while i < lines.len() && is_continuation(lines[i]) {
-                statement.push_str(lines[i]);
-                i += 1;
-            }
-            statements.push(statement);
-            if i < lines.len() && lines[i].trim_start().starts_with("//") && i + 1 < lines.len() && is_import(lines[i + 1]) {
-                commented = true;
-                statement = lines[i].to_string();
-                i += 1;
-                statements.push(statement);
-            }
-        }
-        if !commented {
-            statements.sort_by(|a, b| import_key(a).cmp(&import_key(b)));
-        }
-        for statement in statements {
-            out.push_str(&statement);
-        }
+    let mut out = text.to_string();
+    for mut run in runs.into_iter().rev() {
+        let (start, end) = (run[0].0, run[run.len() - 1].1);
+        run.sort_by(|a, b| a.2.cmp(&b.2));
+        let sorted: String = run.iter().map(|(from, to, _)| &text[*from..*to]).collect();
+        out.replace_range(start..end, &sorted);
     }
     out
-}
-
-/// Puts `use` before `from`, then sorts by path.
-fn import_key(statement: &str) -> (u8, String) {
-    let mut words = statement.split_whitespace();
-    let group = u8::from(words.next() != Some("use"));
-    (group, words.next().unwrap_or_default().to_string())
 }
 
 /// True when the file is in the canonical format at this time.
@@ -248,6 +249,7 @@ pub fn is_formatted(source: &str, path: &Path) -> bool {
 
 /// Gives the difference between a file and its formatted form as a
 /// diagnostic. `piton format --check` uses this function.
+// piton: Format.namedArguments.check
 pub fn check(source: &str, path: &Path) -> Option<Diagnostic> {
     if is_formatted(source, path) {
         return None;
@@ -318,6 +320,7 @@ struct Replacement {
 }
 
 /// A module path in canonical form. It does not have the optional `.pi` extension.
+// piton: ImportExport.description
 fn module_path(text: &str) -> &str {
     match text.strip_suffix(".pi") {
         // `./.pi` is a file with no name. Do not change unusual paths of this type.
@@ -392,6 +395,7 @@ fn import_replacements(
             head
         } else {
             let single = format!("{head} {}", entries.join(", "));
+            // piton: ImportLineBreaks.description
             if entries.len() > 2 || single.chars().count() > WRAP_COLUMN {
                 let mut wrapped = head;
                 wrapped.push('\n');
@@ -509,6 +513,35 @@ mod tests {
         assert_eq!(
             fmt("from ./z import\n    A,\n    B,\n    C\nfrom ./a import D\n"),
             "from ./a import D\nfrom ./z import\n    A,\n    B,\n    C\n"
+        );
+    }
+
+    #[test]
+    fn a_comment_between_imports_moves_with_the_import_below_it() {
+        assert_eq!(
+            fmt("from ./b import B\n// About A.\nfrom ./a import A\nuse ./kw\n"),
+            "use ./kw\n// About A.\nfrom ./a import A\nfrom ./b import B\n"
+        );
+        // A comment above the first import stays at the top of the run.
+        assert_eq!(
+            fmt("// Header.\nuse ./z\nuse ./a\n"),
+            "// Header.\nuse ./a\nuse ./z\n"
+        );
+        let source = "use ./z\n// One.\n// Two.\nuse ./a\n";
+        assert_eq!(fmt(source), "// One.\n// Two.\nuse ./a\nuse ./z\n");
+        assert_eq!(fmt(&fmt(source)), fmt(source));
+    }
+
+    #[test]
+    fn imports_after_a_declaration_are_sorted_where_they_are() {
+        assert_eq!(
+            fmt("use ./b\n\nanchor A:\n    pass\n\nfrom ./z import Z\nuse ./kw\n\nanchor B:\n    pass\n"),
+            "use ./b\n\nanchor A:\n    pass\n\nuse ./kw\nfrom ./z import Z\n\nanchor B:\n    pass\n"
+        );
+        // A declaration ends a run. No import moves past it.
+        assert_eq!(
+            fmt("use ./z\nanchor A:\n    pass\nuse ./a\n"),
+            "use ./z\n\nanchor A:\n    pass\nuse ./a\n"
         );
     }
 

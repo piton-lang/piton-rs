@@ -115,6 +115,7 @@ pub trait Services {
 }
 
 /// The reason that a command stopped without an exit code.
+// piton: PluginRuntime.failures
 #[derive(Debug, Clone, PartialEq)]
 pub enum Failure {
     /// The host did not make the runtime, or the code of the plugin did not
@@ -160,7 +161,8 @@ struct State {
     compilations: Vec<Compilation>,
     processes: HashMap<u64, Process>,
     timers: Vec<(Instant, Waiter)>,
-    temporary_files: Vec<PathBuf>,
+    /// The private directory that holds the temporary files of this run.
+    temporary_directory: Option<PathBuf>,
     spaces: Vec<crate::space::Space>,
     next_id: u64,
 }
@@ -172,6 +174,8 @@ struct Host {
     services: Rc<dyn Services>,
     state: RefCell<State>,
     sender: Sender<Event>,
+    /// The hook that this run calls, or None for a command that the user ran.
+    hook: Option<&'static str>,
 }
 
 /// The request of a run to its plugin.
@@ -241,6 +245,7 @@ pub fn run_build(plugins: &[Manifest], main: &str, services: Rc<dyn Services>) -
 
 /// Runs a plugin and its requirements in a separate runtime. Returns the
 /// value that its handler resolved to.
+// piton: PluginRuntime.oneCommandOneRuntime
 pub fn run(
     plugins: &[Manifest],
     main: &str,
@@ -262,6 +267,13 @@ pub fn run(
         services,
         state: RefCell::new(State::default()),
         sender,
+        hook: match &invocation {
+            Invocation::Command { .. } => None,
+            Invocation::Build => Some("build"),
+            Invocation::Inspect => Some("inspect"),
+            Invocation::Reach => Some("reach"),
+            Invocation::Module { .. } => Some("module"),
+        },
     });
     let runtime = Runtime::new().map_err(|error| Failure::Load(error.to_string()))?;
     let context = Context::full(&runtime).map_err(|error| Failure::Load(error.to_string()))?;
@@ -332,6 +344,7 @@ fn start(
 }
 
 /// Runs jobs and delivers events until the command is complete.
+// piton: PluginRuntime.eventLoop
 fn event_loop(
     runtime: &Runtime,
     context: &Context,
@@ -458,6 +471,20 @@ impl Host {
             .ok_or_else(|| format!("no plugin named `{name}` is loaded"))
     }
 
+    /// Refuses an operation that only a command that the user ran can do.
+    /// A hook runs during a check and in the editor.
+    // piton: PluginCapabilities.process
+    fn command_only(&self, manifest: &Manifest, what: &str) -> Result<(), String> {
+        match self.hook {
+            None => Ok(()),
+            Some(hook) => Err(format!(
+                "plugin `{}` may not {what} in its {hook} hook: only a command that the user ran can do that",
+                manifest.name
+            )),
+        }
+    }
+
+    // piton: PluginCapabilities.refusal
     fn refuse(manifest: &Manifest, what: &str, capability: &str) -> String {
         format!(
             "plugin `{}` may not {what}: its declaration does not list it under capabilities.{capability}",
@@ -465,6 +492,7 @@ impl Host {
         )
     }
 
+    // piton: PluginApi.context
     fn dispatch<'js>(
         &self,
         ctx: &Ctx<'js>,
@@ -474,7 +502,9 @@ impl Host {
     ) -> Result<Reply<'js>, String> {
         let manifest = self.plugin(plugin)?;
         let reply = match operation {
+            // piton: PluginApi.context.plugin
             "plugin" => json!({ "name": manifest.name, "requires": manifest.requires }),
+            // piton: PluginRendering.placeholders
             "placeholders" => Json::Object(
                 manifest
                     .placeholders
@@ -482,13 +512,16 @@ impl Host {
                     .map(|name| (name.clone(), json!(placeholder_marker(name))))
                     .collect(),
             ),
+            // piton: PluginRendering.paths
             "relativePath" => {
                 let from = text_field(payload, "from")?;
                 let to = text_field(payload, "to")?;
                 let directory = Path::new(&from).parent().unwrap_or(Path::new(""));
                 json!(piton_emit::relative_link(directory, Path::new(&to)))
             }
+            // piton: PluginRendering.encoders
             "encode" => crate::space::encode(payload)?,
+            // piton: PluginCapabilities.files
             "listFiles" => {
                 if !manifest.capabilities.read_files {
                     return Err(Self::refuse(manifest, "list files", "files"));
@@ -496,6 +529,7 @@ impl Host {
                 let directory = self.inside_project(&text_field(payload, "path")?)?;
                 json!(list_files(&directory)?)
             }
+            // piton: PluginRendering.markdown
             "space" => {
                 let mut state = self.state.borrow_mut();
                 let handle = field(payload, "handle").as_u64().ok_or("`handle` has to be a compilation")? as usize;
@@ -518,6 +552,7 @@ impl Host {
                     _ => space.report(compilation),
                 }
             }
+            // piton: PluginApi.context.terminal
             "terminal" => {
                 let stdin = std::io::stdin().is_terminal();
                 let stdout = std::io::stdout().is_terminal();
@@ -533,6 +568,7 @@ impl Host {
                     "color": std::env::var_os("NO_COLOR").is_none(),
                 })
             }
+            // piton: PluginApi.context.project
             "project" => {
                 let project = self.project();
                 json!({
@@ -543,7 +579,9 @@ impl Host {
                     "configPath": project.config_path,
                 })
             }
+            // piton: PluginApi.context.settings
             "settings" => self.settings(manifest)?,
+            // piton: PluginApi.context.compile
             "compile" => {
                 let project = self.project().clone();
                 let workspace = field(payload, "workspace").as_bool().unwrap_or(false);
@@ -558,6 +596,7 @@ impl Host {
                 state.compilations.push(compilation);
                 json!({ "handle": state.compilations.len() - 1, "errors": errors, "warnings": warnings })
             }
+            // piton: PluginApi.diagnostics
             "diagnostics" => {
                 let state = self.state.borrow();
                 let compilation = self.compilation(&state, payload)?;
@@ -583,6 +622,7 @@ impl Host {
                     .unwrap_or(def.name_span);
                 location(&compilation.anchor_module_path(anchor), span)
             }
+            // piton: PluginApi.typedValues
             "values" => {
                 let state = self.state.borrow();
                 let compilation = self.compilation(&state, payload)?;
@@ -595,6 +635,7 @@ impl Host {
                 let anchor = anchor_of(compilation, payload)?;
                 Json::Array(references(compilation, anchor))
             }
+            // piton: PluginApi.anchors.slot
             "slot" => {
                 let state = self.state.borrow();
                 let compilation = self.compilation(&state, payload)?;
@@ -609,11 +650,13 @@ impl Host {
                     None => Json::Null,
                 }
             }
+            // piton: PluginApi.anchors.exports
             "exports" => {
                 let state = self.state.borrow();
                 let compilation = self.compilation(&state, payload)?;
                 json!(compilation.entry_exports().into_iter().map(|anchor| anchor.0).collect::<Vec<_>>())
             }
+            // piton: PluginApi.context.stat
             "stat" => {
                 if !manifest.capabilities.read_files {
                     return Err(Self::refuse(manifest, "look at files", "files"));
@@ -641,6 +684,7 @@ impl Host {
                 }
             }
             "spawn" => json!(self.spawn(manifest, payload)?),
+            // piton: PluginApi.processes
             "next" | "wait" => {
                 let id = field(payload, "id").as_u64().ok_or("`id` has to be a process")?;
                 let (promise, resolve) = self.promise(ctx)?;
@@ -653,6 +697,7 @@ impl Host {
                 }
                 return Ok(Reply::Promise(promise));
             }
+            // piton: PluginApi.context.sleep
             "sleep" => {
                 let ms = field(payload, "ms").as_f64().unwrap_or(0.0).max(0.0);
                 let (promise, resolve) = self.promise(ctx)?;
@@ -660,6 +705,7 @@ impl Host {
                 self.state.borrow_mut().timers.push((deadline, resolve));
                 return Ok(Reply::Promise(promise));
             }
+            // piton: PluginApi.context.onPath
             "onPath" => {
                 let program = text_field(payload, "program")?;
                 if !manifest.capabilities.process.contains(&program) {
@@ -667,6 +713,7 @@ impl Host {
                 }
                 json!(on_path(&program))
             }
+            // piton: PluginApi.context.readFile
             "readFile" => {
                 if !manifest.capabilities.read_files {
                     return Err(Self::refuse(manifest, "read files", "files"));
@@ -675,31 +722,42 @@ impl Host {
                 json!(std::fs::read_to_string(&path)
                     .map_err(|error| format!("cannot read `{}`: {error}", path.display()))?)
             }
+            // piton: PluginApi.context.temporaryFile
+            // piton: PluginCapabilities.temporaryFiles
             "temporaryFile" => {
                 if !manifest.capabilities.temporary_files {
                     return Err(Self::refuse(manifest, "write temporary files", "temporaryFiles"));
                 }
                 let contents = text_field(payload, "contents")?;
                 let extension = field(payload, "extension").as_str().unwrap_or("");
+                if !valid_extension(extension) {
+                    return Err(format!(
+                        "`{extension}` is not an extension; give a dot and then letters, digits, `-` or `_`"
+                    ));
+                }
                 let mut state = self.state.borrow_mut();
+                let directory = match &state.temporary_directory {
+                    Some(directory) => directory.clone(),
+                    None => {
+                        let directory = private_directory(&manifest.name)?;
+                        state.temporary_directory = Some(directory.clone());
+                        directory
+                    }
+                };
                 state.next_id += 1;
-                let path = std::env::temp_dir().join(format!(
-                    "piton-{}-{}-{}{extension}",
-                    manifest.name,
-                    std::process::id(),
-                    state.next_id
-                ));
-                std::fs::write(&path, contents)
+                let path = directory.join(format!("{}{extension}", state.next_id));
+                write_new(&path, contents.as_bytes())
                     .map_err(|error| format!("cannot write `{}`: {error}", path.display()))?;
-                state.temporary_files.push(path.clone());
                 json!(path)
             }
+            // piton: PluginApi.context.paint
             "paint" => json!(self.services.paint(&text_field(payload, "style")?, &text_field(payload, "text")?)),
             "write" => {
                 let text = text_field(payload, "text")?;
                 match field(payload, "stream").as_str() {
                     Some("stdout") => self.services.write(Stream::Stdout, &text),
                     Some("stderr") => self.services.write(Stream::Stderr, &text),
+                    // piton: PluginApi.context.stderrRaw
                     Some("stderrRaw") => {
                         let mut stderr = std::io::stderr().lock();
                         let _ = stderr.write_all(text.as_bytes());
@@ -713,45 +771,28 @@ impl Host {
                 self.report(manifest, payload)?;
                 Json::Null
             }
+            // piton: PluginApi.context.exec
             "exec" => {
-                let program = text_field(payload, "program")?;
-                if !manifest.capabilities.process.contains(&program) {
-                    return Err(Self::refuse(manifest, &format!("run `{program}`"), "process"));
-                }
-                let args: Vec<String> = field(payload, "args")
-                    .as_array()
-                    .map(|items| items.iter().map(|item| item.as_str().unwrap_or("").to_string()).collect())
-                    .unwrap_or_default();
-                let cwd = match field(payload, "cwd").as_str() {
-                    Some(cwd) => self.inside_project(cwd)?,
-                    None => self.project().root.clone(),
-                };
-                check_sizes(&program, &args, field(payload, "env"))?;
-                let mut command = Command::new(&program);
-                command.args(&args).current_dir(cwd);
-                if let Some(env) = field(payload, "env").as_object() {
-                    for (key, value) in env {
-                        command.env(key, value.as_str().unwrap_or(""));
-                    }
-                }
+                let (program, mut command) = self.command(manifest, payload)?;
                 // The program has the terminal. The user sees its output and
                 // prompts and gives its input. The plugin waits for it.
-                let status = command.status().map_err(|error| {
-                    if error.kind() == std::io::ErrorKind::NotFound {
-                        format!("`{program}` is not on PATH")
-                    } else {
-                        format!("cannot run `{program}`: {error}")
-                    }
-                })?;
+                let status = command
+                    .status()
+                    .map_err(|error| format!("cannot run `{program}`: {error}"))?;
                 json!(status.code())
             }
+            // piton: PluginApi.context.applyEdits
             "applyEdits" => {
+                // piton: PluginCapabilities.edits
+                self.command_only(manifest, "apply edits")?;
                 let root = self.project().root.clone();
                 let edits = crate::inspection::read_edits(manifest, field(payload, "edits"), &root)?;
                 let written = crate::inspection::apply(&edits, &root)
                     .map_err(|error| format!("cannot write the edits: {error}"))?;
                 json!(written.iter().map(|path| crate::output::slash(path)).collect::<Vec<_>>())
             }
+            // piton: PluginApi.context.choose
+            // piton: PluginCapabilities.interactive
             "choose" => {
                 if !manifest.capabilities.interactive {
                     return Err(Self::refuse(manifest, "ask the user to choose", "interactive"));
@@ -768,15 +809,18 @@ impl Host {
                     json!(self.services.choose(&message, &options).filter(|index| *index < options.len()))
                 }
             }
+            // piton: PluginApi.context.resources
             "resources" => {
                 let directory = text_field(payload, "path")?;
                 json!(manifest.source.list(directory.trim_start_matches("./")))
             }
+            // piton: PluginApi.context.format
             "format" => {
                 let source = text_field(payload, "source")?;
                 let path = field(payload, "path").as_str().unwrap_or("index.pi");
                 json!(piton_syntax::format::format(&source, Path::new(path)))
             }
+            // piton: PluginApi.context.ask
             "ask" => {
                 if !manifest.capabilities.interactive {
                     return Err(Self::refuse(manifest, "ask the user", "interactive"));
@@ -789,6 +833,7 @@ impl Host {
                     json!(self.services.ask(&message, help))
                 }
             }
+            // piton: PluginApi.context.confirm
             "confirm" => {
                 if !manifest.capabilities.interactive {
                     return Err(Self::refuse(manifest, "ask the user", "interactive"));
@@ -801,6 +846,7 @@ impl Host {
                     json!(self.services.confirm(&message, default))
                 }
             }
+            // piton: PluginApi.context.directoryName
             "directoryName" => {
                 if !manifest.capabilities.scaffold {
                     return Err(Self::refuse(manifest, "name a new project's directory", "scaffold"));
@@ -808,6 +854,7 @@ impl Host {
                 let directory = scaffold_directory(&text_field(payload, "directory")?);
                 json!(directory_name(&directory)?)
             }
+            // piton: PluginApi.context.chooseMany
             "chooseMany" => {
                 if !manifest.capabilities.interactive {
                     return Err(Self::refuse(manifest, "ask the user to choose", "interactive"));
@@ -831,6 +878,8 @@ impl Host {
                         .map(|chosen| chosen.into_iter().filter(|index| *index < options.len()).collect::<Vec<_>>()))
                 }
             }
+            // piton: PluginApi.context.scaffold
+            // piton: PluginCapabilities.scaffold
             "scaffold" => {
                 if !manifest.capabilities.scaffold {
                     return Err(Self::refuse(manifest, "start a project", "scaffold"));
@@ -852,6 +901,7 @@ impl Host {
                     Err(existing) => json!({ "existing": existing }),
                 }
             }
+            // piton: PluginApi.context.tether
             "tether" => {
                 if !manifest.capabilities.scaffold {
                     return Err(Self::refuse(manifest, "tether a new project's dependencies", "scaffold"));
@@ -860,6 +910,7 @@ impl Host {
                 let check = field(payload, "check").as_bool().unwrap_or(false);
                 json!(self.services.tether(&directory, check))
             }
+            // piton: PluginApi.context.resource
             "resource" => {
                 let path = text_field(payload, "path")?;
                 let path = path.trim_start_matches("./");
@@ -868,6 +919,7 @@ impl Host {
                     .read(path)
                     .ok_or_else(|| format!("plugin `{}` has no file `{path}`", manifest.name))?)
             }
+            // piton: PluginApi.slicing
             "slice" => {
                 let state = self.state.borrow();
                 let handle = field(payload, "handle").as_u64().ok_or("`handle` has to be a compilation")? as usize;
@@ -898,6 +950,7 @@ impl Host {
 
     /// The settings anchor of the project for this plugin, if the project
     /// lists one.
+    // piton: PluginSources.settings
     fn settings(&self, manifest: &Manifest) -> Result<Json, String> {
         let Some(settings) = &manifest.settings else {
             return Ok(Json::Null);
@@ -937,6 +990,7 @@ impl Host {
     }
 
     /// The anchors that a query matches, in the order of file, then name.
+    // piton: PluginApi.anchors
     fn anchors(&self, compilation: &Compilation, query: &Json) -> Json {
         let store = compilation.store();
         let base = match field(query, "extends") {
@@ -1021,6 +1075,7 @@ impl Host {
         }
     }
 
+    // piton: PluginApi.context.report
     fn report(&self, manifest: &Manifest, payload: &Json) -> Result<(), String> {
         let kind = text_field(payload, "kind")?;
         let message = text_field(payload, "message")?;
@@ -1058,48 +1113,76 @@ impl Host {
     }
 
     /// A path that a plugin named. The path must be in the project.
+    // piton: PluginCapabilities.files
     fn inside_project(&self, path: &str) -> Result<PathBuf, String> {
         let root = &self.project().root;
         let joined = piton_compile::module::normalize(&root.join(path));
-        if !joined.starts_with(root) {
+        // A symbolic link in the project can lead outside it.
+        if !joined.starts_with(root) || !crate::output::resolves_inside(root, &joined) {
             return Err(format!("`{path}` is outside the project, which plugins can't read"));
         }
         Ok(joined)
     }
 
-    fn spawn(&self, manifest: &Manifest, payload: &Json) -> Result<u64, String> {
+    /// The process that a plugin asks to start, from `program`, `args`,
+    /// `cwd` and `env`. The host finds the program on its own PATH before it
+    /// applies the environment of the plugin. Thus the plugin cannot change
+    /// which program runs.
+    // piton: PluginCapabilities.process
+    fn command(&self, manifest: &Manifest, payload: &Json) -> Result<(String, Command), String> {
         let program = text_field(payload, "program")?;
         if !manifest.capabilities.process.contains(&program) {
             return Err(Self::refuse(manifest, &format!("run `{program}`"), "process"));
         }
-        let args: Vec<String> = field(payload, "args")
-            .as_array()
-            .map(|items| items.iter().map(|item| item.as_str().unwrap_or("").to_string()).collect())
-            .unwrap_or_default();
+        self.command_only(manifest, &format!("run `{program}`"))?;
+        let args = match field(payload, "args") {
+            Json::Null => Vec::new(),
+            Json::Array(items) => items
+                .iter()
+                .map(|item| item.as_str().map(str::to_string))
+                .collect::<Option<Vec<String>>>()
+                .ok_or_else(|| format!("cannot run `{program}`: each argument has to be text"))?,
+            _ => return Err(format!("cannot run `{program}`: `args` has to be a list of text")),
+        };
+        let mut env = Vec::new();
+        match field(payload, "env") {
+            Json::Null => {}
+            Json::Object(map) => {
+                for (key, value) in map {
+                    if !allowed_variable(key) {
+                        return Err(format!(
+                            "cannot run `{program}`: a plugin may not set `{key}`, which can change the program that runs"
+                        ));
+                    }
+                    let value = value.as_str().ok_or_else(|| {
+                        format!("cannot run `{program}`: the environment variable `{key}` has to be text")
+                    })?;
+                    env.push((key.clone(), value.to_string()));
+                }
+            }
+            _ => return Err(format!("cannot run `{program}`: `env` has to be a dictionary of text")),
+        }
         let cwd = match field(payload, "cwd").as_str() {
             Some(cwd) => self.inside_project(cwd)?,
             None => self.project().root.clone(),
         };
         check_sizes(&program, &args, field(payload, "env"))?;
-        let mut command = Command::new(&program);
+        let path = find_program(&program).ok_or_else(|| format!("`{program}` is not on PATH"))?;
+        let mut command = Command::new(path);
+        command.args(&args).current_dir(cwd).envs(env);
+        Ok((program, command))
+    }
+
+    // piton: PluginApi.context.spawn
+    fn spawn(&self, manifest: &Manifest, payload: &Json) -> Result<u64, String> {
+        let (program, mut command) = self.command(manifest, payload)?;
         command
-            .args(&args)
-            .current_dir(cwd)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        if let Some(env) = field(payload, "env").as_object() {
-            for (key, value) in env {
-                command.env(key, value.as_str().unwrap_or(""));
-            }
-        }
-        let mut child = command.spawn().map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                format!("`{program}` is not on PATH")
-            } else {
-                format!("cannot run `{program}`: {error}")
-            }
-        })?;
+        let mut child = command
+            .spawn()
+            .map_err(|error| format!("cannot run `{program}`: {error}"))?;
 
         let mut state = self.state.borrow_mut();
         state.next_id += 1;
@@ -1148,6 +1231,7 @@ impl Host {
     }
 
     /// Accepts the message from a reader thread.
+    // piton: PluginApi.processes
     fn accept(&self, event: Event) {
         let mut state = self.state.borrow_mut();
         match event {
@@ -1225,6 +1309,7 @@ impl Host {
 
     /// Stops all that the command started. Releases the values of the
     /// runtime.
+    // piton: PluginRuntime.ending
     fn shutdown(&self) {
         let mut state = self.state.borrow_mut();
         for process in state.processes.values_mut() {
@@ -1237,8 +1322,8 @@ impl Host {
         }
         state.processes.clear();
         state.timers.clear();
-        for file in state.temporary_files.drain(..) {
-            let _ = std::fs::remove_file(file);
+        if let Some(directory) = state.temporary_directory.take() {
+            let _ = std::fs::remove_dir_all(directory);
         }
         state.spaces.clear();
         state.compilations.clear();
@@ -1250,6 +1335,7 @@ impl Host {
 /// the property that hold it. The walk goes into the anchors that a value
 /// embeds, one time each. A reference in an embedded copy belongs to the
 /// embedded anchor, where the author wrote it.
+// piton: PluginApi.anchors.references
 fn references(compilation: &Compilation, anchor: AnchorId) -> Vec<Json> {
     use piton_core::{MixedItem, Value};
 
@@ -1378,6 +1464,7 @@ const MAX_ARGUMENT: usize = 32 * 4096;
 /// Refuses an argument or an environment value that is too large for the
 /// system. Without this check, the start fails with "Argument list
 /// too long", and the message does not tell which argument.
+// piton: PluginApi.context.argumentSize
 fn check_sizes(program: &str, args: &[String], env: &Json) -> Result<(), String> {
     if !cfg!(target_os = "linux") {
         return Ok(());
@@ -1434,19 +1521,91 @@ fn directory_name(directory: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("`{}` has no name", directory.display()))
 }
 
+/// True if `extension` is empty, or a dot and then letters, digits, dots,
+/// `-` or `_`. Thus the extension cannot name another directory.
+fn valid_extension(extension: &str) -> bool {
+    extension.is_empty()
+        || (extension.len() > 1
+            && extension.starts_with('.')
+            && extension[1..].chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')))
+}
+
+/// Makes a new directory for the temporary files of one run. Only the user
+/// can read it. The function never uses a directory that exists.
+fn private_directory(plugin: &str) -> Result<PathBuf, String> {
+    let base = std::env::temp_dir();
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or(0);
+    for attempt in 0..100u32 {
+        let directory = base.join(format!("piton-{plugin}-{}-{:x}", std::process::id(), seed.wrapping_add(attempt as u128)));
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        match builder.create(&directory) {
+            Ok(()) => return Ok(directory),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("cannot make a temporary directory in `{}`: {error}", base.display())),
+        }
+    }
+    Err(format!("cannot make a temporary directory in `{}`", base.display()))
+}
+
+/// Writes a new file that only the user can read. It never opens a file that
+/// exists, so it never follows a symbolic link.
+fn write_new(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(contents)
+}
+
 /// True if PATH contains `program`.
 pub fn on_path(program: &str) -> bool {
-    let Some(path) = std::env::var_os("PATH") else {
-        return false;
-    };
-    std::env::split_paths(&path).any(|directory| {
-        let candidate = directory.join(program);
-        candidate.is_file()
-            || (cfg!(windows)
-                && ["exe", "cmd", "bat"]
+    find_program(program).is_some()
+}
+
+/// The absolute path of `program` on the PATH of the host. A name with a
+/// path separator is not a program name, so the function gives None.
+fn find_program(program: &str) -> Option<PathBuf> {
+    if program.is_empty() || program.contains(['/', '\\']) || program == "." || program == ".." {
+        return None;
+    }
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .filter(|directory| directory.is_absolute())
+        .find_map(|directory| {
+            let candidate = directory.join(program);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+            if cfg!(windows) {
+                return ["exe", "cmd", "bat"]
                     .iter()
-                    .any(|extension| candidate.with_extension(extension).is_file()))
-    })
+                    .map(|extension| candidate.with_extension(extension))
+                    .find(|candidate| candidate.is_file());
+            }
+            None
+        })
+}
+
+/// False for an environment variable that can change the program that
+/// runs, or load other code into it.
+fn allowed_variable(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    !(key.is_empty()
+        || key.contains(['=', '\0'])
+        || upper == "PATH"
+        || upper.starts_with("LD_")
+        || upper.starts_with("DYLD_"))
 }
 
 /// Resolves an import of a plugin. The import is `@piton/plugin`, or a
@@ -1457,6 +1616,8 @@ pub fn on_path(program: &str) -> bool {
 /// `test/src/tags.ts`. Thus two plugins in one runtime never share a module.
 /// The resolver refuses a path that leaves the directory of the
 /// plugin.
+// piton: PluginRuntime.modules
+// piton: PluginDependencies.loading
 struct PluginResolver {
     sources: HashMap<String, Source>,
 }
@@ -1562,5 +1723,39 @@ mod tests {
         assert_eq!(join("test/src/a/b.ts", "../c"), "test/src/c");
         // A path that leaves the directory of the plugin leaves its name.
         assert_eq!(split(&join("test/src/index.ts", "../../belay/src/x")), Some(("belay", "src/x")));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn temporary_files_are_private_and_new() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = private_directory("probe").expect("directory");
+        let mode = std::fs::metadata(&directory).expect("metadata").permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+        let file = directory.join("1.md");
+        write_new(&file, b"secret").expect("write");
+        assert_eq!(std::fs::metadata(&file).expect("metadata").permissions().mode() & 0o777, 0o600);
+        // A file that exists, or a symbolic link, is never opened again.
+        assert!(write_new(&file, b"again").is_err());
+        std::os::unix::fs::symlink("/nonexistent-piton-target", directory.join("2.md")).expect("link");
+        assert!(write_new(&directory.join("2.md"), b"x").is_err());
+        assert!(!Path::new("/nonexistent-piton-target").exists());
+        std::fs::remove_dir_all(&directory).expect("remove");
+
+        assert!(valid_extension("") && valid_extension(".md") && valid_extension(".tar.gz"));
+        assert!(!valid_extension("md") && !valid_extension(".") && !valid_extension("/../x") && !valid_extension(".a/b"));
+    }
+
+    #[test]
+    fn the_environment_cannot_choose_the_program() {
+        for key in ["PATH", "Path", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "", "A=B"] {
+            assert!(!allowed_variable(key), "{key}");
+        }
+        assert!(allowed_variable("OPENCODE_CONFIG_CONTENT"));
+        // A program is a name on PATH, not a path.
+        assert_eq!(find_program("./echo"), None);
+        assert_eq!(find_program("../bin/sh"), None);
+        #[cfg(unix)]
+        assert!(find_program("sh").is_some_and(|path| path.is_absolute()));
     }
 }

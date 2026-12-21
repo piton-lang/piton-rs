@@ -310,7 +310,7 @@ pub fn fetch(source: &str, pin: &Pin, base: Option<&Path>, scratch: &Path) -> Ou
 
 /// The version of a bundled guidance package: the version of Piton and the
 /// fingerprint of the files of the package.
-pub fn guidance_version(package: &piton_chat::guidance::Package) -> String {
+pub fn guidance_version(package: &piton_chat_core::guidance::Package) -> String {
     format!("{}+{}", crate::VERSION, &package.fingerprint[..8.min(package.fingerprint.len())])
 }
 
@@ -321,7 +321,7 @@ pub fn guidance_version(package: &piton_chat::guidance::Package) -> String {
 /// pin to another version cannot be fetched again by this binary.
 // piton: GuidancePackages.sources
 fn guidance(name: &str, pin: &Pin) -> Outcome<Checkout> {
-    let (directory, package) = piton_chat::guidance::materialize_package(name)
+    let (directory, package) = piton_chat_core::guidance::materialize_package(name)
         .map_err(|error| Failure::new(error).with_help("`piton tether --list` shows the guidance packages of this Piton"))?;
     let version = guidance_version(&package);
     match pin {
@@ -331,7 +331,7 @@ fn guidance(name: &str, pin: &Pin) -> Outcome<Checkout> {
             return Err(Failure::new(format!(
                 "guidance:{name} {commit} came from another Piton; this Piton bundles {version}"
             ))
-            .with_help("run `piton update` to install the guidance of this Piton"));
+            .with_help("run `piton tether --reinstall` to install the guidance of this Piton"));
         }
         other => {
             return Err(Failure::new(format!(
@@ -535,7 +535,7 @@ remove it and tether it again, or untether it to keep it",
         drift.summary()
     ))
     .with_help(format!(
-        "run `piton untether {name}` to keep the changes, or `piton update --force` to discard them"
+        "run `piton untether {name}` to keep the changes, or `piton tether --reinstall --force` to discard them"
     )))
 }
 

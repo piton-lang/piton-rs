@@ -77,6 +77,7 @@ export function shown(source: Source, path: string): string {
 }
 
 /** What a construct names for `target`. */
+// piton: VendoredFiles.value
 export function choose(source: Source, item: Construct, target: Target, draft: Draft): Choice {
   const key = vendoredProperty(item.kind);
   // Only a vendored-agent has a native file. Belay reports `file` on an agent.
@@ -143,6 +144,7 @@ export function choose(source: Source, item: Construct, target: Target, draft: D
 
 /** Reports target ids in a dictionary of paths that no adapter has. Belay
  * does this one time for each construct, not for each target. */
+// piton: VendoredFiles
 export function checkTargets(source: Source, item: Construct, draft: Draft): void {
   const key = vendoredProperty(item.kind);
   if (key === null) return;
@@ -160,6 +162,7 @@ export function checkTargets(source: Source, item: Construct, draft: Draft): voi
 
 /** Warns when a target does not use its own path, because it reads the copy
  * of the skill that another target writes. */
+// piton: VendoredFiles
 export function reportUnused(source: Source, item: Construct, target: Target, peer: Target, draft: Draft): void {
   const key = vendoredProperty(item.kind);
   if (key === null) return;
@@ -208,6 +211,7 @@ export function unreadable(source: Source, item: Construct, path: string, proble
 
 /** Every file under `folder`, sorted by path. Belay refuses symbolic links,
  * because their targets can be anywhere. */
+// piton: VendoredFiles
 export function readFolder(source: Source, item: Construct, folder: string, draft: Draft): Entry[] | null {
   const key = vendoredProperty(item.kind) ?? "files";
   const site = source.propertySite(item.anchor, key);
@@ -255,6 +259,7 @@ export function readFolder(source: Source, item: Construct, folder: string, draf
 
 /** A construct that a vendored file defines cannot also set other
  * properties: Belay would ignore them without a word. */
+// piton: VendoredFiles
 export function reportConflicts(source: Source, item: Construct, draft: Draft): void {
   const key = vendoredProperty(item.kind) ?? "files";
   for (const [name, value] of item.properties) {
@@ -271,6 +276,7 @@ export function reportConflicts(source: Source, item: Construct, draft: Draft): 
 }
 
 /** Checks that a vendored definition has the identity that Belay gives it. */
+// piton: VendoredFiles
 export function checkIdentity(
   source: Source,
   item: Construct,

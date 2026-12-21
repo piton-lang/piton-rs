@@ -20,8 +20,8 @@ export cli-command Format:
     imports:
         A blank line separates the imports from what follows them. A comment
         directly under the last import goes below the blank line, with the
-        declaration it describes. A comment between two imports stays where it
-        is.
+        declaration it describes. A comment between two imports belongs to the
+        import below it and moves with that import when the imports are sorted.
 
         In a project, unused imports are removed: a name that the file never
         references comes out of its import list, a list left empty takes its

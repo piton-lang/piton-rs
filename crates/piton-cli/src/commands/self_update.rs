@@ -222,14 +222,20 @@ fn replace(fresh: &Path, current: &Path) -> Result<(), String> {
         std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
             .map_err(|error| error.to_string())?;
     }
-    if cfg!(windows) {
-        let old = sibling(current, ".old");
-        let _ = std::fs::remove_file(&old);
-        std::fs::rename(current, &old)
+    let aside = cfg!(windows).then(|| sibling(current, ".old"));
+    if let Some(old) = &aside {
+        let _ = std::fs::remove_file(old);
+        std::fs::rename(current, old)
             .map_err(|error| format!("couldn't move {} aside: {error}", current.display()))?;
     }
     if let Err(error) = std::fs::rename(&staged, current) {
         let _ = std::fs::remove_file(&staged);
+        // The old binary goes back to its name. Thus a failed update leaves
+        // the old piton working.
+        // piton: Cli.selfUpdate
+        if let Some(old) = &aside {
+            let _ = std::fs::rename(old, current);
+        }
         return Err(format!("couldn't replace {}: {error}", current.display()));
     }
     if cfg!(target_os = "macos") {

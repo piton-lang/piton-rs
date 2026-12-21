@@ -13,6 +13,7 @@ import type { Layout as LinkLayout, LinkSpace } from "@piton/plugin";
 import {
   agentPath,
   commandPath,
+  rulePath,
   discovers,
   compiledInstructionRoot,
   skillPath,
@@ -61,6 +62,7 @@ export interface World {
 }
 
 /** Plans the project. */
+// piton: Compilation
 export function plan(world: World): Draft {
   const { source, options } = world;
   const draft = new Draft();
@@ -82,6 +84,7 @@ export function plan(world: World): Draft {
   return draft;
 }
 
+// piton: ConstructComposition
 function collectEmission(world: World, draft: Draft): Emission {
   const { source } = world;
   const exports = source.compilation.exports().filter((anchor) => !source.anchor(anchor).abstract);
@@ -102,6 +105,7 @@ function collectEmission(world: World, draft: Draft): Emission {
     const file = source.file(item.anchor);
     const site = source.anchorSite(item.anchor);
     if (item.project) {
+      // piton: ProjectInstructionBehavior
       // A project instruction goes to the project root. Its keyword gives
       // its place, so its location does not count.
       documentedInstructions.add(item.anchor);
@@ -110,6 +114,7 @@ function collectEmission(world: World, draft: Draft): Emission {
       continue;
     }
     if (instructionRoot === null || !isInstructionSource(file, instructionRoot)) {
+      // piton: OpenDecisions.instructionScope
       // Where a scoped instruction outside instructionRoot goes is an open
       // decision of the specification. Belay says so, and does not guess.
       draft.diagnostics.push(
@@ -125,6 +130,7 @@ function collectEmission(world: World, draft: Draft): Emission {
       continue;
     }
     documentedInstructions.add(item.anchor);
+    // piton: InstructionMapping
     const scope = place(file, instructionRoot, codeRoot, (path) => source.isDirectory(path));
     if (scope === null) {
       draft.diagnostics.push(
@@ -148,6 +154,7 @@ function roots(emission: Emission): number[] {
 
 /** Reports references that Belay cannot compile, and references in
  * metadata. */
+// piton: InterpolationBoundary
 function reportReferences(world: World, emission: Emission, closure: Closure, draft: Draft): void {
   const { source } = world;
   const reported = new Set<string>();
@@ -202,6 +209,7 @@ export function plannedTargets(options: Options): Target[] {
 }
 
 /** How the enabled targets share one project. */
+// piton: Adapter.multipleAdapters
 export class Sharing {
   constructor(
     /** False with one target, or when Belay deploys the trees apart. */
@@ -211,33 +219,59 @@ export class Sharing {
   ) {}
 
   /** Gives true if `target` writes the reference tree. */
+  // piton: Adapter.multipleAdapters.sharedReferences
   ownsReferences(target: Target): boolean {
     return !this.shared || (this.targets.length > 0 && this.targets[0].id === target.id);
   }
 
   /** The enabled target whose skills the tool of `target` already
    * discovers. Then `target` writes no copies, and links to those. */
+  // piton: Adapter.multipleAdapters.discoveredSkills
   skillSource(target: Target): Target | null {
     if (!this.shared) return null;
-    return this.targets.find((peer) => peer.id !== target.id && discovers(target, peer.skillOutput)) ?? null;
-  }
-
-  /** The enabled target whose command skills the tool of `target`
-   * discovers and honours as commands. Then `target` writes none. */
-  commandSource(target: Target): Target | null {
-    if (!this.shared || !target.base.honoursCommandTranslations) return null;
+    // Two tools can discover the skill directory of each other. Then the
+    // target that the configuration lists first writes the skills.
+    const order = (t: Target) => this.targets.findIndex((other) => other.id === t.id);
     return (
       this.targets.find(
-        (peer) => peer.id !== target.id && peer.commandSupport !== "native" && discovers(target, peer.commandOutput),
+        (peer) =>
+          peer.id !== target.id &&
+          discovers(target, peer.skillOutput) &&
+          (!discovers(peer, target.skillOutput) || order(peer) < order(target)),
       ) ?? null
     );
   }
 
+  /** The enabled target whose command skills the tool of `target`
+   * discovers and honours as commands. Then `target` writes none. */
+  // piton: Adapter.multipleAdapters.discoveredSkills
+  commandSource(target: Target): Target | null {
+    if (!this.shared || !target.base.honoursCommandTranslations) return null;
+    return (
+      this.targets.find(
+        (peer) =>
+          peer.id !== target.id &&
+          peer.supportsCommands &&
+          peer.commandSupport !== "native" &&
+          discovers(target, peer.commandOutput),
+      ) ?? null
+    );
+  }
+
+  /** For a target without commands, the enabled target whose command files
+   * a link to a command goes to. */
+  // piton: Adapter.multipleAdapters.unsupportedConstructs
+  commandPeer(target: Target): Target | null {
+    if (!this.shared || target.supportsCommands) return null;
+    return this.targets.find((peer) => peer.id !== target.id && peer.supportsCommands) ?? null;
+  }
+
   /** For a target without agent definitions, the enabled target whose agent
    * files a link to an agent goes to. */
+  // piton: Adapter.multipleAdapters.unsupportedConstructs
   agentSource(target: Target): Target | null {
-    if (!this.shared || target.base.supportsAgents) return null;
-    return this.targets.find((peer) => peer.id !== target.id && peer.base.supportsAgents) ?? null;
+    if (!this.shared || target.supportsAgents) return null;
+    return this.targets.find((peer) => peer.id !== target.id && peer.supportsAgents) ?? null;
   }
 }
 
@@ -264,6 +298,7 @@ function omitted(world: World, anchor: number): string[] {
   return world.constructs.classify(anchor) !== null ? ["description", "prompt"] : [];
 }
 
+// piton: AnchorReferences
 function layout(world: World, target: Target, sharing: Sharing, emission: Emission, closure: Closure): Layout {
   const { source } = world;
   const project = source.project;
@@ -277,9 +312,15 @@ function layout(world: World, target: Target, sharing: Sharing, emission: Emissi
     let path: string;
     if (item.kind === "skill") {
       path = skillPath(sharing.skillSource(target) ?? target, name);
-    } else if (item.kind === "command") {
+    } else if (item.kind === "command" && target.supportsCommands) {
       path = commandPath(sharing.commandSource(target) ?? target, name);
-    } else if (item.kind === "agent" && target.base.supportsAgents) {
+    } else if (item.kind === "command") {
+      // Belay links a command that the target cannot write to the copy of
+      // another tool, or else documents it in the reference tree.
+      const peer = sharing.commandPeer(target);
+      if (peer === null) continue;
+      path = commandPath(sharing.commandSource(peer) ?? peer, name);
+    } else if (item.kind === "agent" && target.supportsAgents) {
       path = agentPath(target, name);
     } else if (item.kind === "agent") {
       // Belay links an agent that the target cannot write to the copy of
@@ -334,6 +375,7 @@ function layout(world: World, target: Target, sharing: Sharing, emission: Emissi
 /** Where one target puts each anchor, as a build lays it out, for a command
  * that cites the compiled output instead of the source. A target that the
  * project does not build gives an error. */
+// piton: BelaySlice.howItWorks
 export function targetLayout(world: World, id: string): { layout: LinkLayout } | { error: string } {
   const targets = plannedTargets(world.options);
   const found = targets.find((target) => target.id === id);
@@ -382,6 +424,8 @@ function buildTarget(
 
   // Constructs.
   const instructions = new Map<string, InstructionSection[]>();
+  // The scope of each glob rule, by the path of the rule.
+  const rules = new Map<string, string>();
   for (const item of emission.constructs) {
     switch (item.kind) {
       case "skill": {
@@ -392,11 +436,25 @@ function buildTarget(
         else renderSkill(context, item, draft);
         break;
       }
+      // piton: Adapter.multipleAdapters.unsupportedConstructs
       case "command":
-        if (sharing.commandSource(target) === null) renderCommand(context, item, draft);
+        if (!target.supportsCommands) {
+          draft.diagnostics.push(
+            warning(
+              "unsupported-construct",
+              `${target.anchorName} has no form that keeps the activation of a command, so the command \`${item.name}\` is left out of its output`,
+              source.anchorSite(item.anchor),
+              {
+                help: `${target.id} still gets everything else; make it a skill if the model may select it there, or build the command for an adapter that supports commands`,
+              },
+            ),
+          );
+        } else if (sharing.commandSource(target) === null) {
+          renderCommand(context, item, draft);
+        }
         break;
       case "agent":
-        if (!target.base.supportsAgents) {
+        if (!target.supportsAgents) {
           draft.diagnostics.push(
             warning(
               "unsupported-construct",
@@ -411,10 +469,29 @@ function buildTarget(
           renderAgent(context, item, draft);
         }
         break;
+      // piton: InstructionBehavior
       case "instruction": {
         const scope = emission.placements.get(item.anchor);
         if (scope === undefined) break;
-        const path = normalize(join(scope, target.instructionFile));
+        const rule = rulePath(target, normalize(scope));
+        if (rule !== null) {
+          // Two scopes can still meet at one rule when a directory name
+          // starts or ends with a hyphen. The rule would merge their guidance.
+          const other = rules.get(rule);
+          if (other !== undefined && other !== normalize(scope)) {
+            draft.diagnostics.push(
+              error(
+                "output-collision",
+                `the scopes \`${other}\` and \`${normalize(scope)}\` both map to the ${target.id} rule \`${rule}\`, which would merge their guidance`,
+                source.anchorSite(item.anchor),
+                { help: "rename a directory so that no name in the scope starts or ends with a hyphen" },
+              ),
+            );
+            break;
+          }
+          rules.set(rule, normalize(scope));
+        }
+        const path = rule ?? normalize(join(scope, target.instructionFile));
         const section = instructionSection(context, item, path);
         const group = instructions.get(path);
         if (group === undefined) instructions.set(path, [section]);
@@ -424,6 +501,7 @@ function buildTarget(
     }
   }
 
+  // piton: BelayPlugin.build
   // Belay writes the Piton fluency reference as a skill. A target does not
   // write it when its tool finds the copy of another target.
   if (sharing.skillSource(target) === null) {
@@ -438,15 +516,20 @@ function buildTarget(
     });
   }
 
+  // piton: BuildGuarantees
   // Belay combines the guidance for one scope into one file for each target,
   // in a stable order: project instructions first, then source path, then
   // declaration order. Thus the same input gives the same bytes.
   const rank = (section: InstructionSection) => (emission.projectInstructions.has(section.anchor) ? 0 : 1);
   for (const [path, sections] of [...instructions.entries()].sort(([a], [b]) => comparePaths(a, b))) {
     sections.sort((a, b) => rank(a) - rank(b) || comparePaths(a.source, b.source) || a.item - b.item);
+    // piton: AntigravityAdapter.instruction.scopedRule
+    // A glob rule applies its guidance to the files of its scope.
+    const scope = rules.get(path);
+    const header = scope === undefined ? "" : `${source.ctx.encode("frontmatter", { trigger: "glob", globs: `${scope}/**` })}\n`;
     draft.push({
       path,
-      contents: `${sections.map((section) => trimEnd(section.text)).join("\n\n")}\n`,
+      contents: `${header}${sections.map((section) => trimEnd(section.text)).join("\n\n")}\n`,
       kind: "instruction",
       target: target.id,
       origin: sections.map((section) => section.name).join(", "),
@@ -455,6 +538,7 @@ function buildTarget(
     });
   }
 
+  // piton: BuildGuarantees
   // Belay reported a reference without a location when it made the closure.
   // Anything else is a gap in the plan, and Belay reports it here.
   const report = space.report();
@@ -491,6 +575,7 @@ function buildTarget(
 /** Each location marker, with the directory that it names, relative to the
  * project root. `instructionRoot` and `codeRoot` fall back to the project root, as
  * the specification says an unconfigured root does. */
+// piton: Belay.specialImports
 function locationMarkers(world: World, target: Target): [string, string][] {
   const project = world.source.project;
   const marker = (name: string) => world.markers[name];

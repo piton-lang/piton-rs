@@ -10,7 +10,7 @@ export abstract anchor PitonPackage as piton-package:
     root:: string
     dependencies:: list:: null: null
 ```
-The name is what the package installs under, and it is separate from the anchor's name because it can be kebab-case, like my-package. Left out, the anchor's own name is used. Package names can't have a `/` in them. Names like `@piton/belay` are only for the packages that come with the compiler.
+The name is what the package installs under, and it is separate from the anchor's name because it can be kebab-case, like my-package. Left out, the anchor's own name is used. Package names can't have a `/`, a `\` or a `:` in them, and can't be only dots. Names like `@piton/belay` are only for the packages that come with the compiler.
 and in piton.config.pi
 ```piton fragment
 packages:

@@ -1,7 +1,7 @@
 //! `piton untether` — make an installed package part of the project source.
 //!
-//! Piton manages an installed package. `piton update` replaces it. After a
-//! person edits the files, `piton update` refuses to replace it. An untether
+//! Piton manages an installed package. `piton tether --reinstall` replaces it. After a
+//! person edits the files, the reinstall refuses to replace it. An untether
 //! stops this management. The package moves from `tethers/` into the source
 //! root. There it is usual project source, and no command overwrites it. The
 //! command changes each import of the package to the new location.
@@ -19,6 +19,17 @@ use crate::packages::{self as ops, Failure};
 use crate::{project, report, EXIT_ERRORS, EXIT_SUCCESS};
 
 pub fn run(name: &str, rename: Option<&str>, no_rewrite: bool) -> u8 {
+    // A name or an `--as` segment with `..` or a root moves a directory
+    // that is not the package, or moves the package out of `untethered/`.
+    if let Some(problem) = packages::validate_name(name) {
+        report::fail(problem);
+        return EXIT_ERRORS;
+    }
+    if let Some(problem) = rename.and_then(validate_destination) {
+        report::fail(problem);
+        report::help("give `--as` a name, or names that `/` separates, below untethered/");
+        return EXIT_ERRORS;
+    }
     let (configured, _) = project::current();
     let from = packages::package_directory(&configured.root, name);
     if !from.is_dir() {
@@ -34,7 +45,7 @@ pub fn run(name: &str, rename: Option<&str>, no_rewrite: bool) -> u8 {
 
     let adopted = rename.unwrap_or(name);
     let mut to = configured.source_root.join(packages::UNTETHERED);
-    for segment in adopted.split('/').filter(|segment| !segment.is_empty()) {
+    for segment in adopted.split('/') {
         to.push(segment);
     }
     if to.exists() {
@@ -117,6 +128,16 @@ pub fn run(name: &str, rename: Option<&str>, no_rewrite: bool) -> u8 {
     report_managed(&configured, &sites, name);
 
     EXIT_SUCCESS
+}
+
+/// Examines the `--as` value. Each segment between `/` must be a valid
+/// package name. Thus the destination stays below `untethered/`.
+// piton: Untether.namedArguments
+fn validate_destination(rename: &str) -> Option<String> {
+    rename
+        .split('/')
+        .find_map(packages::validate_name)
+        .map(|problem| format!("`--as {rename}` is not a location below untethered/: {problem}"))
 }
 
 /// Reports imports in a different installed package.

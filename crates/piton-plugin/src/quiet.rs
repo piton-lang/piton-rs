@@ -51,6 +51,7 @@ impl Services for Quiet {
 /// Plans each plugin build that the project enabled. When a plugin fails, or
 /// makes a plan that is not correct, the configuration shows an error. The
 /// other plugins continue to plan.
+// piton: PluginBuild.planOnly
 pub fn plan(project: &Project, parses: &Arc<ParseCache>) -> Vec<PluginPlan> {
     if project.config_path.is_none() {
         return Vec::new();

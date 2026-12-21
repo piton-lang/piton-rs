@@ -17,8 +17,7 @@ from ./Slice import Slice
 from ./package-management import
     Remove,
     Tether,
-    Untether,
-    Update
+    Untether
 
 export anchor Cli:
     description:
@@ -45,13 +44,14 @@ export anchor Cli:
 
     version:
         piton --version, and the version the language server reports to an
-        editor, is the version the edge build publishes the commit as. The major
-        and minor come from Cargo.toml, and the patch is the number of commits
-        after the commit that last changed that version. That commit is X.Y.0,
-        so the patch starts at zero again after each major or minor change. A
-        local build of a commit reports what its release does, like 0.2.5. A
-        build that sets PITON_VERSION uses that instead. Without git, or outside
-        a checkout, it is the version in Cargo.toml.
+        editor and the MCP server to an agent, is the version the edge build
+        publishes the commit as. The major and minor come from Cargo.toml, and
+        the patch is the number of commits after the commit that last changed
+        that version. That commit is X.Y.0, so the patch starts at zero again
+        after each major or minor change. A local build of a commit reports what
+        its release does, like 0.2.5. A build that sets PITON_VERSION uses that
+        instead. Without git, or outside a checkout, it is the version in
+        Cargo.toml.
 
     selfUpdate:
         piton --update replaces the piton that runs with the latest release,
@@ -70,8 +70,14 @@ export anchor Cli:
         missing when none is installed.
 
         --update is a flag of piton itself, not a command, and takes no command
-        with it. It is not @{Update}, which updates the project's packages and
-        never the piton binary.
+        with it. It is not `piton tether --reinstall` (see @{Tether}), which
+        reinstalls the project's packages and never the piton binary.
+
+    sourceFiles:
+        A command given a directory reads the .pi files below it. It doesn't
+        follow a symbolic link to a directory, so a link that loops, or a second
+        name for a directory, never gives a file twice. A link to a file is
+        read.
 
     withoutCommand:
         `piton` alone opens @{Chat}, as `piton chat` does, when stdin and stdout
@@ -100,7 +106,6 @@ export anchor Cli:
         - @{Source}
         - @{Tether}
         - @{Untether}
-        - @{Update}
 
     pluginCommands:
         Plugins add commands of their own, listed in `piton --help` beside

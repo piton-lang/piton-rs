@@ -23,7 +23,7 @@ check: Only check the files, and report problems.  Don't write.
 
 ## Imports
 
-A blank line separates the imports from what follows them. A comment directly under the last import goes below the blank line, with the declaration it describes. A comment between two imports stays where it is.
+A blank line separates the imports from what follows them. A comment directly under the last import goes below the blank line, with the declaration it describes. A comment between two imports belongs to the import below it and moves with that import when the imports are sorted.
 In a project, unused imports are removed: a name that the file never references comes out of its import list, a list left empty takes its line with it, and a `use` whose keywords the file never uses goes, as does a repeated `use`. It is the same set the language server reports as unused and its organize imports action removes. Star exports and exports stay, since they are what a module publishes.
 A file with an error keeps every import. An import that does not resolve looks unused, but a package not yet tethered or a mistyped path can be the cause, and removing it would lose what the author meant. piton.config.pi keeps its imports too. Without a project, and for `piton format -` and the editor's format on save, imports are sorted but none are removed: one file alone cannot tell what is used, and a save must not take away an import the author is about to use.
 

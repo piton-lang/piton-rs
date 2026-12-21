@@ -52,6 +52,8 @@ export interface Adapter {
   offersOneCopy: boolean;
   /** False if the tool has no agent definition in a project. */
   supportsAgents: boolean;
+  /** False if the tool has no form that keeps the activation of a command. */
+  supportsCommands: boolean;
   agentOptions: NativeOption[];
   skillOptions: NativeOption[];
   commandOptions: NativeOption[];
@@ -64,6 +66,12 @@ export interface Adapter {
   instructionOverride: string | null;
   /** False if the tool does not load nested instruction files at startup. */
   loadsNestedInstructions: boolean;
+  /** The directory of glob rules that hold scoped instructions, if the tool
+   * reads no nested instruction file. Then a scoped instruction does not
+   * need a nested file. */
+  ruleRoot: string | null;
+  /** The largest rule file that the tool reads, in bytes. */
+  ruleByteLimit: number | null;
 }
 
 const text: OptionRule = { kind: "text" };
@@ -78,6 +86,7 @@ const CLAUDE_TEXT_OPTIONS: NativeOption[] = [
 
 /** Claude Code. A command becomes a skill with an `x-` prefix, and the model
  * does not invoke it. */
+// piton: ClaudeCodeAdapter
 const CLAUDE_CODE: Adapter = {
   targetId: "claude-code",
   exportName: "ClaudeCodeAdapter",
@@ -94,6 +103,7 @@ const CLAUDE_CODE: Adapter = {
   honoursCommandTranslations: false,
   offersOneCopy: false,
   supportsAgents: true,
+  supportsCommands: true,
   agentOptions: [
     { name: "tools", rule: textOrList },
     { name: "model", rule: text },
@@ -105,10 +115,13 @@ const CLAUDE_CODE: Adapter = {
   instructionByteLimit: null,
   instructionOverride: null,
   loadsNestedInstructions: true,
+  ruleRoot: null,
+  ruleByteLimit: null,
 };
 
 /** Codex. A command becomes a skill that only the user invokes, and a policy
  * file in a separate file says so. */
+// piton: CodexAdapter
 const CODEX: Adapter = {
   targetId: "codex",
   exportName: "CodexAdapter",
@@ -125,6 +138,7 @@ const CODEX: Adapter = {
   honoursCommandTranslations: false,
   offersOneCopy: false,
   supportsAgents: true,
+  supportsCommands: true,
   agentOptions: [
     { name: "model", rule: text },
     { name: "model_reasoning_effort", rule: oneOf("minimal", "low", "medium", "high", "xhigh") },
@@ -138,10 +152,13 @@ const CODEX: Adapter = {
   instructionByteLimit: 32 * 1024,
   instructionOverride: "AGENTS.override.md",
   loadsNestedInstructions: true,
+  ruleRoot: null,
+  ruleByteLimit: null,
 };
 
 /** OpenCode. Commands are native. The tool also discovers the skill
  * directories of Claude Code and Codex. */
+// piton: OpenCodeAdapter
 const OPENCODE: Adapter = {
   targetId: "opencode",
   exportName: "OpenCodeAdapter",
@@ -158,6 +175,7 @@ const OPENCODE: Adapter = {
   honoursCommandTranslations: false,
   offersOneCopy: false,
   supportsAgents: true,
+  supportsCommands: true,
   agentOptions: [
     { name: "mode", rule: oneOf("primary", "subagent", "all") },
     { name: "model", rule: providerModel },
@@ -173,11 +191,14 @@ const OPENCODE: Adapter = {
   instructionByteLimit: null,
   instructionOverride: null,
   loadsNestedInstructions: false,
+  ruleRoot: null,
+  ruleByteLimit: null,
 };
 
 /** Muse Code. It reads AGENTS.md and the skill directories of Codex and
  * Claude Code, and it honours their command translations. It has no agent
  * definition in a project. */
+// piton: MuseAdapter
 const MUSE: Adapter = {
   targetId: "muse",
   exportName: "MuseAdapter",
@@ -195,6 +216,7 @@ const MUSE: Adapter = {
   honoursCommandTranslations: true,
   offersOneCopy: true,
   supportsAgents: false,
+  supportsCommands: true,
   agentOptions: [],
   skillOptions: [],
   commandOptions: [],
@@ -203,10 +225,49 @@ const MUSE: Adapter = {
   instructionByteLimit: null,
   instructionOverride: null,
   loadsNestedInstructions: true,
+  ruleRoot: null,
+  ruleByteLimit: null,
+};
+
+/** Google Antigravity, which the agy CLI runs. It reads AGENTS.md only at the
+ * workspace and above, so a scoped instruction becomes a glob rule. It has no
+ * form that keeps the activation of a command. */
+// piton: AntigravityAdapter
+const ANTIGRAVITY: Adapter = {
+  targetId: "antigravity",
+  exportName: "AntigravityAdapter",
+  root: ".agents",
+  instructionFile: "AGENTS.md",
+  referenceRoot: ".agents/reference",
+  skillRoot: ".agents/skills",
+  agentRoot: ".agents/agents",
+  commandRoot: ".agents/skills",
+  commandSupport: "translated-skill",
+  agentFormat: "markdown-named",
+  documentationChecked: "2026-12-21",
+  discoveredSkillRoots: [".agents/skills"],
+  honoursCommandTranslations: false,
+  offersOneCopy: true,
+  supportsAgents: true,
+  supportsCommands: false,
+  agentOptions: [
+    { name: "model", rule: oneOf("inherit", "flash", "pro") },
+    { name: "tools", rule: textOrList },
+    { name: "commandExecutionPolicy", rule: oneOf("off", "auto", "eager", "sandbox") },
+  ],
+  skillOptions: [],
+  commandOptions: [],
+  descriptionRequired: ["skill", "agent"],
+  descriptionRange: [1, 1024],
+  instructionByteLimit: null,
+  instructionOverride: null,
+  loadsNestedInstructions: false,
+  ruleRoot: ".agents/rules",
+  ruleByteLimit: 24_000,
 };
 
 /** Every adapter, in the order that diagnostics list them. */
-export const ADAPTERS: Adapter[] = [CLAUDE_CODE, CODEX, OPENCODE, MUSE];
+export const ADAPTERS: Adapter[] = [CLAUDE_CODE, CODEX, OPENCODE, MUSE, ANTIGRAVITY];
 
 /** The adapter with this target id, if one exists. */
 export function adapterFor(target: string): Adapter | null {
@@ -233,6 +294,14 @@ export interface Target {
   defaultMode: string | null;
   documentationChecked: string;
   instructionByteLimit: number | null;
+  /** False if the tool has no form that keeps the activation of a command. */
+  supportsCommands: boolean;
+  /** False if the tool has no agent definition in a project. */
+  supportsAgents: boolean;
+  /** The directory of glob rules that hold scoped instructions, or null. */
+  ruleRoot: string | null;
+  /** The largest rule file that the tool reads, in bytes. */
+  ruleByteLimit: number | null;
 }
 
 /** A target with only the facts of an adapter. */
@@ -256,6 +325,10 @@ export function builtinTarget(base: Adapter): Target {
     defaultMode: base.agentFormat === "markdown-filename-identity" ? "subagent" : null,
     documentationChecked: base.documentationChecked,
     instructionByteLimit: base.instructionByteLimit,
+    supportsCommands: base.supportsCommands,
+    supportsAgents: base.supportsAgents,
+    ruleRoot: base.ruleRoot,
+    ruleByteLimit: base.ruleByteLimit,
   };
 }
 
@@ -291,6 +364,7 @@ export function plain(value: Json | undefined): string | null {
 
 /** A target from the resolved properties of an adapter anchor. Each fact
  * that the anchor states replaces the fact of the adapter. */
+// piton: Adapter
 export function targetFromAnchor(base: Adapter, anchorName: string, properties: Record<string, Json>): Target {
   const target = builtinTarget(base);
   target.anchorName = anchorName;
@@ -317,13 +391,21 @@ export function targetFromAnchor(base: Adapter, anchorName: string, properties: 
   target.agentOutput = template("agent", "output") ?? target.agentOutput;
   const support = textAt("command", "support");
   if (support !== null) {
+    target.supportsCommands = support !== "unsupported";
     target.commandSupport =
-      trim(support) === "native"
+      support === "native"
         ? "native"
         : target.policyOutput !== null
           ? "translated-skill-with-policy"
           : "translated-skill";
   }
+  const agentSupport = textAt("agent", "support");
+  if (agentSupport !== null) target.supportsAgents = agentSupport !== "unsupported";
+  // The rule output names its directory before `/<scope>.md`.
+  const rule = /(\S+)\/<scope>\.md/.exec(textAt("instruction", "scopedRule", "output") ?? "");
+  if (rule !== null) target.ruleRoot = rule[1];
+  const ruleLimit = byteCount(lookup(properties, ["instruction", "ruleByteLimit"]));
+  if (ruleLimit !== null) target.ruleByteLimit = ruleLimit;
   if (target.agentOutput.endsWith(".toml")) {
     target.agentFormat = "toml";
   } else {
@@ -337,11 +419,21 @@ export function targetFromAnchor(base: Adapter, anchorName: string, properties: 
   return target;
 }
 
+/** A number of bytes: a number, or the first number before `bytes` in a
+ * text, like "at most 24,000 bytes". */
+function byteCount(value: Json | undefined): number | null {
+  if (typeof value === "number") return Number.isInteger(value) && value > 0 ? value : null;
+  if (typeof value !== "string") return null;
+  const found = /(\d{1,3}(?:,\d{3})+|\d+)\s*bytes/.exec(value);
+  return found === null ? null : Number(found[1].replaceAll(",", ""));
+}
+
 function hasKey(value: Json, key: string): boolean {
   return value !== null && typeof value === "object" && member(value, key) !== undefined;
 }
 
 /** The compiled instruction tree of a target. */
+// piton: CompiledInstructionsReference
 export function compiledInstructionRoot(target: Target): string {
   return `${target.referenceRoot}/instructions`;
 }
@@ -350,11 +442,30 @@ export function skillPath(target: Target, name: string): string {
   return target.skillOutput.replaceAll("<name>", name);
 }
 
+/** The glob rule that holds the scoped instructions of `scope` for a
+ * target with a rule root, or null. Each hyphen of the scope is doubled and
+ * each slash becomes one hyphen, so `a/b` and `a-b` get different rules. */
+// piton: AntigravityAdapter.instruction.scopedRule
+export function rulePath(target: Target, scope: string): string | null {
+  const root = target.ruleRoot;
+  if (root === null || scope === "") return null;
+  const name = scope.replace(/\/+$/, "").replaceAll("-", "--").replaceAll("/", "-");
+  return `${root}/${name}.md`;
+}
+
+/** True if the tool reads a scoped instruction only when a configuration
+ * names its file: it loads no nested file, and it has no rules. */
+export function needsConfiguredInstructions(target: Target): boolean {
+  return !target.base.loadsNestedInstructions && target.ruleRoot === null;
+}
+
 /** The output path of a command, for a name without its `x-` prefix. */
+// piton: CommandBehavior
 export function commandPath(target: Target, name: string): string {
   return target.commandOutput.replaceAll("<name>", name);
 }
 
+// piton: CodexAdapter.command.policyOutput
 export function policyPath(target: Target, name: string): string | null {
   return target.policyOutput === null ? null : target.policyOutput.replaceAll("<name>", name);
 }
@@ -364,6 +475,7 @@ export function agentPath(target: Target, name: string): string {
 }
 
 /** The native options that a target accepts for one construct. */
+// piton: Adapter.metadata
 export function optionsFor(target: Target, kind: ConstructKind): NativeOption[] {
   switch (kind) {
     case "skill":
@@ -383,6 +495,7 @@ export function requiresDescription(target: Target, kind: ConstructKind): boolea
 
 /** Gives true if the tool of the target discovers `path`, the SKILL.md of a
  * skill, in a directory that other adapters can write. */
+// piton: Adapter.multipleAdapters.discoveredSkills
 export function discovers(target: Target, path: string): boolean {
   return target.base.discoveredSkillRoots.some((root) => path.startsWith(`${root}/`));
 }

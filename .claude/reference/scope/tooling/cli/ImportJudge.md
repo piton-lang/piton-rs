@@ -21,4 +21,4 @@ Without it, or when it fails or is too slow, the whole list goes to the author, 
 
 ## Implementation
 
-crates/piton-chat/src/import/judge.rs
+crates/piton-chat-core/src/import/judge.rs

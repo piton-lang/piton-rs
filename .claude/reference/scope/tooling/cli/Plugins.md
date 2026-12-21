@@ -25,4 +25,5 @@ The outcome is how many plugins the project has. Before it, problems: the config
 
 ```
 success: 0
+errors: 1
 ```

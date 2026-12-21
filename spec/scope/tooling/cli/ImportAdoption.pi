@@ -75,4 +75,4 @@ export anchor ImportAdoption:
             hand wins: the author reads a file again before it edits it. A
             specification with errors must be corrected first.
         - The state names the project. A state of another project is not used.
-    implementation: crates/piton-chat/src/import/turn.rs
+    implementation: crates/piton-chat-core/src/import/turn.rs

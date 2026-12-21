@@ -7,8 +7,8 @@ export cli-command AgentCli:
 
     positionalArguments:
         agent:
-            Which agent to run [ claude | codex | opencode | muse ], claude by
-            default
+            Which agent to run [ claude | codex | opencode | muse | agy ],
+            claude by default; agy is the Antigravity CLI
         args: Anything after the agent is passed through to it
 
     namedArguments:
@@ -52,9 +52,9 @@ export cli-command AgentCli:
         skill the build wrote, looked for first in the tool's own skill
         directory and then in the other adapters', so a tool can also load it as
         a skill. When no build wrote the skill, the line names a temporary file
-        that holds the reference. Codex and Muse get the short prompt. Claude
-        and OpenCode read the full prompt from a temporary file. --print-fluency
-        prints the full prompt for every tool.
+        that holds the reference. Codex, Muse and agy get the short prompt.
+        Claude and OpenCode read the full prompt from a temporary file.
+        --print-fluency prints the full prompt for every tool.
 
     launch:
         description:
@@ -80,6 +80,11 @@ export cli-command AgentCli:
         muse:
             muse -c run.developer_prompt=<short prompt as a JSON string>. Muse
             has no documented option that adds a developer prompt from a file.
+        agy:
+            agy -i <short prompt>. agy has no option that adds instructions, and
+            its settings name no instruction file, so the short prompt is the
+            first message of an interactive session. A --message follows the
+            prompt in that message.
         tooLarge:
             An argument or environment value too large for the operating system
             is refused before the tool starts, with an error that names its size
@@ -95,9 +100,9 @@ export cli-command AgentCli:
             Every tool that lets an agent be chosen also lets its model be
             chosen. `--model` names the model, and the tool is given it with its
             own option: claude --model <model>, codex -c model=<model as a TOML
-            string>, opencode --model <provider/model>, and muse --model
-            <model>. They go with the prompt options, so a subcommand that takes
-            those takes the model too.
+            string>, opencode --model <provider/model>, muse --model <model>,
+            and agy --model <model>. They go with the prompt options, so a
+            subcommand that takes those takes the model too.
         listing:
             When no model is given, the models of the tool are listed. On a
             terminal they are a menu, with Default model first, which keeps the
@@ -131,6 +136,7 @@ export cli-command AgentCli:
             muse:
                 Muse has no command that lists its catalog, so the list is the
                 catalog id its help names, muse-spark-1.3.
+            agy: The first column of the lines agy models prints.
             failure:
                 A tool that is not on PATH, or whose listing fails, lists no
                 models, and the note says so.

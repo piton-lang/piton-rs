@@ -293,33 +293,40 @@ pub fn render(diagnostic: &Diagnostic, source: Option<&str>, root: Option<&Path>
     if let Some(src) = source {
         let index = LineIndex::new(src);
         let (line, col) = index.line_col(diagnostic.span.start);
+        let start = index.line_start(line).unwrap_or(src.len()).min(src.len());
+        let end = index
+            .line_start(line + 1)
+            .unwrap_or(src.len())
+            .min(src.len())
+            .max(start);
+        let text = src
+            .get(start..end)
+            .unwrap_or_default()
+            .trim_end_matches(['\n', '\r']);
+        // piton: Check.description
+        // The column counts characters, not bytes. The caret mark uses the
+        // display width, so that it lines up under wide characters.
+        let col = floor_char_boundary(text, col);
+        let before = &text[..col];
         out.push_str(&format!(
             "{}: {}:{}:{}: {} [{}]\n",
             diagnostic.severity,
             path,
             line + 1,
-            col + 1,
+            before.chars().count() + 1,
             diagnostic.message,
             diagnostic.code
         ));
-        if let Some(start) = index.line_start(line) {
-            let end = index
-                .line_start(line + 1)
-                .unwrap_or(src.len())
-                .min(src.len());
-            let text = src[start..end].trim_end_matches(['\n', '\r']);
+        if index.line_start(line).is_some() {
             let number = format!("{}", line + 1);
             out.push_str(&format!("  {} | {}\n", number, text));
-            let width = diagnostic.span.len().max(1);
-            let caret_col = text
-                .char_indices()
-                .take_while(|(i, _)| *i < col)
-                .count();
+            let marked_end = floor_char_boundary(text, col + diagnostic.span.len());
+            let marked = display_width(&text[col..marked_end]).max(1);
             out.push_str(&format!(
                 "  {} | {}{}\n",
                 " ".repeat(number.len()),
-                " ".repeat(caret_col),
-                "^".repeat(width.min(text.len().saturating_sub(caret_col).max(1)))
+                " ".repeat(display_width(before)),
+                "^".repeat(marked)
             ));
         }
     } else {
@@ -344,6 +351,23 @@ pub fn render(diagnostic: &Diagnostic, source: Option<&str>, root: Option<&Path>
     out
 }
 
+/// The largest char boundary of `text` that is not after `index`.
+fn floor_char_boundary(text: &str, index: usize) -> usize {
+    let mut index = index.min(text.len());
+    while !text.is_char_boundary(index) {
+        index -= 1;
+    }
+    index
+}
+
+/// The number of terminal columns that `text` fills. A character without a
+/// defined width, for example a tab, fills one column.
+fn display_width(text: &str) -> usize {
+    text.chars()
+        .map(|c| unicode_width::UnicodeWidthChar::width(c).unwrap_or(1))
+        .sum()
+}
+
 fn display_path(path: &Path, root: Option<&Path>) -> String {
     match root.and_then(|r| path.strip_prefix(r).ok()) {
         Some(rel) => rel.display().to_string(),
@@ -362,6 +386,20 @@ mod tests {
         assert_eq!(index.line_col(3), (1, 0));
         assert_eq!(index.line_col(6), (2, 0));
         assert_eq!(index.line_col(7), (3, 0));
+    }
+
+    #[test]
+    fn columns_count_characters_and_carets_follow_the_display_width() {
+        let source = "a: ééé {x}\nb: 日本 {y}\n";
+        let first = Diagnostic::error("e", "m", "t.pi", Span::new(10, 13));
+        let rendered = render(&first, Some(source), None);
+        assert!(rendered.starts_with("error: t.pi:1:8: m [e]\n"), "{rendered}");
+        assert!(rendered.ends_with("\n    |        ^^^\n"), "{rendered}");
+        let second = Diagnostic::error("e", "m", "t.pi", Span::new(24, 27));
+        let rendered = render(&second, Some(source), None);
+        assert!(rendered.starts_with("error: t.pi:2:7: m [e]\n"), "{rendered}");
+        // Each of the two wide characters fills two columns.
+        assert!(rendered.ends_with("\n    |         ^^^\n"), "{rendered}");
     }
 
     #[test]

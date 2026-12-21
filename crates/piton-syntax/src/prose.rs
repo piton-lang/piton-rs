@@ -55,6 +55,7 @@ pub fn scan_line(text: &str, base: usize, file: &Path) -> (ProseLine, Vec<Diagno
                 run += 1;
             }
             i += run;
+            // piton: Escaping.stacking
             if run >= 2 {
                 for _ in 0..run - 1 {
                     buffer.push('\\');
@@ -118,12 +119,23 @@ pub fn scan_line(text: &str, base: usize, file: &Path) -> (ProseLine, Vec<Diagno
                         continue;
                     }
                     None => {
-                        diagnostics.push(Diagnostic::error(
-                            "unterminated-interpolation",
-                            format!("`{}` is never closed", sigil.prefix()),
-                            file,
-                            Span::new(base + bytes[i].0, base + text.len()),
-                        ));
+                        // A quote that does not close hides the closing brace.
+                        // Thus the report names the quote, which is the real mistake.
+                        let diagnostic = match open_quote(&bytes, open) {
+                            Some(quote) => Diagnostic::error(
+                                "unterminated-string",
+                                "this string is never closed with a `\"`",
+                                file,
+                                Span::new(base + bytes[quote].0, base + text.len()),
+                            ),
+                            None => Diagnostic::error(
+                                "unterminated-interpolation",
+                                format!("`{}` is never closed", sigil.prefix()),
+                                file,
+                                Span::new(base + bytes[i].0, base + text.len()),
+                            ),
+                        };
+                        diagnostics.push(diagnostic);
                     }
                 }
             }
@@ -133,6 +145,22 @@ pub fn scan_line(text: &str, base: usize, file: &Path) -> (ProseLine, Vec<Diagno
         i += 1;
     }
 
+    // piton: Escaping.description
+    // An escape is a wrapper. Thus an opening `\ ` with no closing ` \` on the
+    // same line is an error. The text after it stays literal.
+    if literal {
+        if let Some(opening) = escapes.last() {
+            diagnostics.push(
+                Diagnostic::error(
+                    "unterminated-escape",
+                    "this escape is never closed with ` \\`",
+                    file,
+                    *opening,
+                )
+                .with_help("close the escape on the same line, or use `\\\\` for a backslash"),
+            );
+        }
+    }
     flush(&mut buffer, &mut segments, literal);
 
     (
@@ -197,11 +225,31 @@ fn matching_brace(bytes: &[(usize, char)], open: usize) -> Option<usize> {
     None
 }
 
+/// The index of a quote after `open` that does not close before the end of
+/// the line, if there is one.
+fn open_quote(bytes: &[(usize, char)], open: usize) -> Option<usize> {
+    let mut start: Option<usize> = None;
+    let mut i = open;
+    while i < bytes.len() {
+        let ch = bytes[i].1;
+        if start.is_some() && ch == '\\' {
+            i += 2;
+            continue;
+        }
+        if ch == '"' {
+            start = if start.is_some() { None } else { Some(i) };
+        }
+        i += 1;
+    }
+    start
+}
+
 /// Splits a source line into code and a comment.
 ///
 /// A comment must be on a line of its own. A line is a comment when its first
 /// non-whitespace characters are `//`. In all other locations, `//` is usual
 /// text. Thus `url: https://example.com // note` keeps all of the text as the value.
+// piton: Comments.comments
 pub fn split_comment(line: &str) -> (&str, Option<&str>) {
     let offset = line.len() - line.trim_start().len();
     if line[offset..].starts_with("//") {

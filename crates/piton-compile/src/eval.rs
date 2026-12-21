@@ -23,6 +23,7 @@ use crate::resolve::Resolution;
 use crate::store::{Slot, Store, Symbol, VariableId};
 
 /// The location from which the evaluator evaluates an expression.
+// piton: SelfReference.description
 #[derive(Debug, Clone, Copy)]
 struct Context {
     module: ModuleId,
@@ -57,6 +58,10 @@ struct Evaluated {
     /// A coerced literal keeps its source text exactly. Thus `x:: string: 1.0` is
     /// "1.0", but the number that the evaluator read prints as `1`.
     literal: Option<String>,
+    /// True when the evaluation of the value reported an error. The value is
+    /// then `null`. An operation on a failed value gives a failed value and
+    /// reports nothing more. Thus one mistake gives one error.
+    failed: bool,
 }
 
 impl Evaluated {
@@ -65,6 +70,7 @@ impl Evaluated {
             value,
             quoted: false,
             literal: None,
+            failed: false,
         }
     }
 
@@ -73,9 +79,23 @@ impl Evaluated {
             value,
             quoted: true,
             literal: None,
+            failed: false,
+        }
+    }
+
+    /// The result of an evaluation that reported an error.
+    fn failed() -> Evaluated {
+        Evaluated {
+            failed: true,
+            ..Evaluated::plain(Value::Null)
         }
     }
 }
+
+/// The largest number of values that can read each other in one chain, for
+/// example `b: {a}`, `c: {b}` and so on. A longer chain is an error. Without a
+/// limit, the evaluation can overflow the stack.
+const MAX_EVALUATION_DEPTH: usize = 100;
 
 /// A value that evaluation can read. This is a property as one anchor sees it, or a
 /// top-level variable.
@@ -102,6 +122,9 @@ pub struct Outcome {
     /// found the problem. A later evaluation that uses the value of the item
     /// again uses the diagnostic again too.
     pub diagnostics: Vec<(Option<Read>, Diagnostic)>,
+    /// The items whose evaluation failed with an error. Each one has the value
+    /// `null`. A read of one of them reports no second error.
+    pub failed: HashSet<Read>,
 }
 
 /// The values of an evaluation before, and the items whose values are old.
@@ -115,6 +138,8 @@ pub struct Reuse<'a> {
     /// the value of the evaluation before.
     pub dirty_anchors: &'a HashSet<AnchorId>,
     pub dirty_variables: &'a HashSet<VariableId>,
+    /// The items whose evaluation before failed. See [`Outcome::failed`].
+    pub failed: &'a HashSet<Read>,
 }
 
 /// Evaluates each anchor and variable in the resolution.
@@ -137,6 +162,9 @@ pub fn evaluate_again(resolution: &Resolution, reuse: &Reuse<'_>) -> Outcome {
             outcome.reads.entry(frame.clone()).or_default().extend(reads.iter().cloned());
         }
     }
+    outcome
+        .failed
+        .extend(reuse.failed.iter().filter(|item| !is_dirty(reuse, item)).cloned());
     let kept = reuse
         .diagnostics
         .iter()
@@ -156,20 +184,12 @@ fn is_dirty(reuse: &Reuse<'_>, item: &Read) -> bool {
 }
 
 fn run<'a>(resolution: &'a Resolution, reuse: Option<&'a Reuse<'a>>) -> Outcome {
-    let mut evaluator = Evaluator {
-        resolution,
-        properties: HashMap::new(),
-        property_stack: Vec::new(),
-        variables: HashMap::new(),
-        variable_stack: Vec::new(),
-        anchors: HashMap::new(),
-        reads: Reads::new(),
-        frames: Vec::new(),
-        muted: Vec::new(),
-        diagnostics: Vec::new(),
-        stored: false,
-        reuse,
-    };
+    let mut evaluator = Evaluator::new(resolution, reuse, false);
+    if let Some(reuse) = reuse {
+        evaluator
+            .failed
+            .extend(reuse.failed.iter().filter(|item| !is_dirty(reuse, item)).cloned());
+    }
 
     for index in 0..resolution.store.variables.len() {
         evaluator.variable_value(VariableId(index as u32));
@@ -179,12 +199,14 @@ fn run<'a>(resolution: &'a Resolution, reuse: Option<&'a Reuse<'a>>) -> Outcome 
         let properties = evaluator.anchor_properties(id);
         evaluator.anchors.insert(id, properties);
     }
+    evaluator.break_copy_cycles();
 
     Outcome {
         anchors: evaluator.anchors,
         variables: evaluator.variables,
         reads: evaluator.reads,
         diagnostics: evaluator.diagnostics,
+        failed: evaluator.failed,
     }
 }
 
@@ -193,9 +215,17 @@ struct Evaluator<'a> {
     /// A cache with the derived anchor as its key. The reason is that `self` changes
     /// the value of a property.
     properties: HashMap<(AnchorId, String), Value>,
-    property_stack: Vec<(AnchorId, String)>,
+    /// The properties that the evaluator evaluates now, in order. A set finds
+    /// a cycle without a walk along a long chain.
+    property_stack: IndexSet<(AnchorId, String)>,
     variables: HashMap<VariableId, Value>,
-    variable_stack: Vec<VariableId>,
+    variable_stack: IndexSet<VariableId>,
+    /// The number of errors that the evaluator reported up to now.
+    errors: usize,
+    /// True after the first report of a chain that is too long.
+    too_deep_reported: bool,
+    /// See [`Outcome::failed`].
+    failed: HashSet<Read>,
     anchors: HashMap<AnchorId, std::sync::Arc<Properties>>,
     reads: Reads,
     /// The items that the evaluator evaluates now, with the innermost item last. Thus
@@ -216,6 +246,52 @@ struct Evaluator<'a> {
 }
 
 impl<'a> Evaluator<'a> {
+    fn new(resolution: &'a Resolution, reuse: Option<&'a Reuse<'a>>, stored: bool) -> Evaluator<'a> {
+        Evaluator {
+            resolution,
+            properties: HashMap::new(),
+            property_stack: IndexSet::new(),
+            variables: HashMap::new(),
+            variable_stack: IndexSet::new(),
+            errors: 0,
+            too_deep_reported: false,
+            failed: HashSet::new(),
+            anchors: HashMap::new(),
+            reads: Reads::new(),
+            frames: Vec::new(),
+            muted: Vec::new(),
+            diagnostics: Vec::new(),
+            stored,
+            reuse,
+        }
+    }
+
+    /// True when the chain of values that read each other is at its limit.
+    /// Then the evaluator reports an error at `span` and does not go deeper.
+    fn too_deep(&mut self, module: ModuleId, span: Span) -> bool {
+        if self.property_stack.len() + self.variable_stack.len() < MAX_EVALUATION_DEPTH {
+            return false;
+        }
+        // piton: Expressions.description
+        // Each long chain stops at the limit. All of them have the same cause.
+        // Thus the evaluator reports only the first one. The report has no item.
+        // Thus an evaluation after an edit evaluates all items again.
+        self.errors += 1;
+        if !self.too_deep_reported {
+            self.too_deep_reported = true;
+            let diagnostic = Diagnostic::error(
+                "too-deep",
+                format!(
+                    "more than {MAX_EVALUATION_DEPTH} values read each other in one chain; the compiler stops here"
+                ),
+                self.path(module),
+                span,
+            );
+            self.diagnostics.push((None, diagnostic));
+        }
+        true
+    }
+
     /// Records that the current item read `read`.
     fn note(&mut self, read: Read) {
         if self.muted.last() == Some(&self.frames.len()) {
@@ -239,6 +315,9 @@ impl<'a> Evaluator<'a> {
 
     /// Records a diagnostic, with the item that the evaluator evaluates now.
     fn report(&mut self, diagnostic: Diagnostic) {
+        if diagnostic.is_error() {
+            self.errors += 1;
+        }
         self.diagnostics.push((self.frames.last().cloned(), diagnostic));
     }
 
@@ -307,22 +386,6 @@ impl<'a> Evaluator<'a> {
         if let Some(reused) = self.reused_property(anchor, name) {
             return reused;
         }
-        if self.property_stack.contains(&key) {
-            let def = self.resolution.store.anchor(anchor);
-            let cycle: Vec<String> = self
-                .property_stack
-                .iter()
-                .map(|(a, n)| format!("{}.{n}", self.resolution.store.anchor(*a).name))
-                .collect();
-            let message = format!(
-                "`{}.{name}` depends on its own value ({})",
-                def.name,
-                cycle.join(" -> ")
-            );
-            let (module, span) = (def.module, def.name_span);
-            self.error("cyclic-value", message, module, span);
-            return Value::Null;
-        }
 
         let Some(slot) = self
             .resolution
@@ -339,15 +402,124 @@ impl<'a> Evaluator<'a> {
             // abstract slot without an implementation. Do not add a type error to it.
             return Value::Null;
         }
+        let owner_module = self.resolution.store.anchor(slot.owner).module;
 
-        self.property_stack.push(key.clone());
+        // piton: CircularImports.description
+        if let Some(start) = self.property_stack.get_index_of(&key) {
+            // The chain starts at the first evaluation of this property and
+            // ends with it again, for example `A.x -> B.y -> A.x`.
+            let store = &self.resolution.store;
+            let cycle: Vec<String> = self
+                .property_stack
+                .iter()
+                .skip(start)
+                .chain(std::iter::once(&key))
+                .map(|(a, n)| format!("{}.{}", store.anchor(*a).name, display_key(n)))
+                .collect();
+            let message = format!(
+                "`{}.{name}` depends on its own value ({})",
+                store.anchor(anchor).name,
+                cycle.join(" -> ")
+            );
+            self.error("cyclic-value", message, owner_module, slot.span);
+            return Value::Null;
+        }
+        if self.too_deep(owner_module, slot.span) {
+            return Value::Null;
+        }
+
+        let errors = self.errors;
+        self.property_stack.insert(key.clone());
         self.frames.push(Read::Property(anchor, name.to_string()));
         let value = self.slot_value(anchor, &slot, name);
         self.frames.pop();
         self.property_stack.pop();
 
+        if self.errors > errors && value == Value::Null {
+            self.failed.insert(Read::Property(anchor, name.to_string()));
+        }
         self.properties.insert(key, value.clone());
         value
+    }
+
+    /// Finds anchors that copy themselves in, directly or through other
+    /// anchors. Such a value never ends. The evaluator reports each copy
+    /// on the cycle and puts `null` in its place. Thus each renderer gets a
+    /// value that ends.
+    // piton: Expressions.description
+    fn break_copy_cycles(&mut self) {
+        let mut ids: Vec<AnchorId> = self.anchors.keys().copied().collect();
+        ids.sort();
+        let mut copies: HashMap<AnchorId, Vec<AnchorId>> = HashMap::new();
+        for id in &ids {
+            let mut found = Vec::new();
+            for value in self.anchors[id].values() {
+                copied_anchors(value, &mut found);
+            }
+            found.sort();
+            found.dedup();
+            copies.insert(*id, found);
+        }
+        let edges = |node: AnchorId| copies.get(&node).cloned().unwrap_or_default();
+        let components = crate::graph::cyclic_components(&ids, edges);
+        if components.is_empty() {
+            return;
+        }
+
+        let store = &self.resolution.store;
+        let mut reports = Vec::new();
+        let mut cyclic: Vec<AnchorId> = components.keys().copied().collect();
+        cyclic.sort();
+        for id in cyclic {
+            let component = components[&id];
+            let same = |other: &AnchorId| components.get(other) == Some(&component);
+            let mut properties = self.anchors[&id].as_ref().clone();
+            for (name, value) in properties.iter_mut() {
+                let mut removed = Vec::new();
+                remove_copies(value, &same, &mut removed);
+                removed.sort();
+                removed.dedup();
+                let Some(slot) = store.anchor(id).slots.get(name) else {
+                    continue;
+                };
+                let module = store.anchor(slot.owner).module;
+                for target in removed {
+                    let path = crate::graph::shortest_path(target, id, edges, |node| same(&node))
+                        .unwrap_or_else(|| vec![id]);
+                    // For example `A -> B -> A`: the anchor, the copy, and the
+                    // path back.
+                    let mut steps = vec![id];
+                    if target != id {
+                        steps.push(target);
+                    }
+                    steps.extend(path);
+                    let chain: Vec<&str> =
+                        steps.iter().map(|node| store.anchor(*node).name.as_str()).collect();
+                    let anchor = &store.anchor(id).name;
+                    let target_name = &store.anchor(target).name;
+                    let message = if target == id {
+                        format!("`{anchor}.{name}` copies `{anchor}` into itself, so the value never ends ({})", chain.join(" -> "))
+                    } else {
+                        format!("`{anchor}.{name}` copies `{target_name}`, which copies `{anchor}` again, so the value never ends ({})", chain.join(" -> "))
+                    };
+                    let diagnostic = Diagnostic::error("cyclic-value", message, self.path(module), slot.span)
+                        .with_help(format!("to link to `{target_name}` instead of a copy, use `@{{{target_name}}}`"));
+                    reports.push(diagnostic);
+                }
+            }
+            self.anchors.insert(id, std::sync::Arc::new(properties));
+        }
+        for diagnostic in reports {
+            // The report has no item. Thus an evaluation after an edit
+            // evaluates all items again, and finds the cycle again or not.
+            self.errors += 1;
+            self.diagnostics.push((None, diagnostic));
+        }
+    }
+
+    /// True when the evaluation of `read` failed with an error.
+    fn has_failed(&self, read: &Read) -> bool {
+        self.failed.contains(read)
     }
 
     /// Evaluates the declaration of a slot, with `self` bound to
@@ -400,6 +572,7 @@ impl<'a> Evaluator<'a> {
     /// Reads `name` through `super`. This is all that the anchor inherits, merged
     /// from left to right. The last item wins. Thus the read also finds a property
     /// that only an earlier base has.
+    // piton: Super.description
     fn super_field(&mut self, context: &Context, name: &str, span: Span) -> Evaluated {
         let Some(this) = context.this else {
             self.error(
@@ -438,11 +611,18 @@ impl<'a> Evaluator<'a> {
                     context.module,
                     span,
                 );
-                return Evaluated::plain(Value::Null);
+                return Evaluated::failed();
             }
-            self.property_stack.push(key);
+            if self.too_deep(context.module, span) {
+                return Evaluated::failed();
+            }
+            let errors = self.errors;
+            self.property_stack.insert(key);
             let value = self.slot_value(derived, &slot, name);
             self.property_stack.pop();
+            if self.errors > errors && value == Value::Null {
+                return Evaluated::failed();
+            }
             return Evaluated::plain(value);
         }
         let this_name = self.resolution.store.anchor(this).name.clone();
@@ -473,15 +653,19 @@ impl<'a> Evaluator<'a> {
                 }
             }
         }
-        if self.variable_stack.contains(&id) {
-            let def = self.resolution.store.variable(id);
-            let (name, module, span) = (def.name.clone(), def.module, def.name_span);
-            self.error(
-                "cyclic-value",
-                format!("`{name}` depends on its own value"),
-                module,
-                span,
-            );
+        if let Some(start) = self.variable_stack.get_index_of(&id) {
+            let store = &self.resolution.store;
+            let cycle: Vec<&str> = self
+                .variable_stack
+                .iter()
+                .skip(start)
+                .chain(std::iter::once(&id))
+                .map(|variable| store.variable(*variable).name.as_str())
+                .collect();
+            let def = store.variable(id);
+            let message = format!("`{}` depends on its own value ({})", def.name, cycle.join(" -> "));
+            let (module, span) = (def.module, def.name_span);
+            self.error("cyclic-value", message, module, span);
             return Value::Null;
         }
         let def = self.resolution.store.variable(id).clone();
@@ -507,11 +691,16 @@ impl<'a> Evaluator<'a> {
                 decl.name_span,
             );
             self.frames.pop();
+            self.failed.insert(Read::Variable(id));
             self.variables.insert(id, Value::Null);
             return Value::Null;
         }
 
-        self.variable_stack.push(id);
+        if self.too_deep(def.module, decl.name_span) {
+            return Value::Null;
+        }
+        let errors = self.errors;
+        self.variable_stack.insert(id);
         self.frames.push(Read::Variable(id));
         let evaluated = self.value_node(&decl.value, &Context::file(def.module));
         let value = self.constrain(
@@ -524,6 +713,9 @@ impl<'a> Evaluator<'a> {
         self.frames.pop();
         self.variable_stack.pop();
 
+        if self.errors > errors && value == Value::Null {
+            self.failed.insert(Read::Variable(id));
+        }
         self.variables.insert(id, value.clone());
         value
     }
@@ -531,6 +723,7 @@ impl<'a> Evaluator<'a> {
     // -- values ---------------------------------------------------------
 
     fn value_node(&mut self, node: &ValueNode, context: &Context) -> Evaluated {
+        // piton: TypeConstraints.emptyValues
         if node.declared && node.is_empty() {
             self.error(
                 "empty-value",
@@ -599,6 +792,7 @@ impl<'a> Evaluator<'a> {
                 }
                 Evaluated::plain(Value::Dict(map))
             }
+            // piton: Collections.combiningCollectionTypes
             // A mix of kinds gives an implicit list. Dictionary keys that the block
             // declares directly stay addressable. Thus they stay as named
             // entries. They do not go into an anonymous map.
@@ -663,6 +857,7 @@ impl<'a> Evaluator<'a> {
     /// is the same as the operator in an expression. Lines after it continue to add
     /// to the result. Thus `+ {super.items}` and then `- D` give
     /// the items of the base and then D.
+    // piton: SuperOnLists.description
     fn merged_block(&mut self, pieces: &[Piece], context: &Context, span: Span) -> Evaluated {
         let mut accumulated: Option<Value> = None;
         let mut segment: Vec<Piece> = Vec::new();
@@ -674,7 +869,13 @@ impl<'a> Evaluator<'a> {
                         accumulated = Some(continue_block(accumulated, value));
                         segment.clear();
                     }
-                    let operand = self.prose_line_value(&merge.value, context).value;
+                    let operand = self.prose_line_value(&merge.value, context);
+                    if operand.failed {
+                        // The operand already has its error. The block keeps
+                        // the lines above it.
+                        continue;
+                    }
+                    let operand = operand.value;
                     accumulated = Some(match accumulated {
                         // A block that contains only `+ {x}` is the same as `{x}`.
                         None => operand,
@@ -718,6 +919,7 @@ impl<'a> Evaluator<'a> {
 
     /// Evaluates a property that a value block declares, and applies the
     /// constraints of that property.
+    // piton: NestedTypeConstraints.nestedTypeConstraints
     fn property_in_place(&mut self, property: &Property, context: &Context) -> Value {
         let evaluated = self.value_node(&property.value, context);
         self.constrain(
@@ -729,6 +931,7 @@ impl<'a> Evaluator<'a> {
         )
     }
 
+    // piton: Lists.nestedLists
     fn list_value(&mut self, pieces: &[Piece], context: &Context, span: Span) -> Vec<Value> {
         let mut items: Vec<Value> = Vec::new();
         for piece in pieces {
@@ -765,9 +968,15 @@ impl<'a> Evaluator<'a> {
         }
 
         let mut paragraphs: Vec<Vec<Part>> = Vec::new();
+        let mut interpolated = false;
         for piece in pieces {
             match piece {
                 Piece::Prose(lines) => {
+                    interpolated |= lines.iter().any(|line| {
+                        line.segments
+                            .iter()
+                            .any(|segment| matches!(segment, ProseSegment::Interpolation(_)))
+                    });
                     let mut parts = Vec::new();
                     for (index, line) in lines.iter().enumerate() {
                         if index > 0 {
@@ -798,6 +1007,7 @@ impl<'a> Evaluator<'a> {
             }
         }
 
+        // piton: Expressions.expressionsInText
         // A list, dictionary, or anchor in text with `{x}` changes the
         // full value into an implicit list. The list holds the text around it, and the value.
         if paragraphs.iter().flatten().any(|part| matches!(part, Part::Value(_))) {
@@ -825,6 +1035,7 @@ impl<'a> Evaluator<'a> {
         let mut combined = Text::empty();
         for (index, paragraph) in paragraphs.into_iter().enumerate() {
             if index > 0 {
+                // piton: Strings.lineBreaks
                 // A blank line in the source gives a hard line break.
                 // Thus paragraphs join with a newline, not with a
                 // space.
@@ -833,17 +1044,39 @@ impl<'a> Evaluator<'a> {
             combined.push_text(&parts_text(paragraph));
         }
 
+        // piton: Inference.description
+        // Text with an interpolation in it is always a string. The evaluator
+        // does not read the result as a literal again. Thus `{major}.{minor}`
+        // stays the text "1.10" and does not become the number 1.1.
+        if interpolated {
+            return Evaluated::quoted(Value::Str(combined));
+        }
         let single_line = count <= 1
             && combined
                 .as_plain()
                 .is_none_or(|text| !text.contains('\n'));
-        infer(combined, single_line)
+        let inferred = infer(combined, single_line);
+        if let Value::Number(number) = inferred.value {
+            if !number.is_finite() {
+                let span = pieces
+                    .iter()
+                    .find_map(|piece| match piece {
+                        Piece::Prose(lines) => lines.first().map(|line| line.span),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                self.finite(number, context, span);
+                return Evaluated::failed();
+            }
+        }
+        inferred
     }
 
     /// Splits one prose line into text and the values that `{x}` puts into it.
     ///
     /// A simple value goes into the text. A list, dictionary, or anchor
     /// stays whole, because it changes the text around it into an implicit list.
+    // piton: StandardExpression.inText
     fn prose_line_parts(&mut self, line: &ProseLine, context: &Context) -> Vec<Part> {
         let mut parts = Vec::new();
         for segment in &line.segments {
@@ -889,10 +1122,16 @@ impl<'a> Evaluator<'a> {
     /// Applies the operation of a sigil to the expression inside it.
     fn sigil_value(&mut self, sigil: Sigil, expr: &Expr, context: &Context, span: Span) -> Evaluated {
         match sigil {
+            // piton: StandardExpression.evaluation
             Sigil::Standard => self.expr(expr, context),
             Sigil::Stringify => {
-                let value = self.expr(expr, context).value;
+                let evaluated = self.expr(expr, context);
+                if evaluated.failed {
+                    return evaluated;
+                }
+                let value = evaluated.value;
                 let text = match &value {
+                    // piton: StringExpression.complexValues
                     // A named list or dictionary becomes its name, for example
                     // `Anchor.propertyName`. At the top of a file, it becomes only
                     // the variable name.
@@ -917,9 +1156,13 @@ impl<'a> Evaluator<'a> {
                 };
                 Evaluated::quoted(Value::Str(text))
             }
+            // piton: NumericExpression.evaluation
             Sigil::Numeric => {
-                let value = self.expr(expr, context).value;
-                Evaluated::plain(self.numeric(&value, context, span))
+                let evaluated = self.expr(expr, context);
+                if evaluated.failed {
+                    return evaluated;
+                }
+                Evaluated::plain(self.numeric(&evaluated.value, context, span))
             }
             Sigil::Reference => match self.reference_target(expr, context) {
                 Some(target) => Evaluated::plain(Value::Reference(target)),
@@ -964,6 +1207,7 @@ impl<'a> Evaluator<'a> {
 
     /// Finds the target of `@{...}` and does not copy it. The target is an anchor, or a
     /// property on an anchor.
+    // piton: ReferenceExpression.evaluation
     fn reference_target(&mut self, expr: &Expr, context: &Context) -> Option<Ref> {
         match &expr.kind {
             ExprKind::Paren(inner) | ExprKind::Nested(Sigil::Reference, inner) => {
@@ -1038,14 +1282,27 @@ impl<'a> Evaluator<'a> {
 
     // -- expressions ----------------------------------------------------
 
+    /// Evaluates an expression. A result of `null` after an error is a failed
+    /// result. See [`Evaluated::failed`].
     fn expr(&mut self, expr: &Expr, context: &Context) -> Evaluated {
+        let errors = self.errors;
+        let mut evaluated = self.expr_inner(expr, context);
+        if self.errors > errors && evaluated.value == Value::Null {
+            evaluated.failed = true;
+        }
+        evaluated
+    }
+
+    fn expr_inner(&mut self, expr: &Expr, context: &Context) -> Evaluated {
         match &expr.kind {
-            ExprKind::Number(n) => Evaluated::plain(Value::Number(*n)),
+            ExprKind::Number(n) => Evaluated::plain(self.finite(*n, context, expr.span)),
             ExprKind::Bool(b) => Evaluated::plain(Value::Bool(*b)),
             ExprKind::Null => Evaluated::plain(Value::Null),
             ExprKind::Quoted(text) => Evaluated::quoted(Value::Str(Text::plain(text.clone()))),
             ExprKind::Nested(sigil, inner) => self.sigil_value(*sigil, inner, context, expr.span),
-            ExprKind::Error => Evaluated::plain(Value::Null),
+            // The parser reported the problem. Thus the value fails without a
+            // second report.
+            ExprKind::Error => Evaluated::failed(),
             ExprKind::Paren(inner) => self.expr(inner, context),
             ExprKind::This => match context.this {
                 Some(anchor) => Evaluated::plain(Value::Anchor(anchor)),
@@ -1083,10 +1340,15 @@ impl<'a> Evaluator<'a> {
                     Evaluated::plain(Value::Null)
                 }
             },
+            // piton: Scope.Scope
             ExprKind::Name(name) => match self.resolution.lookup(context.module, name) {
                 Some(Symbol::Anchor(anchor)) => Evaluated::plain(Value::Anchor(anchor)),
                 Some(Symbol::Variable(variable)) => {
-                    Evaluated::plain(self.variable_value(variable))
+                    let value = self.variable_value(variable);
+                    if self.has_failed(&Read::Variable(variable)) {
+                        return Evaluated::failed();
+                    }
+                    Evaluated::plain(value)
                 }
                 None => {
                     self.error(
@@ -1102,15 +1364,23 @@ impl<'a> Evaluator<'a> {
                 self.super_field(context, &field.value, expr.span)
             }
             ExprKind::Field(base, field) => {
-                let base_value = self.expr(base, context).value;
-                self.field(&base_value, &field.value, context, expr.span)
+                let base = self.expr(base, context);
+                if base.failed {
+                    return base;
+                }
+                self.field(&base.value, &field.value, context, expr.span)
             }
             ExprKind::List(items) => Evaluated::plain(Value::List(
                 items.iter().map(|item| self.expr(item, context).value).collect(),
             )),
             ExprKind::Unary(op, operand) => {
-                let value = self.expr(operand, context).value;
+                let operand = self.expr(operand, context);
+                if operand.failed {
+                    return operand;
+                }
+                let value = operand.value;
                 let result = match op {
+                    // piton: NegOperator.description
                     UnaryOp::Not => match value {
                         Value::Bool(b) => Value::Bool(!b),
                         other => {
@@ -1126,10 +1396,15 @@ impl<'a> Evaluator<'a> {
                 };
                 Evaluated::plain(result)
             }
+            // piton: TernaryOperator.description
             ExprKind::Ternary(condition, consequent, alternative) => {
                 // The evaluator evaluates only the selected branch. Piton does not change
                 // other values into booleans. Thus the condition must be a boolean.
-                match self.expr(condition, context).value {
+                let condition_value = self.expr(condition, context);
+                if condition_value.failed {
+                    return condition_value;
+                }
+                match condition_value.value {
                     Value::Bool(true) => self.expr(consequent, context),
                     Value::Bool(false) => self.expr(alternative, context),
                     other => {
@@ -1146,14 +1421,19 @@ impl<'a> Evaluator<'a> {
                     }
                 }
             }
+            // piton: LogicalOperators.evaluation
             ExprKind::Binary(op, lhs, rhs) => {
                 let left = self.expr(lhs, context);
                 let right = self.expr(rhs, context);
+                if left.failed || right.failed {
+                    return Evaluated::failed();
+                }
                 Evaluated::plain(self.binary(*op, left, right, context, expr.span))
             }
         }
     }
 
+    // piton: AccessOperators.description
     fn field(
         &mut self,
         base: &Value,
@@ -1170,7 +1450,11 @@ impl<'a> Evaluator<'a> {
                     .slots
                     .contains_key(name)
                 {
-                    Evaluated::plain(self.property_value(*anchor, name))
+                    let value = self.property_value(*anchor, name);
+                    if self.has_failed(&Read::Property(*anchor, name.to_string())) {
+                        return Evaluated::failed();
+                    }
+                    Evaluated::plain(value)
                 } else {
                     let anchor_name = self.resolution.store.anchor(*anchor).name.clone();
                     self.error(
@@ -1206,6 +1490,7 @@ impl<'a> Evaluator<'a> {
                     Evaluated::plain(Value::Null)
                 }
             },
+            // piton: Lists.access
             Value::List(_) => {
                 self.error(
                     "list-access",
@@ -1237,6 +1522,7 @@ impl<'a> Evaluator<'a> {
     ) -> Value {
         use BinaryOp::*;
         match op {
+            // piton: LogicalOperators.description
             And | Or => match (&left.value, &right.value) {
                 (Value::Bool(a), Value::Bool(b)) => {
                     Value::Bool(if op == And { *a && *b } else { *a || *b })
@@ -1281,9 +1567,12 @@ impl<'a> Evaluator<'a> {
                     }
                 }
             }
+            // piton: ArithmeticOperators.description
             Subtract | Multiply | Divide | Modulo => {
                 match (&left.value, &right.value) {
                     (Value::Number(a), Value::Number(b)) => {
+                        // piton: DivisionOperator.description
+                        // piton: ModuloOperator.description
                         if matches!(op, Divide | Modulo) && *b == 0.0 {
                             self.error(
                                 "division-by-zero",
@@ -1293,12 +1582,13 @@ impl<'a> Evaluator<'a> {
                             );
                             return Value::Null;
                         }
-                        Value::Number(match op {
+                        let result = match op {
                             Subtract => a - b,
                             Multiply => a * b,
                             Divide => a / b,
                             _ => a % b,
-                        })
+                        };
+                        self.finite(result, context, span)
                     }
                     (a, b) => {
                         self.error(
@@ -1316,8 +1606,11 @@ impl<'a> Evaluator<'a> {
                     }
                 }
             }
+            // piton: ConcatenationOperators.plusDispatch
             Add => match (&left.value, &right.value) {
-                (Value::Number(a), Value::Number(b)) => Value::Number(a + b),
+                // piton: AdditionOperator.description
+                (Value::Number(a), Value::Number(b)) => self.finite(a + b, context, span),
+                // piton: MergeOperator.description
                 (Value::List(_) | Value::Mixed(_), Value::List(_) | Value::Mixed(_)) => {
                     let mut items = left.value.as_list_items();
                     items.extend(right.value.as_list_items());
@@ -1331,6 +1624,7 @@ impl<'a> Evaluator<'a> {
                     }
                     Value::Dict(merged)
                 }
+                // piton: ConcatenationOperator.description
                 (a, b) if is_text(a) && is_text(b) && (is_string(a) || is_string(b)) => {
                     // One side is a string and the other side is a simple value. The
                     // evaluator changes the value into a string first: `2 + "Hello"` is `2Hello`.
@@ -1358,6 +1652,7 @@ impl<'a> Evaluator<'a> {
                     Value::Null
                 }
             },
+            // piton: DupMergeOperator.description
             Concat => match (&left.value, &right.value) {
                 (Value::List(_) | Value::Mixed(_), Value::List(_) | Value::Mixed(_)) => {
                     let mut items = left.value.as_list_items();
@@ -1390,6 +1685,22 @@ impl<'a> Evaluator<'a> {
 
     // -- conversions ----------------------------------------------------
 
+    /// A number, or an error when the number is too large for a 64-bit float.
+    fn finite(&mut self, number: f64, context: &Context, span: Span) -> Value {
+        if number.is_finite() {
+            return Value::Number(number);
+        }
+        // piton: Numbers.representation
+        self.error(
+            "number-out-of-range",
+            "this number is too large for a 64-bit float",
+            context.module,
+            span,
+        );
+        Value::Null
+    }
+
+    // piton: StringExpression.conversion
     fn stringify(&mut self, value: &Value, context: &Context, span: Span) -> Text {
         match value {
             Value::Str(text) => text.clone(),
@@ -1414,11 +1725,12 @@ impl<'a> Evaluator<'a> {
         }
     }
 
+    // piton: NumericExpression.conversion
     fn numeric(&mut self, value: &Value, context: &Context, span: Span) -> Value {
         match value {
             Value::Number(n) => Value::Number(*n),
             Value::Str(text) => match text.as_plain().and_then(parse_number_literal) {
-                Some(number) => Value::Number(number),
+                Some(number) => self.finite(number, context, span),
                 None => {
                     self.error(
                         "not-a-number",
@@ -1443,6 +1755,7 @@ impl<'a> Evaluator<'a> {
 
     /// Applies type constraints from left to right. It uses the first type that can hold
     /// the value.
+    // piton: TypeConstraints.multipleTypeConstraints
     fn constrain(
         &mut self,
         evaluated: Evaluated,
@@ -1451,7 +1764,7 @@ impl<'a> Evaluator<'a> {
         module: ModuleId,
         span: Span,
     ) -> Value {
-        if constraints.is_empty() {
+        if constraints.is_empty() || evaluated.failed {
             return evaluated.value;
         }
         for constraint in constraints {
@@ -1473,6 +1786,7 @@ impl<'a> Evaluator<'a> {
         evaluated.value
     }
 
+    // piton: TypeCoercion.description
     fn coerce(
         &self,
         evaluated: &Evaluated,
@@ -1480,6 +1794,7 @@ impl<'a> Evaluator<'a> {
         module: ModuleId,
     ) -> Option<Value> {
         let value = &evaluated.value;
+        // piton: ListTypeConstraints.listTypeConstraints
         if constraint.list {
             let items = match value {
                 Value::List(items) => items.clone(),
@@ -1498,6 +1813,7 @@ impl<'a> Evaluator<'a> {
         }
 
         match &constraint.name {
+            // piton: SpecialTypeConstraints.specialTypeConstraints
             TypeName::Any => Some(value.clone()),
             TypeName::Simple => value.is_simple().then(|| value.clone()),
             TypeName::Complex => value.is_complex().then(|| value.clone()),
@@ -1562,6 +1878,7 @@ impl<'a> Evaluator<'a> {
                     }
                 };
                 let store = &self.resolution.store;
+                // piton: Abstract.specialTypeConstraints
                 if constraint.extends {
                     // Each concrete anchor that has A in its chain satisfies
                     // `extends A`.
@@ -1605,6 +1922,7 @@ fn collect_pieces(block: &Block, out: &mut Vec<Piece>) {
 /// next item. Thus `- text` with a nested list under it gives the text and
 /// the list as siblings. A dictionary with an indent under an item is one
 /// dictionary after that item.
+// piton: Lists.dictionariesInLists
 fn split_nested_list(mixed: Mixed) -> Vec<Value> {
     Value::Mixed(mixed).as_list_items()
 }
@@ -1672,6 +1990,57 @@ enum Part {
 }
 
 /// Joins text parts. Call it only when the parts contain no values.
+/// The anchors that `value` holds as copies. A reference is not a copy.
+/// The walk does not go into the properties of a copied anchor.
+fn copied_anchors(value: &Value, out: &mut Vec<AnchorId>) {
+    match value {
+        Value::Anchor(id) => out.push(*id),
+        Value::List(items) => items.iter().for_each(|item| copied_anchors(item, out)),
+        Value::Dict(map) => map.values().for_each(|item| copied_anchors(item, out)),
+        Value::Mixed(mixed) => {
+            for item in &mixed.items {
+                match item {
+                    MixedItem::List(items) => items.iter().for_each(|item| copied_anchors(item, out)),
+                    MixedItem::Entry(_, item) | MixedItem::Value(item) => copied_anchors(item, out),
+                    MixedItem::Text(_) => {}
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Puts `null` in place of each copy of an anchor that `remove` accepts, and
+/// records the anchors of those copies in `removed`.
+fn remove_copies(value: &mut Value, remove: &dyn Fn(&AnchorId) -> bool, removed: &mut Vec<AnchorId>) {
+    match value {
+        Value::Anchor(id) if remove(id) => {
+            removed.push(*id);
+            *value = Value::Null;
+        }
+        Value::List(items) => items.iter_mut().for_each(|item| remove_copies(item, remove, removed)),
+        Value::Dict(map) => map.values_mut().for_each(|item| remove_copies(item, remove, removed)),
+        Value::Mixed(mixed) => {
+            for item in &mut mixed.items {
+                match item {
+                    MixedItem::List(items) => {
+                        items.iter_mut().for_each(|item| remove_copies(item, remove, removed))
+                    }
+                    MixedItem::Entry(_, item) | MixedItem::Value(item) => remove_copies(item, remove, removed),
+                    MixedItem::Text(_) => {}
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The property name in a key of the property stack. A key for a read
+/// through `super` has more parts after the name.
+fn display_key(key: &str) -> &str {
+    key.split('\u{0}').next().unwrap_or(key)
+}
+
 fn parts_text(parts: Vec<Part>) -> Text {
     let mut text = Text::empty();
     for part in parts {
@@ -1694,6 +2063,7 @@ fn is_text(value: &Value) -> bool {
 /// A plain anchor type only matches anchors that directly implement it. If an
 /// anchor has more than one abstract, only the abstract that wins counts.
 /// This is the abstract of the keyword, or else the right-most abstract.
+// piton: Abstract.specialTypeConstraints
 fn direct_match(store: &crate::store::Store, anchor: AnchorId, target: AnchorId) -> bool {
     if anchor == target {
         return !store.anchor(anchor).is_abstract;
@@ -1726,6 +2096,7 @@ fn deep_merge(left: &Properties, right: &Properties) -> Properties {
 ///
 /// The evaluator reads quotes as usual characters. Thus the evaluator reads
 /// `"false"` as the string `"false"`, with the quotes.
+// piton: Inference.description
 fn infer(text: Text, single_line: bool) -> Evaluated {
     let Some(plain) = text.as_plain() else {
         return Evaluated::plain(Value::Str(text));
@@ -1745,6 +2116,7 @@ fn infer(text: Text, single_line: bool) -> Evaluated {
                 value: Value::Number(number),
                 quoted: false,
                 literal: Some(other.trim().to_string()),
+                failed: false,
             },
             None => Evaluated::plain(Value::Str(text)),
         },
@@ -1760,6 +2132,7 @@ fn parse_number_literal(text: &str) -> Option<f64> {
     piton_syntax::literal::parse_number_literal(text)
 }
 
+// piton: ComparisonOperators.equality
 fn equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Str(x), Value::Str(y)) => x == y,
@@ -1772,6 +2145,7 @@ fn equal(a: &Value, b: &Value) -> bool {
     }
 }
 
+// piton: ComparisonOperators.ordering
 fn compare(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => x.partial_cmp(y),
@@ -1786,6 +2160,7 @@ fn compare(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
 /// Keeps the concatenation order. It removes duplicates and keeps the
 /// last occurrence. Thus a merge of `[A, B, C]` into `[A, B, C, D]` gives
 /// `[D, A, B, C]`.
+// piton: ConcatenationOperators.setsAndLists
 fn dedup_keep_last(items: Vec<Value>) -> Vec<Value> {
     let mut keep = vec![true; items.len()];
     let mut seen: Vec<&Value> = Vec::new();
@@ -1854,22 +2229,9 @@ impl<'a> Probe<'a> {
     /// A probe that starts with the values that `resolution` stores at this time.
     /// `Compilation::from_resolution` supplies these values. Thus the probe evaluates no value two times.
     pub fn new(resolution: &'a Resolution) -> Probe<'a> {
-        let evaluator = Evaluator {
-            resolution,
-            properties: HashMap::new(),
-            property_stack: Vec::new(),
-            variables: HashMap::new(),
-            variable_stack: Vec::new(),
-            anchors: HashMap::new(),
-            reads: Reads::new(),
-            frames: Vec::new(),
-            muted: Vec::new(),
-            diagnostics: Vec::new(),
-            // The probe reads the stored values when it needs them. A copy of
-            // all values at the start took long in a large project.
-            stored: true,
-            reuse: None,
-        };
+        // The probe reads the stored values when it needs them. A copy of
+        // all values at the start took long in a large project.
+        let evaluator = Evaluator::new(resolution, None, true);
         Probe { evaluator }
     }
 

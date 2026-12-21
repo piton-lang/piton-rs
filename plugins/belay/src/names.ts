@@ -39,6 +39,7 @@ export function splitWords(name: string): string[] {
 }
 
 /** A source name as a title: `orderOfPrecedence` becomes `Order Of Precedence`. */
+// piton: MarkdownSerialization.titles
 export function titleCase(name: string): string {
   const words = splitWords(name);
   if (words.length === 0) return name;
@@ -62,6 +63,7 @@ export function kebabCase(name: string): string {
 
 /** Gives true if `name` is 1 to 64 lowercase ASCII letters and digits, with
  * single hyphens between them. */
+// piton: OpenCodeAdapter.skill.rules
 export function isValidArtifactName(name: string): boolean {
   return [...name].length <= 64 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name);
 }

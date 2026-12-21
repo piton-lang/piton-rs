@@ -10,6 +10,7 @@ import { loadOptions } from "./options";
 import { targetLayout } from "./plan";
 import { Source } from "./source";
 
+// piton: BelaySlice
 export function sliceCommand(ctx: Context, args: Record<string, Json>): number {
   const target = String(args.target ?? "");
   const adapter = String(args.adapter ?? "");

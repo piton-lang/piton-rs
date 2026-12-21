@@ -1,6 +1,7 @@
 //! Completion for the composer: commands and their arguments after `/`,
 //! files, directories and declarations after `@`.
 
+use super::composer::Composer;
 use super::overlay::score;
 use super::views;
 
@@ -42,6 +43,39 @@ pub struct Completion {
     pub start: usize,
     /// The text that produced the items, so that Esc can hide them.
     pub dismissed: Option<String>,
+    pub sources: Sources,
+}
+
+impl Completion {
+    /// Recomputes the items for the text before the cursor.
+    pub fn update(&mut self, composer: &Composer) {
+        let text = composer.text().to_string();
+        if self.dismissed.as_deref() == Some(text.as_str()) {
+            self.items.clear();
+            return;
+        }
+        self.dismissed = None;
+        let (start, items) = self::items(&text, composer.cursor, &self.sources);
+        // A complete command with no more to offer needs no list.
+        let exact = items.len() == 1 && items[0].insert.trim_end() == text.trim_end();
+        let previous = self.items.first().map(|i| i.label.clone());
+        self.items = if exact { Vec::new() } else { items };
+        self.start = start;
+        if self.items.first().map(|i| i.label.clone()) != previous {
+            self.selected = 0;
+        }
+        self.selected = self.selected.min(self.items.len().saturating_sub(1));
+    }
+
+    /// Puts the selected item in the composer, and hides the list.
+    pub fn accept(&mut self, composer: &mut Composer) -> Option<Item> {
+        let item = self.items.get(self.selected)?.clone();
+        let insert = if matches!(item.kind, Kind::File | Kind::Declaration | Kind::Value) { format!("{} ", item.insert) } else { item.insert.clone() };
+        let insert = if item.kind == Kind::Directory { item.insert.clone() } else { insert };
+        composer.replace_back(self.start, &insert);
+        self.items.clear();
+        Some(item)
+    }
 }
 
 fn ranked<T>(filter: &str, items: impl Iterator<Item = (String, T)>, limit: usize) -> Vec<(i64, String, T)> {

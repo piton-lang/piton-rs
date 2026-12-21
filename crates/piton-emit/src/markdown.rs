@@ -39,6 +39,7 @@ impl LinkResolver for NoLinks {
 /// file compiles to a Markdown file next to it. `piton compile` does this. A
 /// reference to Button from a file in the same directory links to `./Button.md#button`. A
 /// reference to a property links to the header of that property.
+// piton: Reference.renderers.markdown
 pub struct MirroredLinks<'a> {
     /// The directory of the output file.
     pub from_directory: &'a Path,
@@ -69,6 +70,7 @@ impl Context<'_> {
     /// of the referenced anchor. The link text is the name of the anchor. For a
     /// property, the link text is `Anchor.property`. Access stays lazy. The
     /// link is not an include.
+    // piton: ReferenceExpression.markdown.requirements
     fn reference_markup(&self, target: &Ref) -> String {
         let name = target.display(self.anchors);
         match self.links.link(target) {
@@ -80,12 +82,49 @@ impl Context<'_> {
 
 /// Renders a whole anchor as a document. The document starts at header
 /// level 1.
+// piton: PluginRendering.markdown
 pub fn document(anchor: AnchorId, context: &Context<'_>) -> String {
     let mut out = String::new();
     out.push_str(&heading(1, &title_case(context.anchors.name(anchor))));
     out.push('\n');
-    render_properties(context.anchors.properties(anchor), 2, context, &mut out);
+    let properties = context.anchors.properties(anchor);
+    let _ = inside(anchor, || render_properties(properties, 2, context, &mut out));
     finish(out)
+}
+
+thread_local! {
+    /// The anchors that the renderer copies in now, with the innermost last.
+    static RENDERING: std::cell::RefCell<Vec<AnchorId>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Runs `render` with `anchor` on the stack of the anchors that the renderer
+/// copies in. It returns `None` and does not run `render` when the anchor is
+/// already on the stack.
+///
+/// Evaluation reports a value that copies itself in. The renderer must still
+/// stop, also for a value that did not come from a full compilation. Thus a
+/// copy of an anchor inside itself renders as a link.
+fn inside<R>(anchor: AnchorId, render: impl FnOnce() -> R) -> Option<R> {
+    let entered = RENDERING.with(|stack| {
+        let mut stack = stack.borrow_mut();
+        if stack.contains(&anchor) {
+            return false;
+        }
+        stack.push(anchor);
+        true
+    });
+    if !entered {
+        return None;
+    }
+    // The guard takes the anchor off the stack again, also after a panic.
+    struct Leave;
+    impl Drop for Leave {
+        fn drop(&mut self) {
+            RENDERING.with(|stack| stack.borrow_mut().pop());
+        }
+    }
+    let _leave = Leave;
+    Some(render())
 }
 
 /// Renders a document with the title of the anchor and the given properties.
@@ -173,7 +212,16 @@ fn render_value(value: &Value, level: usize, context: &Context<'_>, out: &mut St
         }
         Value::Dict(map) => render_properties(map, level + 1, context, out),
         Value::Anchor(id) => {
-            render_properties(context.anchors.properties(*id), level + 1, context, out)
+            let properties = context.anchors.properties(*id);
+            let rendered = inside(*id, || {
+                let mut inner = String::new();
+                render_properties(properties, level + 1, context, &mut inner);
+                inner
+            });
+            match rendered {
+                Some(inner) => out.push_str(&inner),
+                None => paragraph(&context.reference_markup(&Ref::anchor(*id)), out),
+            }
         }
         Value::Mixed(mixed) => render_mixed(mixed, level, context, out),
     }
@@ -250,11 +298,18 @@ pub fn render_list(items: &[Value], indent: usize, context: &Context<'_>) -> Str
             }
             Value::Anchor(id) => {
                 let properties = context.anchors.properties(*id);
-                if properties.is_empty() {
-                    lines.push(format!("{pad}- {}", context.anchors.name(*id)));
-                } else {
-                    let rendered = render_map(properties, indent + 2, context);
-                    lines.push(format!("{pad}- {}", rendered.trim_start()));
+                let rendered = (!properties.is_empty())
+                    .then(|| inside(*id, || render_map(properties, indent + 2, context)))
+                    .flatten();
+                match rendered {
+                    Some(rendered) => lines.push(format!("{pad}- {}", rendered.trim_start())),
+                    None if properties.is_empty() => {
+                        lines.push(format!("{pad}- {}", context.anchors.name(*id)))
+                    }
+                    None => lines.push(format!(
+                        "{pad}- {}",
+                        context.reference_markup(&Ref::anchor(*id))
+                    )),
                 }
             }
             Value::List(nested) if !nested.is_empty() => {
@@ -285,11 +340,21 @@ pub fn render_map(map: &Properties, indent: usize, context: &Context<'_>) -> Str
             }
             Value::Anchor(id) => {
                 let properties = context.anchors.properties(*id);
-                if properties.is_empty() {
-                    lines.push(format!("{pad}{name}: {}", context.anchors.name(*id)));
-                } else {
-                    lines.push(format!("{pad}{name}:"));
-                    lines.push(render_map(properties, indent + 2, context));
+                let rendered = (!properties.is_empty())
+                    .then(|| inside(*id, || render_map(properties, indent + 2, context)))
+                    .flatten();
+                match rendered {
+                    Some(rendered) => {
+                        lines.push(format!("{pad}{name}:"));
+                        lines.push(rendered);
+                    }
+                    None if properties.is_empty() => {
+                        lines.push(format!("{pad}{name}: {}", context.anchors.name(*id)))
+                    }
+                    None => lines.push(format!(
+                        "{pad}{name}: {}",
+                        context.reference_markup(&Ref::anchor(*id))
+                    )),
                 }
             }
             Value::List(items) => {
@@ -355,6 +420,43 @@ mod tests {
             anchors: &EmptyAnchors,
             links: &NoLinks,
         }
+    }
+
+    /// One anchor whose properties hold a copy of the anchor itself.
+    struct SelfEmbedding(Properties);
+
+    impl AnchorView for SelfEmbedding {
+        fn name(&self, _: AnchorId) -> &str {
+            "Loop"
+        }
+        fn properties(&self, _: AnchorId) -> &Properties {
+            &self.0
+        }
+        fn source_path(&self, _: AnchorId) -> &std::path::Path {
+            std::path::Path::new("loop.pi")
+        }
+        fn is_abstract(&self, _: AnchorId) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn an_anchor_that_holds_itself_renders_a_link_and_stops() {
+        let id = AnchorId(0);
+        let view = SelfEmbedding(props(vec![
+            ("me", Value::Anchor(id)),
+            ("all", Value::List(vec![Value::Anchor(id)])),
+            ("map", Value::Dict(props(vec![("inner", Value::Anchor(id))]))),
+        ]));
+        let context = Context { anchors: &view, links: &NoLinks };
+        let rendered = document(id, &context);
+        assert!(rendered.starts_with("# Loop\n"), "{rendered}");
+        assert!(rendered.contains("## Me\n\nLoop\n"), "{rendered}");
+        assert!(rendered.contains("- Loop"), "{rendered}");
+        assert!(rendered.contains("### Inner\n\nLoop\n"), "{rendered}");
+        // A value rendered on its own copies the anchor in once.
+        let body = body(&Value::Anchor(id), 1, &context);
+        assert!(body.contains("## Me"), "{body}");
     }
 
     fn props(pairs: Vec<(&str, Value)>) -> Properties {

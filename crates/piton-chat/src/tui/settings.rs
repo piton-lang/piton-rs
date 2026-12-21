@@ -18,8 +18,8 @@ use serde_json::{json, Value};
 use super::overlay::{self, Outcome, Overlay};
 use super::text::{self, width};
 use super::{widgets, App, Theme};
-use crate::config::Config;
-use crate::settings::Setting;
+use piton_chat_core::config::Config;
+use piton_chat_core::settings::Setting;
 
 const SECTIONS: &[&str] = &["General", "Appearance", "Connections", "Advanced"];
 
@@ -215,15 +215,15 @@ impl Data {
     fn read(config: &Config) -> Data {
         let file = std::fs::read_to_string(&config.user_path).unwrap_or_default();
         let user = toml::from_str::<Value>(&file).unwrap_or_default();
-        let mut permissions = serde_json::to_value(crate::config::PermissionConfig::default()).unwrap_or_default();
+        let mut permissions = serde_json::to_value(piton_chat_core::config::PermissionConfig::default()).unwrap_or_default();
         permissions["mode"] = json!("auto");
         let defaults = json!({
-            "model": "opus", "before_writing": crate::understand::Choice::default(), "profile": crate::profile::Harness::default().name, "permissions": permissions,
-            "limits": crate::config::Limits::default(), "appearance": crate::config::Appearance::default(),
+            "model": "opus", "before_writing": piton_chat_core::understand::Choice::default(), "profile": piton_chat_core::profile::Harness::default().name, "permissions": permissions,
+            "limits": piton_chat_core::config::Limits::default(), "appearance": piton_chat_core::config::Appearance::default(),
         });
         let plain = |names: Vec<String>| names.into_iter().map(|n| (n.clone(), n)).collect::<Vec<_>>();
         let models: Vec<String> = config.models.keys().cloned().collect();
-        let mut choices = BTreeMap::from([("model", plain(models.clone())), ("profile", plain(crate::profile::all(&config.user_profiles).into_keys().collect()))]);
+        let mut choices = BTreeMap::from([("model", plain(models.clone())), ("profile", plain(piton_chat_core::profile::all(&config.user_profiles).into_keys().collect()))]);
         choices.insert("permissions.auto_reviewer", std::iter::once((String::new(), "none".to_string())).chain(plain(models)).collect());
 
         let ready = config.providers.keys().filter(|n| !config.needs_key(n) || config.has_credential(n)).count();
@@ -391,7 +391,7 @@ impl Sheet {
     /// The settings that the window has for this user.
     // piton: SettingsWindow.selection
     fn infos(&self) -> impl Iterator<Item = &'static Info> + '_ {
-        let implementation = crate::workflow::IMPLEMENTATION;
+        let implementation = piton_chat_core::workflow::IMPLEMENTATION;
         INFOS.iter().filter(move |i| match i.key {
             "@notes" => !self.data.notes.is_empty(),
             key if COMMANDS.contains(&key) => implementation || self.data.commands,
@@ -836,17 +836,17 @@ impl App {
     pub(super) fn open_settings(&mut self) {
         // The window shows the file, also when the session has an older copy.
         self.read_settings();
-        let model = self.view_state().map(|s| (s.model_name, s.model.context_window));
-        self.overlay = Some(Overlay::Settings(Box::new(Sheet { model, ..Sheet::new(&self.config) })));
+        let model = self.shared.view_state(&self.agent).map(|s| (s.model_name, s.model.context_window));
+        self.dialogs.overlay = Some(Overlay::Settings(Box::new(Sheet { model, ..Sheet::new(&self.shared.config) })));
     }
 
     /// Reads the configuration for the window and for the appearance. The
     /// agent gets it later.
     fn read_settings(&mut self) {
-        let root = self.options.root.canonicalize().unwrap_or_else(|_| self.options.root.clone());
-        let overrides = crate::config::Overrides { profile: Some(self.config.harness.name.clone()) };
+        let root = self.shared.options.root.canonicalize().unwrap_or_else(|_| self.shared.options.root.clone());
+        let overrides = piton_chat_core::config::Overrides { profile: Some(self.shared.config.harness.name.clone()) };
         match Config::load_with(&root, &overrides) {
-            Ok(config) => self.config = config,
+            Ok(config) => self.shared.config = config,
             Err(error) => self.error(format!("The configuration has a problem: {error}")),
         }
     }
@@ -855,32 +855,32 @@ impl App {
     pub(super) async fn settings_act(&mut self, act: Act) {
         match act {
             Act::Write(key, setting) => {
-                let saved = crate::settings::set(&self.config.user_path, key, setting);
+                let saved = piton_chat_core::settings::set(&self.shared.config.user_path, key, setting);
                 if saved.is_ok() {
-                    self.settings_changed = true;
+                    self.screens.settings_changed = true;
                     self.read_settings();
                     if key.starts_with("appearance.") {
-                        self.appearance = self.config.appearance.clone();
-                        self.theme = Theme::named(&self.appearance.theme);
+                        self.look.appearance = self.shared.config.appearance.clone();
+                        self.look.theme = Theme::named(&self.look.appearance.theme);
                         self.transcript.touch_all();
                     }
                 }
-                if let Some(Overlay::Settings(sheet)) = &mut self.overlay {
+                if let Some(Overlay::Settings(sheet)) = &mut self.dialogs.overlay {
                     match saved {
-                        Ok(()) => sheet.refresh(&self.config),
+                        Ok(()) => sheet.refresh(&self.shared.config),
                         Err(error) => sheet.error = Some(format!("The setting was not saved: {error}")),
                     }
                 }
             }
             Act::Open(link) => {
-                self.overlay = None;
+                self.dialogs.overlay = None;
                 self.settings_closed().await;
                 match link {
                     "@providers" => self.open_providers(),
                     "@models" => self.open_models(),
                     "@judge" => self.open_judge(None),
                     "@web" => self.command("/web").await,
-                    _ => self.edit_request = Some(self.config.user_path.clone()),
+                    _ => self.requests.edit = Some(self.shared.config.user_path.clone()),
                 }
             }
         }
@@ -888,7 +888,7 @@ impl App {
 
     /// Gives the changes to the session after the window closed.
     pub(super) async fn settings_closed(&mut self) {
-        if std::mem::take(&mut self.settings_changed) {
+        if std::mem::take(&mut self.screens.settings_changed) {
             self.apply_config().await;
         }
     }

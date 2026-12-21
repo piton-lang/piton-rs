@@ -28,6 +28,7 @@ impl fmt::Display for AnchorId {
 /// For a reference to the anchor, `path` is empty. For a reference to a
 /// property, `path` holds the dot path. Thus `@{Button.color}` is `Button` with
 /// the path `["color"]`.
+// piton: Reference.description
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Ref {
     pub anchor: AnchorId,
@@ -69,6 +70,7 @@ pub type Properties = IndexMap<String, Value>;
 /// implicit list. You can still address the dictionary keys that the block
 /// declares directly. Thus they stay as named entries. They do not go into an
 /// anonymous map.
+// piton: Collections.combiningCollectionTypes
 #[derive(Debug, Clone, PartialEq)]
 pub enum MixedItem {
     /// A run of prose.
@@ -114,6 +116,7 @@ impl Mixed {
 }
 
 /// A fully resolved Piton value.
+// piton: TypesOverview.types
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Null,
@@ -157,6 +160,7 @@ impl Value {
         }
     }
 
+    // piton: SimpleTypes.listOfSimpleTypes
     pub fn is_simple(&self) -> bool {
         matches!(
             self,
@@ -164,6 +168,7 @@ impl Value {
         )
     }
 
+    // piton: ComplexTypes.listOfComplexTypes
     pub fn is_complex(&self) -> bool {
         matches!(
             self,
@@ -314,12 +319,13 @@ impl AnchorView for EmptyAnchors {
 
 /// Formats a number as Piton prints it. Integral values lose the `.0` at the
 /// end. Thus `42` stays `42` after a parse and a print.
+///
+/// Evaluation reports a number that is not finite as an error. If one gets
+/// here all the same, it prints as `null`, as JSON and YAML can read it.
+// piton: Numbers.representation
 pub fn format_number(n: f64) -> String {
-    if n.is_nan() {
+    if !n.is_finite() {
         return "null".into();
-    }
-    if n.is_infinite() {
-        return if n > 0.0 { "Infinity".into() } else { "-Infinity".into() };
     }
     if n == n.trunc() && n.abs() < 1e15 {
         format!("{}", n as i64)
@@ -342,6 +348,9 @@ mod tests {
         assert_eq!(format_number(3.14), "3.14");
         assert_eq!(format_number(0.0), "0");
         assert_eq!(format_number(-3.5), "-3.5");
+        assert_eq!(format_number(f64::INFINITY), "null");
+        assert_eq!(format_number(f64::NEG_INFINITY), "null");
+        assert_eq!(format_number(f64::NAN), "null");
     }
 
     #[test]

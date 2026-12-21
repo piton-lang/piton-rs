@@ -13,7 +13,7 @@ export piton-plugin TestPlugin:
     description: Has an agentic tool judge the project's tests.
 
     capabilities:
-        process: [claude, codex, opencode, muse]
+        process: [claude, codex, opencode, muse, agy]
         temporaryFiles: true
 
     commands:

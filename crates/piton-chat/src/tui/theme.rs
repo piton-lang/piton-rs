@@ -7,6 +7,25 @@
 
 use ratatui::style::{Modifier, Style};
 
+use super::palette::Paint;
+
+/// The look of the interface: the theme and the appearance settings.
+pub struct Look {
+    pub theme: Theme,
+    pub appearance: piton_chat_core::config::Appearance,
+}
+
+impl Look {
+    /// The theme with the bar colour of the mode.
+    pub fn shown(&self, spec_only: bool) -> Theme {
+        if spec_only {
+            self.theme.clone().spec_only()
+        } else {
+            self.theme.clone()
+        }
+    }
+}
+
 /// The marks of the interface.
 #[derive(Debug, Clone)]
 pub struct Glyphs {

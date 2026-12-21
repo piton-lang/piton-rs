@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use piton_lsp::format::Imports;
+use piton_query::imports::Imports;
 use piton_syntax::format;
 
 use anstream::{eprintln, println};

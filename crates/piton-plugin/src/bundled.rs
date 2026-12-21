@@ -31,6 +31,7 @@ pub const EMUL_PLUGIN_DECLARATION: &str = "@piton/emul/plugin";
 /// Adds the Piton files and the declarations of the bundled plugins to the
 /// bundled packages of the compiler. A second call does nothing. Call it
 /// before a compile that can import them.
+// piton: PluginSources.bundled
 pub fn register() {
     for plugin in PLUGINS.iter().filter(|plugin| !plugin.modules.is_empty()) {
         piton_compile::prelude::register_package(plugin.module_root, plugin.modules);

@@ -20,6 +20,7 @@ from ./anchors/Instruction import InstructionBehavior
 from ./anchors/ProjectInstruction import ProjectInstructionBehavior
 from ./anchors/Skill import SkillBehavior
 from @piton/belay import
+    AntigravityAdapter,
     ClaudeCodeAdapter,
     CodexAdapter,
     MuseAdapter,
@@ -44,8 +45,8 @@ export anchor Belay:
             for an adapter, are written as their names.
 
         BELAY_AGENT_ROOT:
-            The agent's directory, so that might be .claude, .codex, .opencode
-            or .muse.
+            The agent's directory, so that might be .claude, .codex, .opencode,
+            .muse or .agents.
         BELAY_PROJECT_ROOT: The project, where piton.config.pi lives.
         BELAY_INSTRUCTION_ROOT:
             The instruction root as configured in the project config. If not
@@ -80,6 +81,7 @@ export anchor Belay:
         - {CodexAdapter}
         - {OpenCodeAdapter}
         - {MuseAdapter}
+        - {AntigravityAdapter}
 
     guarantees:
         - @{BuildGuarantees}

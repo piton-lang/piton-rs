@@ -1,3 +1,5 @@
+from ./CodeComparison import CodeComparison
+
 // piton: ImportQuestions
 export anchor ImportQuestions:
     description:
@@ -14,6 +16,8 @@ export anchor ImportQuestions:
             about a document or a test alone names none.
         - An implementer builds what the item says for now, does not extend it,
             and names it as open in its report.
+        - A difference of @{CodeComparison} has no such item: the declaration
+            keeps what it says, and the question names it.
         - The answer of the user removes the item. The declaration then says the
             decision as any other requirement.
     weight:
@@ -27,5 +31,5 @@ export anchor ImportQuestions:
         - The author does not ask about a choice that no user would notice. The
             declaration leaves it free.
     implementation:
-        - crates/piton-chat/src/import/state.rs
-        - crates/piton-chat/src/import/turn.rs
+        - crates/piton-chat-core/src/import/state.rs
+        - crates/piton-chat-core/src/import/turn.rs

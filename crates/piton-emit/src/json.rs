@@ -40,6 +40,7 @@ fn write_value(
             &text.render_with(|target| crate::reference_location(anchors, target, "json")),
         )),
         Value::List(items) => write_array(items, anchors, depth, out, stack),
+        // piton: Collections.combiningCollectionTypes
         Value::Mixed(_) => write_array(&value.as_list_items(), anchors, depth, out, stack),
         Value::Dict(map) => write_object(map, anchors, depth, out, stack),
         Value::Anchor(id) => {
@@ -57,6 +58,7 @@ fn write_value(
     }
 }
 
+// piton: ReferenceExpression.otherFormats
 fn reference(target: &Ref, anchors: &dyn AnchorView) -> String {
     quote(&crate::reference_location(anchors, target, "json"))
 }
@@ -114,6 +116,7 @@ fn write_object(
 }
 
 /// Quotes and escapes a JSON string.
+// piton: PluginRendering.encoders
 pub fn quote(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');

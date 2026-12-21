@@ -7,6 +7,7 @@
 //! Thus the tests make sure that the grammars also contain the keyword.
 
 /// The file extension of Piton source files.
+// piton: FilesAndModules.SourceFilesAndModules
 pub const EXTENSION: &str = "pi";
 
 /// The project configuration filename.

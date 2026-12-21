@@ -33,7 +33,7 @@ A framework decides where its own output goes, and that replaces the renderer's:
 
 ## Manifest
 
-In a .piton directory that lives alongside the piton.config.pi file, a manifest.json file will be written with the build output.
+In a .piton directory that lives alongside the piton.config.pi file, a manifest.json file will be written with the build output. Before the first file is written, the manifest already lists each path the build will write, beside those it listed before, so a build that stops part way still owns its files the next time.
 ```
 {
     "generated": [ pathToGeneratedFiles ],

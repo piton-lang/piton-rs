@@ -7,149 +7,10 @@ use ratatui::text::{Line, Span};
 
 use super::overlay::{Entry, Extra, Overlay, Picker, Purpose, Viewer};
 use super::theme::Theme;
-use crate::agent::Agent;
-use crate::usage::Ledger;
+use piton_chat_core::agent::Agent;
+use piton_chat_core::usage::Ledger;
 
-/// The commands of the palette and of `/`: name, arguments and help.
-const COMMANDS: &[(&str, &str, &str)] = &[
-    ("/help", "", "keys and commands"),
-    ("/model", "[name]", "choose the model"),
-    ("/models", "", "add, find, edit and remove models"),
-    ("/providers", "", "add providers, enter keys, test connections"),
-    ("/web", "[mode|provider|endpoint|key|results|test|clear]", "web research: search provider, key, permissions, cache"),
-    ("/judge", "[test|off|key remove]", "the decision model that checks your requests and imports"),
-    ("/profile", "[name]", "choose the harness profile"),
-    ("/reasoning", "[off|low|medium|high|xhigh|max|default]", "reasoning of the model"),
-    ("/mode", "[read-only|ask|auto|full]", "access mode; Shift-Tab switches ask, auto and read-only"),
-    ("/settings", "", "the settings, by category"),
-    ("/usage", "", "tokens, cache, requests, time and cost"),
-    ("/context", "", "what the context holds and how full it is"),
-    ("/prompt", "[author|implementer|reviewer]", "the assembled system prompt of a role, by part"),
-    ("/guidance", "[why <name>]", "the guidance library and the selection of each role; why tells why an entry is in a request or not"),
-    ("/inspector", "[context|library]", "the Guidance view: what each request loaded and why (Alt-G)"),
-    ("/brief", "[clear]", "the execution brief of this request"),
-    ("/report", "", "end the work now: no more edits or commands, only the report"),
-    ("/budget", "[dollars|off]", "the cost budget of the session; also during a turn"),
-    ("/review", "[off|auto|always|explicit|adversarial|next [mode]]", "the independent review: mode, rounds and results"),
-    ("/roles", "[author|implementer|reviewer <model>|default]", "the model of each role"),
-    ("/tools", "", "the tool definitions that the model gets"),
-    ("/request", "", "the last request, as the provider got it"),
-    ("/permissions", "", "the permission policy and the grants"),
-    ("/changes", "", "files changed in this session, and before it"),
-    ("/diff", "", "git diff of the working tree"),
-    ("/undo", "[edit]", "revert the last request that changed files, or with edit only its last edit"),
-    ("/build", "[<note>|spec|done]", "send the specification to a coding agent, or compile it, or record the implementation as complete"),
-    ("/test", "[list|write|failed|fix|results|stop|<name>]", "run the tests of the specification, list, add and edit them, or correct failures"),
-    ("/compact", "", "compact the context now"),
-    ("/renew", "", "renew the working context before the next request"),
-    ("/continue", "", "ask the model to continue after a stop"),
-    ("/outstanding", "[drop <name>]", "the implementation obligations that wait, and their attempts"),
-    ("/spec", "[browse|changes|check|unused|format|<name>]", "the specification: browse it, its changes, errors and unused parts, format it, or one declaration"),
-    ("/before-writing", "[auto|no-research|off]", "what happens with a request before the specification is written"),
-    ("/spec-only", "[on|off]", "only write the specification; nothing is implemented"),
-    ("/import", "[progress|pause|resume|cancel]", "bring an existing project into the specification"),
-    ("/sessions", "", "resume, rename and delete sessions (Ctrl-R)"),
-    ("/rename", "<title>", "give this session a title"),
-    ("/new", "", "start a new session"),
-    ("/clear", "", "clear the conversation of this session"),
-    ("/reload", "", "read the configuration again and continue the session"),
-    ("/config", "", "edit the user configuration in $EDITOR"),
-    ("/status", "", "model, provider, session and last request"),
-    ("/copy", "[code]", "copy the selection or the last answer, or its last code block"),
-    ("/search", "[text]", "search the conversation (Ctrl-F)"),
-    ("/mouse", "", "give the mouse to the terminal, or take it back"),
-    ("/suspend", "", "give the shell back until fg"),
-    ("/quit", "", "quit"),
-];
-
-/// The commands that only serve an implementation.
-// piton: SpecificationOnlyMode.availability
-pub const IMPLEMENTATION_COMMANDS: &[&str] = &["/spec-only", "/report", "/review", "/brief", "/outstanding"];
-
-/// Whether a slash command is available in this version.
-pub fn available(name: &str) -> bool {
-    crate::workflow::IMPLEMENTATION || !IMPLEMENTATION_COMMANDS.contains(&name)
-}
-
-/// The slash commands that are available.
-pub fn commands() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
-    COMMANDS.iter().filter(|(name, _, _)| available(name))
-}
-
-/// The keys of the interface by task. Each one works in the interface now.
-// piton: Workstation.keys
-pub const KEYS: &[(&str, &[(&str, &str)])] = &[
-    (
-        "Function keys",
-        &[
-            ("F2", "these keys; F1 too"),
-            ("F3, F4", "browse the specification; its changes since the last commit"),
-            ("F5, Ctrl-F5", "build the specification; build the implementation"),
-            ("F6", "spec writing on or off"),
-            ("F7, Ctrl-F7, F8", "run the tests; add a test; the results"),
-            ("F10", "the menu: arrows move, Enter runs, the marked letter runs an item, Esc closes"),
-        ],
-    ),
-    (
-        "Menus and views (Alt opens)",
-        &[
-            ("Alt-N, Alt-P, Alt-E, Alt-S", "the Session, Project, Edit and Spec menus"),
-            ("Alt-I, Alt-T, Alt-O, Alt-H", "the Implementation, Test, Options and Help menus"),
-            ("Alt-G, Alt-C", "Guidance: what the last request loaded, and why; the changes"),
-            ("Alt-A, Alt-U", "the activity; the usage"),
-            ("Alt-X", "all commands"),
-            ("Tab in a view", "change the tab"),
-        ],
-    ),
-    (
-        "Actions (Ctrl does)",
-        &[
-            ("Ctrl-N, Ctrl-R", "a new session; resume a session"),
-            ("Ctrl-Shift-I", "import a project"),
-            ("Ctrl-comma", "settings"),
-            ("Ctrl-Q", "quit"),
-            ("Del in a list", "delete or remove the selected item; it asks first"),
-            ("Ctrl-E in Resume", "rename the session"),
-        ],
-    ),
-    (
-        "Write and send",
-        &[
-            ("Enter", "send; while the agent works, it waits for the next step"),
-            ("Shift-Enter, Ctrl-Enter", "new line; a backslash at the end too"),
-            ("Up, Down", "move in the text, or browse earlier messages"),
-            ("Up in an empty composer", "take back the last waiting message"),
-            ("Tab", "complete a command, or a file or declaration after @"),
-            ("Ctrl-Z, Ctrl-Y", "undo and redo"),
-            ("Shift-arrows, Ctrl-A", "select; select all"),
-            ("Ctrl-C, Ctrl-X, Ctrl-V", "copy, cut and paste"),
-            ("Ctrl-Left, Ctrl-Right", "move by words"),
-            ("Ctrl-Backspace, Ctrl-Del", "delete the word before or after"),
-        ],
-    ),
-    (
-        "Control the agent",
-        &[
-            ("Esc", "close the innermost menu, view or search; else interrupt the agent"),
-            ("Ctrl-C", "without a selection: interrupt; else clear the composer; else quit on a second press"),
-            ("Shift-Tab", "switch the access mode: ask, auto, read-only"),
-            ("y, s, p", "in a question: allow once, for the session, always for this command"),
-            ("a, f f", "in a question: switch to auto; press f twice for full access"),
-            ("n, Esc", "in a question: deny"),
-        ],
-    ),
-    (
-        "Read the conversation",
-        &[
-            ("PageUp, PageDown", "scroll; Ctrl-Home and Ctrl-End go to the top and the bottom"),
-            ("Ctrl-F", "search; Enter and Shift-Enter move between matches"),
-            ("Ctrl-Up, Ctrl-Down", "select a message or a call: Enter expands, y copies, c copies code"),
-            ("Ctrl-O", "expand or collapse all output, diffs and reasoning"),
-            ("Ctrl-L", "draw the screen again"),
-            ("Mouse", "the wheel scrolls, a click expands, a drag copies"),
-        ],
-    ),
-];
+pub use piton_chat_core::interface::{available, commands, IMPLEMENTATION_COMMANDS, KEYS};
 
 fn heading(text: &str, theme: &Theme) -> Line<'static> {
     Line::from(Span::styled(text.to_string(), theme.heading))
@@ -240,8 +101,8 @@ pub fn modes(current: &str, commands: bool) -> Overlay {
 
 // piton: RequestBrief.choice
 /// What happens with a request before the author works.
-pub fn before_writing(current: crate::understand::Choice) -> Overlay {
-    let entries = crate::understand::Choice::ALL.iter().map(|(choice, key, label, detail)| Entry { key: key.to_string(), label: label.to_string(), detail: detail.to_string(), current: *choice == current, ..Entry::default() }).collect();
+pub fn before_writing(current: piton_chat_core::understand::Choice) -> Overlay {
+    let entries = piton_chat_core::understand::Choice::ALL.iter().map(|(choice, key, label, detail)| Entry { key: key.to_string(), label: label.to_string(), detail: detail.to_string(), current: *choice == current, ..Entry::default() }).collect();
     let mut picker = Picker::new("Before writing a specification", Purpose::BeforeWriting, entries);
     picker.search = false;
     picker.hint = "Your choice is kept for all projects.".into();
@@ -255,7 +116,7 @@ pub fn models(agent: &Agent, recent: &[String]) -> Overlay {
     let config = &agent.config;
     let mut entries = Vec::new();
     // A compact row: the name, the context, the price and the availability.
-    let describe = |name: &str, model: &crate::config::ModelConfig| {
+    let describe = |name: &str, model: &piton_chat_core::config::ModelConfig| {
         let mut detail = Vec::new();
         detail.push(if model.unknown.iter().any(|u| u == "context_window") { "context unknown".to_string() } else { format!("{} context", tokens(model.context_window)) });
         detail.push(match &model.pricing {
@@ -275,7 +136,7 @@ pub fn models(agent: &Agent, recent: &[String]) -> Overlay {
         entry.group = "Recent".into();
         entries.push(entry);
     }
-    let mut by_provider: Vec<(&String, &crate::config::ModelConfig)> = config.models.iter().collect();
+    let mut by_provider: Vec<(&String, &piton_chat_core::config::ModelConfig)> = config.models.iter().collect();
     by_provider.sort_by(|a, b| a.1.provider.cmp(&b.1.provider).then(a.0.cmp(b.0)));
     for (name, model) in by_provider {
         let mut entry = describe(name, model);
@@ -294,7 +155,7 @@ pub fn models(agent: &Agent, recent: &[String]) -> Overlay {
 }
 
 pub fn profiles(agent: &Agent) -> Overlay {
-    let entries = crate::profile::all(&agent.config.user_profiles)
+    let entries = piton_chat_core::profile::all(&agent.config.user_profiles)
         .into_iter()
         .map(|(name, profile)| Entry {
             current: name == agent.config.harness.name,
@@ -310,13 +171,13 @@ pub fn profiles(agent: &Agent) -> Overlay {
     Overlay::Picker(picker)
 }
 
-pub fn reasoning(agent: &crate::live::Published) -> Overlay {
+pub fn reasoning(agent: &piton_chat_core::live::Published) -> Overlay {
     let capability = &agent.model.reasoning;
     let current = &agent.settings;
     let mut entries = vec![Entry {
         key: "default".into(),
         label: "default".into(),
-        detail: format!("the profile and model setting ({})", crate::inference::resolve(&agent.config, &agent.model, &Default::default()).label()),
+        detail: format!("the profile and model setting ({})", piton_chat_core::inference::resolve(&agent.config, &agent.model, &Default::default()).label()),
         current: agent.reasoning == Default::default(),
         ..Entry::default()
     }];
@@ -359,9 +220,9 @@ pub fn reasoning(agent: &crate::live::Published) -> Overlay {
 
 /// The session browser: this project first, then other projects.
 pub fn sessions(root: &std::path::Path, current: Option<&str>) -> Overlay {
-    let mine = crate::session::list(root);
+    let mine = piton_chat_core::session::list(root);
     let root_text = root.display().to_string();
-    let others: Vec<_> = crate::session::list_all().into_iter().filter(|s| s.root != root_text).collect();
+    let others: Vec<_> = piton_chat_core::session::list_all().into_iter().filter(|s| s.root != root_text).collect();
     let mut entries = Vec::new();
     for (group, list) in [("This project", &mine), ("Other projects (resume with --force there)", &others)] {
         for s in list.iter().take(200) {
@@ -389,7 +250,7 @@ pub fn sessions(root: &std::path::Path, current: Option<&str>) -> Overlay {
 
 /// The usage view.
 // piton: Workstation.views
-pub fn usage(agent: &crate::live::Published, ledger: &Ledger, turn_start: usize, theme: &Theme) -> Overlay {
+pub fn usage(agent: &piton_chat_core::live::Published, ledger: &Ledger, turn_start: usize, theme: &Theme) -> Overlay {
     let all = ledger.totals();
     // The summary leads: the cost, the tokens, the cache and the context.
     let mut summary = vec![heading("This session", theme)];
@@ -571,8 +432,8 @@ pub fn context(agent: &Agent, theme: &Theme) -> Overlay {
     }
     lines.push(Line::default());
     lines.push(heading("System prompt", theme));
-    for part in crate::prompt::parts(&agent.config, &agent.ctx, &agent.model_name, &agent.model) {
-        lines.push(row(&part.name.chars().take(26).collect::<String>(), format!("~{} tokens · {}", crate::usage::estimate_tokens(&part.text), part.source), theme));
+    for part in piton_chat_core::prompt::parts(&agent.config, &agent.ctx, &agent.model_name, &agent.model) {
+        lines.push(row(&part.name.chars().take(26).collect::<String>(), format!("~{} tokens · {}", piton_chat_core::usage::estimate_tokens(&part.text), part.source), theme));
     }
     let specs = agent.tool_specs();
     let tool_bytes: usize = specs.iter().map(|t| t.description.len() + t.schema.to_string().len()).sum();
@@ -626,12 +487,12 @@ pub fn prompt(agent: &Agent, role: &str, theme: &Theme) -> Overlay {
     let role = if role.is_empty() { agent.current_role().as_str() } else { role };
     let parts = match agent.assemblies.get(role) {
         Some(assembly) => assembly.parts.clone(),
-        None => crate::prompt::parts(&agent.config, &agent.ctx, &agent.model_name, &agent.model),
+        None => piton_chat_core::prompt::parts(&agent.config, &agent.ctx, &agent.model_name, &agent.model),
     };
-    let text = crate::prompt::join(&parts);
+    let text = piton_chat_core::prompt::join(&parts);
     let shown = if agent.assemblies.contains_key(role) { role } else { "author" };
     lines.push(plain(
-        format!("Prompt of the {shown} · profile {} ({}) · ~{} tokens · fingerprint {}", harness.name, harness.chain.join(" → "), crate::usage::estimate_tokens(&text), piton_source::revision(text.as_bytes())),
+        format!("Prompt of the {shown} · profile {} ({}) · ~{} tokens · fingerprint {}", harness.name, harness.chain.join(" → "), piton_chat_core::usage::estimate_tokens(&text), piton_source::revision(text.as_bytes())),
         theme.dim,
     ));
     if !agent.assemblies.contains_key("reviewer") {
@@ -659,11 +520,11 @@ pub fn guidance(agent: &Agent, theme: &Theme) -> Overlay {
     lines.push(row("location", library.dir.display().to_string(), theme));
     lines.push(row("fingerprint", library.fingerprint.clone(), theme));
     // piton: GuidanceStatus
-    lines.push(row("revision", format!("{} (embedded guidance of this executable)", crate::guidance::revision()), theme));
+    lines.push(row("revision", format!("{} (embedded guidance of this executable)", piton_chat_core::guidance::revision()), theme));
     if !library.activated.is_empty() {
         lines.push(row("activatable", format!("{} (bundled, not tethered; piton tether guidance:<name> makes one permanent)", library.activated.join(", ")), theme));
     }
-    lines.push(row("selection", crate::selector::Mode::of(&library.settings).as_str().to_string(), theme));
+    lines.push(row("selection", piton_chat_core::selector::Mode::of(&library.settings).as_str().to_string(), theme));
     // piton: ContextInspector.discovery
     for (index, line) in agent.inspector.lock().unwrap().discovery.iter().enumerate() {
         lines.push(row(if index == 0 { "discovery" } else { "" }, line.trim_start().to_string(), theme));
@@ -674,12 +535,12 @@ pub fn guidance(agent: &Agent, theme: &Theme) -> Overlay {
     }
     // The sources in order: built in, the packages, the project.
     let count = |origin: &str| library.entries.iter().filter(|e| e.origin == origin).count();
-    lines.push(row("built in", format!("{} entries", count(crate::guidance::BUILT_IN)), theme));
+    lines.push(row("built in", format!("{} entries", count(piton_chat_core::guidance::BUILT_IN)), theme));
     for (name, version, entries) in &library.packages {
         lines.push(row(name, format!("{entries} entries · {}", version.clone().unwrap_or_else(|| "no version".into())), theme));
     }
-    if count(crate::guidance::PROJECT) > 0 {
-        lines.push(row("project", format!("{} entries", count(crate::guidance::PROJECT)), theme));
+    if count(piton_chat_core::guidance::PROJECT) > 0 {
+        lines.push(row("project", format!("{} entries", count(piton_chat_core::guidance::PROJECT)), theme));
     }
     for (name, why) in &library.recommended {
         lines.push(plain(format!("  recommended: {name} ({why}); install it with piton tether guidance:{}", name.trim_start_matches("guidance-")), theme.dim));
@@ -694,12 +555,12 @@ pub fn guidance(agent: &Agent, theme: &Theme) -> Overlay {
             "include [{}] · exclude [{}] · budget {}",
             settings.include.join(", "),
             settings.exclude.join(", "),
-            settings.budget.unwrap_or(crate::guidance::SELECTED_TOKENS)
+            settings.budget.unwrap_or(piton_chat_core::guidance::SELECTED_TOKENS)
         ),
         theme,
     ));
     lines.push(Line::default());
-    for role in [crate::guidance::Role::Author, crate::guidance::Role::Implementer, crate::guidance::Role::Reviewer] {
+    for role in [piton_chat_core::guidance::Role::Author, piton_chat_core::guidance::Role::Implementer, piton_chat_core::guidance::Role::Reviewer] {
         lines.push(heading(&format!("{} core", role.as_str()), theme));
         for part in ["base", "harness", "piton", "role"] {
             for entry in library.core(role, part) {
@@ -739,7 +600,7 @@ pub fn guidance(agent: &Agent, theme: &Theme) -> Overlay {
 
 /// The review mode, the rounds and the reviews of this request.
 // piton: IndependentReview
-pub fn review(agent: &crate::live::Published, theme: &Theme) -> Overlay {
+pub fn review(agent: &piton_chat_core::live::Published, theme: &Theme) -> Overlay {
     let (mode, source) = agent.review_mode();
     let mut lines = vec![heading("Review", theme)];
     lines.push(row("mode", format!("{} (from {source})", mode.as_str()), theme));
@@ -791,13 +652,13 @@ pub fn request(agent: &Agent) -> Overlay {
     let Some(request) = &agent.last_request else {
         return Overlay::Viewer(Viewer::new("Last request", vec![Line::from("No request yet in this session.")]));
     };
-    let body = crate::provider::serialize(agent.provider.protocol(), request);
-    let text = crate::secrets::redact(&serde_json::to_string_pretty(&body).unwrap_or_default(), &agent.ctx.secret_values);
+    let body = piton_chat_core::provider::serialize(agent.provider.protocol(), request);
+    let text = piton_chat_core::secrets::redact(&serde_json::to_string_pretty(&body).unwrap_or_default(), &agent.ctx.secret_values);
     let lines = text.lines().map(|l| Line::from(l.to_string())).collect();
     Overlay::Viewer(Viewer::new(format!("Last request · {} protocol · credentials are in headers, not shown", agent.provider.protocol()), lines))
 }
 
-pub fn permissions(agent: &crate::live::Published, theme: &Theme) -> Overlay {
+pub fn permissions(agent: &piton_chat_core::live::Published, theme: &Theme) -> Overlay {
     let mut lines: Vec<Line> = agent.policy.lines().map(|l| Line::from(l.to_string())).collect();
     lines.push(Line::default());
     lines.push(plain("Change them in /settings (Permissions), or answer [p] to a question to save a command rule.", theme.dim));
@@ -818,8 +679,8 @@ pub fn changes(agent: &Agent, edits: &[(String, String, usize, usize)], before: 
     type Edit = (String, String, usize, usize);
     let groups: Vec<(&str, Vec<&Edit>)> = if agent.spec_first() {
         vec![
-            ("Specification", edits.iter().filter(|e| crate::workflow::is_specification(&e.1)).collect()),
-            ("Implementation", edits.iter().filter(|e| !crate::workflow::is_specification(&e.1)).collect()),
+            ("Specification", edits.iter().filter(|e| piton_chat_core::workflow::is_specification(&e.1)).collect()),
+            ("Implementation", edits.iter().filter(|e| !piton_chat_core::workflow::is_specification(&e.1)).collect()),
         ]
     } else {
         vec![("", edits.iter().collect())]

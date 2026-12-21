@@ -3,12 +3,11 @@
 //! piton: ContextInspector.interaction
 //!
 //! It reads the state that the agent records at each request (see
-//! [`crate::inspect`]). It never assembles a prompt itself. The Loaded tab
+//! [`piton_chat_core::inspect`]). It never assembles a prompt itself. The Loaded tab
 //! shows the context of one role. The Available tab browses the effective
 //! guidance library.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
@@ -20,8 +19,8 @@ use ratatui::Frame;
 use super::overlay::{Overlay, Viewer};
 use super::text::{self, truncate};
 use super::{App, Focus, Theme};
-use crate::guidance::Role;
-use crate::inspect::{Group, Item, State, View};
+use piton_chat_core::guidance::Role;
+use piton_chat_core::inspect::{Group, Item, State, View};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -84,38 +83,6 @@ impl Sidebar {
             self.filtering = false;
             self.filter.clear();
         }
-    }
-}
-
-/// The settings of the interface that persist in its state file: the
-/// theme. The file of an earlier version has more fields; they do not
-/// matter now.
-#[derive(serde::Serialize, serde::Deserialize, Default)]
-pub struct Saved {
-    #[serde(default)]
-    pub theme: String,
-}
-
-fn state_path() -> PathBuf {
-    crate::session::data_dir().join("interface.json")
-}
-
-impl Saved {
-    pub fn load() -> Saved {
-        std::fs::read_to_string(state_path())
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
-    }
-}
-
-impl App {
-    /// Writes the theme to the state file.
-    pub fn save_interface(&self) {
-        let saved = Saved { theme: self.chosen_theme.clone() };
-        let path = state_path();
-        let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
-        let _ = std::fs::write(path, serde_json::to_string(&saved).unwrap_or_default());
     }
 }
 
@@ -190,7 +157,7 @@ impl App {
 
     /// The view that the sidebar shows, cloned so the agent is not held.
     fn shown_view(&self) -> Option<View> {
-        let inspector = self.inspector.lock().ok()?;
+        let inspector = self.shared.inspector.lock().ok()?;
         match &self.sidebar.role {
             Some(role) => inspector.view(role).cloned().or_else(|| inspector.current_view().cloned()),
             None => inspector.current_view().cloned(),
@@ -198,7 +165,7 @@ impl App {
     }
 
     fn view_roles(&self) -> (Vec<String>, Option<String>) {
-        let Ok(inspector) = self.inspector.lock() else { return (Vec::new(), None) };
+        let Ok(inspector) = self.shared.inspector.lock() else { return (Vec::new(), None) };
         (inspector.views.iter().map(|v| v.role.clone()).collect(), inspector.current.clone())
     }
 
@@ -206,13 +173,13 @@ impl App {
     /// discipline. With p it shows the selection before it.
     // piton: ContextInspector.summary
     fn summary_rows(&self, view: &View) -> Vec<Row> {
-        let Ok(inspector) = self.inspector.lock() else { return Vec::new() };
+        let Ok(inspector) = self.shared.inspector.lock() else { return Vec::new() };
         let map = if self.sidebar.previous { &inspector.previous } else { &inspector.selections };
         let Some(selection) = map.get(&view.role) else {
             return if self.sidebar.previous { vec![Row::Note("No previous selection for this role. p shows the current one.".into())] } else { Vec::new() };
         };
         let key = "group:Knowledge".to_string();
-        let lines = crate::inspect::Inspector::summary(selection);
+        let lines = piton_chat_core::inspect::Inspector::summary(selection);
         let title = if self.sidebar.previous { "Knowledge, previous request (p)" } else { "Knowledge by discipline" };
         let mut rows = vec![Row::Header { key: key.clone(), title: title.to_string(), count: selection.disciplines.len(), tokens: selection.tokens }];
         if !self.sidebar.collapsed.contains(&key) {
@@ -225,8 +192,8 @@ impl App {
     /// each with the reason.
     // piton: ContextInspector.interaction
     fn absent_rows(&self, view: &View, filter: &str) -> Vec<Row> {
-        let Ok(inspector) = self.inspector.lock() else { return Vec::new() };
-        let library = self.ctx.library();
+        let Ok(inspector) = self.shared.inspector.lock() else { return Vec::new() };
+        let library = self.shared.ctx.library();
         let mut rows = Vec::new();
         for entry in &library.entries {
             if view.items.iter().any(|i| i.name == entry.name) || !(entry.name.to_lowercase().contains(filter) || entry.summary.to_lowercase().contains(filter)) {
@@ -274,13 +241,13 @@ impl App {
     }
 
     fn library_rows(&self) -> Vec<Row> {
-        let library = self.ctx.library();
+        let library = self.shared.ctx.library();
         let filter = self.sidebar.filter.to_lowercase();
         let mut rows = Vec::new();
         // The sources in order: built in, the packages, the project.
-        let mut sources: Vec<String> = vec![crate::guidance::BUILT_IN.to_string()];
+        let mut sources: Vec<String> = vec![piton_chat_core::guidance::BUILT_IN.to_string()];
         sources.extend(library.packages.iter().map(|(n, _, _)| n.clone()));
-        sources.push(crate::guidance::PROJECT.to_string());
+        sources.push(piton_chat_core::guidance::PROJECT.to_string());
         for source in sources {
             let indexes: Vec<usize> = library
                 .entries
@@ -328,7 +295,7 @@ impl App {
     /// The details and the text of the row under the cursor: a title and
     /// lines, for the detail pane and for Enter.
     fn detail(&self, view: Option<&View>, row: &Row, width: usize) -> (String, Vec<Line<'static>>, String) {
-        let theme = &self.theme;
+        let theme = &self.look.theme;
         let field = |name: &str, value: String| -> Line<'static> { Line::from(vec![Span::styled(format!("{name:<9}"), theme.faint), Span::raw(value)]) };
         match row {
             Row::Item(index) => {
@@ -360,7 +327,7 @@ impl App {
                 (item.name.clone(), lines, item.text.clone())
             }
             Row::Entry(index) => {
-                let library = self.ctx.library();
+                let library = self.shared.ctx.library();
                 let Some(entry) = library.entries.get(*index) else { return (String::new(), Vec::new(), String::new()) };
                 let item = view.and_then(|v| v.items.iter().find(|i| i.name == entry.name));
                 let state = item.map(|i| i.state).unwrap_or(State::Available);
@@ -512,14 +479,14 @@ impl App {
         }
         lines.push(Line::default());
         if text.is_empty() {
-            lines.push(Line::styled("The request does not hold its text now.", self.theme.dim));
+            lines.push(Line::styled("The request does not hold its text now.", self.look.theme.dim));
         } else {
-            lines.push(Line::styled("Text, as the request holds it", self.theme.dim.add_modifier(Modifier::BOLD)));
+            lines.push(Line::styled("Text, as the request holds it", self.look.theme.dim.add_modifier(Modifier::BOLD)));
             lines.extend(text.lines().map(|l| Line::raw(l.to_string())));
         }
         let mut viewer = Viewer::new(format!("Guidance › {title}"), lines);
         viewer.back = true;
-        self.overlay = Some(Overlay::Viewer(viewer));
+        self.dialogs.overlay = Some(Overlay::Viewer(viewer));
     }
 
     /// A wheel event or a click in the sidebar.
@@ -551,14 +518,14 @@ impl App {
 
 /// Draws the content of the Guidance dialog in `area`, under its tabs.
 pub fn draw(frame: &mut Frame, area: Rect, app: &mut App) {
-    let theme = app.theme.clone();
+    let theme = app.look.theme.clone();
     app.sidebar.area = area;
     let inner = area;
     let width = inner.width as usize;
     if width < 12 || inner.height < 6 {
         return;
     }
-    let focused = app.focus == Focus::Inspector;
+    let focused = app.layout.focus == Focus::Inspector;
     let view = app.shown_view();
     let (roles, current) = app.view_roles();
     let mut y = inner.y;
@@ -577,7 +544,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &mut App) {
             spread(spans, Span::styled(state, if view.sent { theme.faint } else { theme.warning }), width)
         }
         (_, Mode::Library) => {
-            let library = app.ctx.library();
+            let library = app.shared.ctx.library();
             let role = match app.sidebar.library_role {
                 Some(role) => format!("for the {}", role.as_str()),
                 None => "for all roles".into(),
@@ -633,7 +600,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &mut App) {
     app.sidebar.scroll = app.sidebar.scroll.min(rows.len().saturating_sub(list_height.max(1)));
 
     // Only the visible rows are rendered.
-    let library = app.ctx.library();
+    let library = app.shared.ctx.library();
     for (index, row) in rows.iter().enumerate().skip(app.sidebar.scroll).take(list_height) {
         let line = match row {
             Row::Header { key, title, count, tokens } => {
@@ -649,7 +616,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &mut App) {
                 Some(item) => {
                     let (mark, style) = state_mark(item.state, &theme);
                     let name_style = if item.state.loaded() { Style::default() } else { theme.dim };
-                    let origin = if item.guidance && item.origin != crate::guidance::BUILT_IN { format!(" {}", item.origin.trim_start_matches("guidance-").split(' ').next().unwrap_or("")) } else { String::new() };
+                    let origin = if item.guidance && item.origin != piton_chat_core::guidance::BUILT_IN { format!(" {}", item.origin.trim_start_matches("guidance-").split(' ').next().unwrap_or("")) } else { String::new() };
                     // The reason follows the name, quiet, while it fits.
                     let reason = if item.reason.is_empty() { String::new() } else { format!("  {}", item.reason.lines().next().unwrap_or("")) };
                     spread(

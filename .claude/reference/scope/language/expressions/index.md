@@ -2,7 +2,7 @@
 
 ## Description
 
-Expressions combine values and operators to produce a result. Nothing gets evaluated unless it's in braces, like {a + b} or {1 + 2}. Without braces, 1 + 2 is just text. Evaluation follows Piton’s type and operator rules and resolves forward references. Unresolved or cyclic references are compiler errors.
+Expressions combine values and operators to produce a result. Nothing gets evaluated unless it's in braces, like {a + b} or {1 + 2}. Without braces, 1 + 2 is just text. Evaluation follows Piton’s type and operator rules and resolves forward references. Unresolved or cyclic references are compiler errors. So is an expression that nests more than 256 levels deep, or a chain of more than 100 values that read each other.
 
 ## Story
 
@@ -40,6 +40,7 @@ newList: {myDictionary.list + [4, 5, 6]}
 newList will evaluate to [1, 2, 3, 4, 5, 6].
 In this case, {myList} resolves to the value of myList, which is then assigned to myDictionary.list. The newList expression resolves myDictionary.list, combines that value with [4, 5, 6], and evaluates to [1, 2, 3, 4, 5, 6].
 Anchors get copied in too, but the copy still knows it's Foo. So if x is {Foo}, then {x == Foo} is true, ${x} is “Foo”, and x passes a Foo type constraint. If you want a link instead of a copy, use @{Foo}.
+An anchor that copies itself in, as {this} does or through other anchors, never ends. That is a cyclic value and a compiler error; a link with @{...} is fine.
 
 ## Expressions In Text
 

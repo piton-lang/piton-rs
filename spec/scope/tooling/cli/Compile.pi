@@ -20,7 +20,11 @@ export cli-command Compile:
 
         If ${self.namedArguments.write} is set, the compiled result will be
         written to a file with the appropriate extension for the selected
-        renderer that lives next to the input file.
+        renderer that lives next to the input file. It never replaces a file
+        that it didn't write: a different file already there, that no earlier
+        compile wrote, is an error that names it, and the input is skipped. The
+        files it wrote are listed in .piton/compiled.json beside
+        piton.config.pi.
 
     output:
         A compiled file is an object with one key per export. Anything that

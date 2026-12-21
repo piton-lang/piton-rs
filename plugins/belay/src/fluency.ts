@@ -25,6 +25,7 @@ export const FLUENCY_DESCRIPTION =
 
 /** The fluency reference: the FLUENCY_PROMPT.md file of the project, or the
  * copy that Belay ships with. */
+// piton: AgentCli.description
 export function reference(ctx: Context): string {
   if (ctx.stat(FLUENCY_FILE)?.kind === "file") {
     const text = ctx.readFile(FLUENCY_FILE);
@@ -34,6 +35,7 @@ export function reference(ctx: Context): string {
 }
 
 /** The SKILL.md of the `piton-fluency` skill. */
+// piton: BelayPlugin.build
 export function skillFile(ctx: Context): string {
   const fields: Fields = { name: FLUENCY_SKILL, description: FLUENCY_DESCRIPTION };
   return `${ctx.encode("frontmatter", fields)}\n${reference(ctx).trimEnd()}\n`;
@@ -42,6 +44,7 @@ export function skillFile(ctx: Context): string {
 /** The skill file that a tool reads, relative to the project root, or null
  * when no build wrote one. The skill directory of the tool comes first.
  * Then come the skill directories of the other adapters. */
+// piton: AgentCli.shortPrompt
 export function builtSkill(ctx: Context, own: Adapter | null): string | null {
   const order = own === null ? ADAPTERS : [own, ...ADAPTERS.filter((adapter) => adapter !== own)];
   for (const adapter of order) {

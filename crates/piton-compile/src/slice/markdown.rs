@@ -30,6 +30,7 @@ use crate::Compilation;
 /// Renders `slice` with citations of the source. Each path is relative to
 /// `base`, the directory of the reader. For example, the path is `../ui.pi`
 /// when `base` is in the same parent directory as the directory of the file.
+// piton: Slice.output
 pub fn render(compilation: &Compilation, slice: &Slice, base: &Path) -> String {
     Writer {
         compilation,
@@ -51,6 +52,7 @@ pub fn render(compilation: &Compilation, slice: &Slice, base: &Path) -> String {
 /// a location. An abstract anchor goes into the anchors that extend it. A
 /// value goes into the items that read it. The description of such an anchor
 /// has no location.
+// piton: Slice.compiled
 pub fn render_compiled(
     compilation: &Compilation,
     slice: &Slice,
@@ -212,6 +214,7 @@ sections below.\n\n"
         out
     }
 
+    // piton: Slice.paths
     fn source_path(&self, base: &Path, module: crate::ModuleId) -> String {
         let path = &self.compilation.graph().get(module).path;
         // The file of a bundled package is not on disk. Thus it has no path,

@@ -94,6 +94,7 @@ const MARKER_PLACEHOLDERS: [(&str, &str); 5] = [
 ];
 
 /// `@piton/config`. It holds the anchors of a `piton.config.pi` file.
+// piton: ProjectConfig.description
 pub const CONFIG_SOURCE: &str = r#"// Bundled with the Piton compiler.
 
 export abstract anchor PitonConfig as piton-config:
@@ -120,6 +121,7 @@ export abstract anchor PitonConfig as piton-config:
 ///
 /// `dependencies` is a list and not `string[]`. The reason is that a pin
 /// dictionary can follow a URL.
+// piton: Package.description
 pub const PACKAGING_SOURCE: &str = r#"// Bundled with the Piton compiler.
 
 export abstract anchor PitonPackage as piton-package:
@@ -147,6 +149,7 @@ const BELAY_CLAUDE_CODE: &str = include_str!("../../../plugins/belay/pi/adapters
 const BELAY_CODEX: &str = include_str!("../../../plugins/belay/pi/adapters/Codex.pi");
 const BELAY_OPENCODE: &str = include_str!("../../../plugins/belay/pi/adapters/OpenCode.pi");
 const BELAY_MUSE: &str = include_str!("../../../plugins/belay/pi/adapters/Muse.pi");
+const BELAY_ANTIGRAVITY: &str = include_str!("../../../plugins/belay/pi/adapters/Antigravity.pi");
 
 // `@piton/plugin`. It comes from the specification that describes it, as the
 // constructs of Belay do.
@@ -202,6 +205,7 @@ fn modules() -> &'static [(&'static str, &'static str)] {
                 ("@piton/belay/adapters/Codex", BELAY_CODEX),
                 ("@piton/belay/adapters/OpenCode", BELAY_OPENCODE),
                 ("@piton/belay/adapters/Muse", BELAY_MUSE),
+                ("@piton/belay/adapters/Antigravity", BELAY_ANTIGRAVITY),
                 (PLUGIN_PACKAGE, PLUGIN_ANCHOR),
                 (GUIDANCE_PACKAGE, GUIDANCE_ANCHORS),
                 (TEST_PACKAGE, TEST_INDEX),

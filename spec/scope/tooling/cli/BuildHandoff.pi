@@ -1,6 +1,7 @@
 from ../../belay/AgentCommand import AgentCli
 from ./ChatExecution import ImplementationLifecycle
 from ./ChatSpecification import SpecificationTools
+from ./CodeComparison import CodeComparison
 
 export anchor BuildHandoff:
     description:
@@ -31,6 +32,9 @@ export anchor BuildHandoff:
             with its description, a changed one with the values and sentences
             that are new and those that are gone, because the agent cannot see
             the old specification. A first build has no differences.
+        - The open differences of @{CodeComparison} follow, each with its
+            declarations and its text: places where the code does not do what
+            the specification says.
         - The instructions are few. The agent leaves the specification and its
             tests as they are, builds nothing that nobody asked for, checks its
             work and reports what is missing.
@@ -45,6 +49,12 @@ export anchor BuildHandoff:
             The last one used in the project is selected, so Enter alone repeats
             it. An agent that is not on the computer shows as not installed.
         - n adds a note for the agent before the choice. Nothing else is asked.
+        - When differences of @{CodeComparison} wait, the dialog names their
+            count, and o switches between the whole specification and only the
+            differences. Only the differences is a prompt that gives each one
+            with its declarations, asks the agent to read them and what they
+            depend on, and to change the code for them alone. Its record takes
+            only their declarations.
         - An agent of @{AgentCli} that is on the computer. It starts in the
             project with the terminal, its fluency prompt and this prompt as its
             first message, and the user chooses its model there. Piton Chat
@@ -59,4 +69,4 @@ export anchor BuildHandoff:
         - The record takes the whole specification in the form that it had when
             the prompt was made. What changed since then is outstanding. A build
             of failed tests records nothing.
-    implementation: crates/piton-chat/src/handover.rs
+    implementation: crates/piton-chat-core/src/handover.rs

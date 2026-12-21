@@ -35,6 +35,7 @@ export interface Answers {
 }
 
 /** The project's configuration, canonically formatted. */
+// piton: Init.configuration
 export function config(ctx: Context, answers: Answers): string {
   const { kind, belay, testing, crux } = answers;
   const out: string[] = [];

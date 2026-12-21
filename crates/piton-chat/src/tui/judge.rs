@@ -10,9 +10,9 @@ use std::path::PathBuf;
 
 use super::overlay::{Field, FieldKind, Form, Overlay, Purpose};
 use super::{App, Background};
-use crate::credentials::{self, Target};
-use crate::import::judge::{JudgeConfig, CREDENTIAL, HOSTED, OPENROUTER};
-use crate::settings::{self, Setting};
+use piton_chat_core::credentials::{self, Target};
+use piton_chat_core::import::judge::{JudgeConfig, CREDENTIAL, HOSTED, OPENROUTER};
+use piton_chat_core::settings::{self, Setting};
 
 const OFF: &str = "off";
 const OTHER: &str = "other";
@@ -77,7 +77,7 @@ impl App {
             "test" => self.test_judge(),
             "off" => self.store_judge(None),
             "key remove" => {
-                let path = self.config.user_path.clone();
+                let path = self.shared.config.user_path.clone();
                 match credentials::remove(CREDENTIAL).and_then(|_| settings::remove(&path, &format!("credentials.{CREDENTIAL}"))) {
                     Ok(_) => {
                         self.reload_web();
@@ -98,20 +98,20 @@ impl App {
         }
         stores.push(("session".into(), "this session only (in memory)".into()));
         stores.push(("file".into(), "credential file (plain text)".into()));
-        let key = self.config.judge_key().map(|k| format!("{} ({})", credentials::masked(&k.key), k.source.label()));
-        self.overlay = Some(Overlay::Form(form(&self.config.judge, key, stores, back)));
+        let key = self.shared.config.judge_key().map(|k| format!("{} ({})", credentials::masked(&k.key), k.source.label()));
+        self.dialogs.overlay = Some(Overlay::Form(form(&self.shared.config.judge, key, stores, back)));
     }
 
     pub(super) fn save_judge(&mut self, back: Option<PathBuf>, values: BTreeMap<String, String>) {
-        let config = match wanted(&values, &self.config.judge) {
+        let config = match wanted(&values, &self.shared.config.judge) {
             Ok(config) => config,
-            Err((field, why)) => return self.judge_problem(field, why),
+            Err((field, why)) => return self.dialogs.fail_form(field, why),
         };
         let key = values.get("key").map(String::as_str).unwrap_or("").to_string();
         if let Some(config) = &config {
-            let store = self.config.credential_stores.get(CREDENTIAL).copied();
+            let store = self.shared.config.credential_stores.get(CREDENTIAL).copied();
             if key.is_empty() && config.hosted() && config.key(store).is_none() {
-                return self.judge_problem("key", "this service needs a key".into());
+                return self.dialogs.fail_form("key", "this service needs a key".into());
             }
             if !key.is_empty() {
                 let (target, name) = match values.get("store").map(String::as_str) {
@@ -119,18 +119,20 @@ impl App {
                     Some("file") => (Target::File, Some("file")),
                     _ => (Target::Session, None),
                 };
-                let path = self.config.user_path.clone();
-                let saved = credentials::save(CREDENTIAL, &config.credential(), &key, target).and_then(|_| match name {
-                    Some(name) => settings::set(&path, &format!("credentials.{CREDENTIAL}"), Setting::Text(name.into())),
-                    None => Ok(()),
+                let path = self.shared.config.user_path.clone();
+                let saved = credentials::replace(CREDENTIAL, &config.credential(), &key, target).and_then(|warning| match name {
+                    Some(name) => settings::set(&path, &format!("credentials.{CREDENTIAL}"), Setting::Text(name.into())).map(|_| warning),
+                    None => Ok(warning),
                 });
-                if let Err(error) = saved {
-                    return self.judge_problem("store", format!("the key was not saved: {error}"));
+                match saved {
+                    Err(error) => return self.dialogs.fail_form("store", format!("the key was not saved: {error}")),
+                    Ok(Some(warning)) => self.say(format!("  {warning}"), super::Level::Warning),
+                    Ok(None) => {}
                 }
             }
         }
         let on = config.is_some();
-        self.overlay = None;
+        self.dialogs.overlay = None;
         self.store_judge(config);
         if on {
             self.test_judge();
@@ -140,15 +142,9 @@ impl App {
         }
     }
 
-    fn judge_problem(&mut self, field: &str, why: String) {
-        if let Some(Overlay::Form(form)) = &mut self.overlay {
-            form.fail(Some(field), why);
-        }
-    }
-
     /// Writes the configuration and gives it to the running session.
     fn store_judge(&mut self, config: Option<JudgeConfig>) {
-        let path = self.config.user_path.clone();
+        let path = self.shared.config.user_path.clone();
         let result = match &config {
             Some(c) => settings::replace_table(&path, "judge", &[("url", c.url.clone().into()), ("model", c.model.clone().into()), ("api_key_env", c.api_key_env.clone().into())]),
             None => settings::remove(&path, "judge").map(|_| ()),
@@ -167,10 +163,10 @@ impl App {
 
     /// Sends one text that says nothing about the project.
     fn test_judge(&mut self) {
-        let Some(judge) = self.ctx.import.judge.lock().unwrap().clone() else {
+        let Some(judge) = self.shared.ctx.import.judge.lock().unwrap().clone() else {
             return self.info("  No decision model is set. /judge sets one.");
         };
-        let sender = self.background.clone();
+        let sender = self.channels.background.clone();
         tokio::spawn(async move {
             let result = judge.test().await.map_err(|why| format!("  The decision model at {} did not answer: {why}. Piton Chat works without it.", judge.url));
             let _ = sender.send(Background::Text("Decision model".into(), result));

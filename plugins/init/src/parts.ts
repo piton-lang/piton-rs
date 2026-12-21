@@ -45,6 +45,7 @@ export interface Filling {
 
 /** The files of `parts`, in order, filled in, with files at the same path
  * joined, and each Piton file canonically formatted. */
+// piton: Init.parts
 export function files(ctx: Context, parts: string[], filling: Filling): File[] {
   const placed = new Map<string, string[]>();
   for (const part of parts) {
@@ -62,6 +63,7 @@ export function files(ctx: Context, parts: string[], filling: Filling): File[] {
 }
 
 /** The files `part` adds, placed and filled in. */
+// piton: Initialization.templates
 function partFiles(ctx: Context, part: string, filling: Filling): File[] {
   const paths = ctx.resources(`${ROOT}/${part}`);
   if (paths.length === 0) throw new Error(`${ROOT}/${part} has no files`);
@@ -73,6 +75,7 @@ function partFiles(ctx: Context, part: string, filling: Filling): File[] {
 }
 
 /** Where a part's file is written in the project, or null when it isn't. */
+// piton: Init.parts
 function place(path: string, filling: Filling): string | null {
   if (path.startsWith(ADAPTER_FILES)) {
     // `.adapters/<target id>/<path>` is written at `<path>`, and only when
@@ -112,6 +115,7 @@ function fill(contents: string, filling: Filling): string {
 /** The files of several parts at one path as one: what each has before its
  * first declaration, its comments, uses and imports, in order, then the rest
  * of each in order. */
+// piton: Init.parts
 function join(contents: string[]): string {
   const heads: string[] = [];
   const bodies: string[] = [];

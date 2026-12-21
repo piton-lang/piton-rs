@@ -128,7 +128,7 @@ impl Tools {
         let changed: Vec<(String, Status)> = changes.changes.iter().map(|c| (c.key.clone(), c.status)).collect();
         // piton: ImplementationLifecycle.scope
         // A declaration whose resolved value stays, such as an override, is
-        // context: the impact below names it. piton status says the same.
+        // context: the impact below names it. piton baseline status says the same.
         let affected: Vec<String> =
             effect.affected.iter().filter(|a| a.resolved_changed).map(|a| a.key.clone()).filter(|key| !changed.iter().any(|(k, _)| k == key)).collect();
 

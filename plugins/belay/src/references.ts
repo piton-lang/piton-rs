@@ -49,6 +49,7 @@ export function display(source: Source, target: Ref): string {
 /** Follows references from `roots` until it finds no new anchor. The
  * content of an anchor that a value embeds (`{Foo}`) is part of the anchor
  * that embeds it, so Belay follows its references from there too. */
+// piton: AnchorReferences
 export function close(source: Source, roots: number[]): Closure {
   const closure: Closure = { referenced: new Set(), occurrences: [], unrepresentable: new Map() };
   const visited = new Set<number>();
@@ -92,6 +93,7 @@ function unrepresentable(source: Source, anchor: number): Unrepresentable | null
  * tree, so that tree mirrors the architecture. Any other module keeps its place
  * under the source root, or else under the project root, beneath the
  * reference root. */
+// piton: AnchorReferences
 export function documentPath(
   sourcePath: string,
   sourceRoot: string,

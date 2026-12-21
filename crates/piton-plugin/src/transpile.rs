@@ -18,6 +18,7 @@ use oxc_transformer::{TransformOptions, Transformer};
 
 /// Gives the JavaScript for one source file. A `.js` or `.mjs` file comes
 /// back as it is. This function reads all other files as TypeScript.
+// piton: PluginRuntime.transpiling
 pub fn transpile(path: &str, source: &str) -> Result<String, String> {
     if path.ends_with(".js") || path.ends_with(".mjs") {
         return Ok(source.to_string());

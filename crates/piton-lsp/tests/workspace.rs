@@ -425,3 +425,60 @@ fn the_editor_checks_do_not_apply_to_the_module_of_an_emul_file() {
         problems.get(&emul)
     );
 }
+
+#[test]
+fn the_open_files_of_another_project_do_not_compile_with_the_current_one() {
+    // A workspace folder of two projects. Each file imports by a rooted path
+    // that only its own project resolves.
+    let fixture = Fixture::new("two-projects");
+    let config = "use @piton/config\n\nexport piton-config Config:\n    root: ./spec\n    entry: ./spec/index.pi\n";
+    for project in ["a", "b"] {
+        fixture.write(&format!("{project}/piton.config.pi"), config);
+        fixture.write(&format!("{project}/spec/Only{project}.pi"), "export anchor Shared:\n    pass\n");
+        fixture.write(
+            &format!("{project}/spec/index.pi"),
+            &format!("from /Only{project} import Shared\n\nexport anchor Use extends Shared:\n    broken: {{NoSuch{project}}}\n"),
+        );
+    }
+    let a = fixture.path("a/spec/index.pi");
+    let b = fixture.path("b/spec/index.pi");
+    let mut world = World::new(&fixture.dir);
+    world.open_document(a.clone(), std::fs::read_to_string(&a).expect("a"), 1);
+    world.recompile(Some(&a));
+    let first = world.outgoing();
+    let sent_for_a = first.iter().find(|(url, ..)| url.to_file_path().ok() == Some(a.clone())).expect("a has problems");
+    assert!(sent_for_a.1.iter().all(|d| !d.message.contains("Onlya")), "{:?}", sent_for_a.1);
+
+    world.open_document(b.clone(), std::fs::read_to_string(&b).expect("b"), 1);
+    world.recompile(Some(&b));
+    assert!(loaded(&world, &b));
+    assert!(!loaded(&world, &a), "the buffer of project a does not compile under project b");
+    let second = world.outgoing();
+    assert!(
+        second.iter().all(|(url, ..)| url.to_file_path().ok() != Some(a.clone())),
+        "project a keeps the diagnostics it last had: {second:?}"
+    );
+    assert_eq!(world.sent.get(&a).map(|(items, _)| items.len()), Some(sent_for_a.1.len()));
+}
+
+#[test]
+fn a_closed_file_without_problems_leaves_no_record_of_what_was_sent() {
+    let fixture = Fixture::new("sent-shrinks");
+    let orphan = fixture.path("spec/Orphan.pi");
+    let mut world = World::new(&fixture.dir);
+    world.open_document(orphan.clone(), std::fs::read_to_string(&orphan).expect("orphan"), 1);
+    world.recompile(Some(&orphan));
+    world.outgoing();
+    assert!(world.sent.get(&orphan).is_some_and(|(items, _)| !items.is_empty()));
+
+    fixture.write("spec/Orphan.pi", "");
+    world.close_document(&orphan);
+    world.invalidate();
+    world.recompile(None);
+    let cleared = world.outgoing();
+    assert!(
+        cleared.iter().any(|(url, items, _)| url.to_file_path().ok() == Some(orphan.clone()) && items.is_empty()),
+        "the client hears that the problems went: {cleared:#?}"
+    );
+    assert!(!world.sent.contains_key(&orphan), "and the server forgets the file");
+}

@@ -35,6 +35,7 @@ interface Settings {
 /** Reads the settings of the project for this plugin. Makes sure that each
  * value is correct. If a value is not correct, it reports the error at that
  * value and gives null. */
+// piton: TestConfiguration.errors
 function readSettings(ctx: Context): Settings | null {
   const settings: Settings = { against: null, agent: null, model: null, jobs: null, codeRoot: null };
   const anchor = ctx.settings();
@@ -98,6 +99,7 @@ function readSettings(ctx: Context): Settings | null {
 
 /** Resolves a path from the settings. The path is relative to the directory
  * of the configuration file. `.` is that directory. */
+// piton: TestConfiguration.codeRoot
 function resolveSetting(path: string, configPath: string | null, root: string): string {
   if (path.startsWith("/")) return path.replace(/\/+$/, "") || "/";
   const slash = configPath === null ? -1 : configPath.lastIndexOf("/");
@@ -127,6 +129,7 @@ function text(anchor: Anchor, key: string): string | null {
  *   then its items, one to a line, as Markdown writes a list.
  *
  * If a statement is empty or is not text, it gives null. */
+// piton: TestKeyword.expects
 function statements(compilation: Compilation, anchor: Anchor): string[] | null {
   const value = compilation.values(anchor.id).find(([key]) => key === "expects")?.[1];
   if (value === undefined) return null;
@@ -180,6 +183,7 @@ function statementText(value: Value | { kind: "entry"; key: string; value: Value
  * correct, it gives null. `flagScope` is the value of the `--against` flag.
  * This value has priority over the value in a test. `fallback` is the scope
  * for a test that does not give a scope. */
+// piton: TestDiscovery
 function collect(
   ctx: Context,
   compilation: Compilation,
@@ -207,6 +211,7 @@ function collect(
       valid = false;
       continue;
     }
+    // piton: TestKeyword.tags
     const tagValues = anchor.properties.tags;
     tests.push({
       name: anchor.name,
@@ -244,6 +249,7 @@ function normalize(path: string): string {
 /** Finds the tests that the targets identify. A target is the name of a
  * test, or a file or a directory with tests. If a target identifies no test,
  * it gives null. */
+// piton: TestSelection
 function select(ctx: Context, tests: TestCase[], targets: string[]): TestCase[] | null {
   const root = ctx.project().root;
   const keep = new Set<number>();
@@ -273,6 +279,7 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
 
+// piton: TestCommand
 async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
   const settings = readSettings(ctx);
   if (settings === null) {
@@ -291,8 +298,10 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
   // models, lists them as `piton agent` does, and nothing runs.
   const flag = await agents.modelFlag(tool.name, args.model);
   if ("exit" in flag) return flag.exit;
+  // piton: TestSettings
   const jobs = args.serial === true ? 1 : Math.max((args.jobs as number | null) ?? settings.jobs ?? DEFAULT_JOBS, 1);
 
+  // piton: TestOrder
   // Parse the expression before the compilation starts.
   // Then a mistake in the expression shows before the slow steps.
   const expression = args.tags as string | null;
@@ -319,6 +328,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
   }
   compilation.reportDiagnostics();
 
+  // piton: TestReading.code
   // The test settings can give the code root. If they do not, Belay knows
   // the code root, when the project configures Belay. A code root that is
   // the project root is the same as no code root. Then the agent leaves out
@@ -329,6 +339,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
     settings.codeRoot === null ? roots.codeRoot : resolveSetting(settings.codeRoot, base.configPath, base.root);
   if (codeRoot === base.root) codeRoot = null;
   const project = { ...base, codeRoot };
+  // piton: TestConfiguration.precedence
   const flagScope = args.against as string | null;
   const fallback = flagScope ?? settings.against ?? DEFAULT_SCOPE;
   const anchors = compilation.anchors({
@@ -379,6 +390,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
     announce(tool.name, flag.model ?? settings.model);
     return 0;
   }
+  // piton: TestListing
   if (args.list === true) {
     ctx.stdout(
       output.list(
@@ -394,6 +406,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
     return 0;
   }
 
+  // piton: TestErrors
   if (!ctx.onPath(tool.program)) {
     ctx.report.error(`\`${tool.program}\` is not on PATH`, {
       help: `install it, or choose another agent with --agent (${AGENTS.join(", ")})`,
@@ -402,6 +415,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
   }
 
   const model = flag.model ?? settings.model;
+  // piton: TestProgress
   // Name the agent and the model that judge the tests before the first test
   // starts. A note would only show after the results.
   ctx.stderr(
@@ -409,6 +423,14 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
       model === null ? ctx.paint("dim", "default model") : `${ctx.paint("dim", "model")} ${ctx.paint("name", model)}`
     }\n`,
   );
+  // piton: TestConfiguration.agent
+  if (tool.name === "muse") {
+    // The other tools judge in a read-only mode. Muse has none.
+    ctx.report.warning("muse has no read-only mode, so it can change the project while it judges", {
+      help: "choose claude, codex or opencode with --agent to judge without changes",
+    });
+  }
+  // piton: TestModels
   if (model === null) {
     // No model was chosen: the agent judges with its default, and the run
     // lists the models it could use instead.
@@ -420,6 +442,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
     );
   }
 
+  // piton: TestRunning
   // Belay gives the prompt of the tool. Claude and OpenCode read it from a
   // file. Codex and Muse get a short prompt that points to the reference.
   const prompt = agents.prompt(tool.name);
@@ -485,6 +508,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
     progress.draw();
   };
 
+  // piton: TestConcurrency
   // Up to `jobs` workers take the next test until no tests remain.
   // JavaScript does only one thing at a time. Thus, `next` does not need a lock.
   // The tools operate in parallel, and each worker waits for its tool.
@@ -526,6 +550,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
 
   const total = tests.length;
   const took = output.clock(Date.now() - started);
+  // piton: TestRecap
   const recap = output.recap(ctx, notPassing);
   if (recap.length > 0) ctx.stdout(`\n${recap}`);
   // Show the fix prompts in the order of the tests, not in the order that the
@@ -577,6 +602,7 @@ const NO_AGENT = "No agent";
  * and a model was given for it. The chosen agent starts in the project root
  * with the terminal, and with all the fix prompts as its first message. The
  * exit code of the run does not change. */
+// piton: TestHandoff
 async function handOff(
   ctx: Context,
   agents: Agents,
@@ -616,6 +642,7 @@ async function handOff(
 /** The tests are reached by the test runner, though nothing in the
  * specbase leads to them: each exported test is a root of `piton reach` and
  * of the editor's unused check. These are the tests that `piton test` finds. */
+// piton: TestKeyword.discovery
 function reach(ctx: Context) {
   const compilation = ctx.compile({ workspace: true });
   const anchors = compilation.anchors({

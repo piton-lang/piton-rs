@@ -205,8 +205,23 @@ fn tools_answer_queries_and_mcp_separates_writes() {
     assert!(text.contains("Already provided"), "{text}");
     let text = tools.call("piton_outstanding", &json!({})).unwrap();
     assert!(text.contains("no implementation baseline"), "{text}");
+    let text = tools.call("piton_relations", &json!({"target": "Material", "relations": ["inherits", "bogus"]})).unwrap_err();
+    assert!(text.contains("`bogus`") && text.contains("composes"), "{text}");
+    let text = tools.call("piton_context", &json!({"targets": ["GlassButton"], "detail": "bogus"})).unwrap_err();
+    assert!(text.contains("`bogus`") && text.contains("overview"), "{text}");
+    let text = tools.call("piton_search", &json!({"query": "glass", "limit": 0})).unwrap_err();
+    assert!(text.contains("limit"), "{text}");
 
-    let server = crate::mcp::Server::new(&root, false);
+    let server = crate::mcp::Server::new(&root, false, "9.8.7");
+    let initialize = |version: &str| {
+        server
+            .handle(&json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": version}}))
+            .unwrap()
+    };
+    let answer = initialize("2025-03-26");
+    assert_eq!(answer["result"]["protocolVersion"], "2025-03-26");
+    assert_eq!(answer["result"]["serverInfo"]["version"], "9.8.7");
+    assert_eq!(initialize("1999-01-01")["result"]["protocolVersion"], "2025-06-18");
     let list = server.handle(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
     let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert!(names.contains(&"piton_query"));
@@ -267,4 +282,49 @@ fn a_damaged_baseline_is_not_a_missing_one() {
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir_all(&path).unwrap();
     assert!(Baseline::load(&root).unwrap_err().contains("cannot be read"));
+}
+
+// piton: Associations.landmarks
+#[test]
+fn landmarks_resolve_and_report_problems() {
+    let root = project("landmarks");
+    std::fs::write(root.join("spec/index.pi"), "from ./materials export *\nfrom ./board export *\nfrom ./other export *\n").unwrap();
+    std::fs::write(root.join("spec/board.pi"), "export anchor Board:\n    features:\n        cells: Each cell holds a stone.\n").unwrap();
+    std::fs::write(root.join("spec/other.pi"), "export anchor Board:\n    size: 9\n").unwrap();
+    std::fs::write(
+        root.join("src/board.rs"),
+        "// piton: Board.features.cells\n// piton: Board.size\n// piton: Board\n// piton: spec/board.pi#Board\n// piton: GlassMaterial.refraction\n// piton: GlassMaterial.refractoin\n// piton: Glass\n// piton: Board.features.rows\nconst FIXTURE: &str = \"// piton: Refund\";\n",
+    )
+    .unwrap();
+    // A nested project and the source root are not the code of this one.
+    std::fs::create_dir_all(root.join("examples/other/src")).unwrap();
+    std::fs::write(root.join("examples/other/piton.config.pi"), "use @piton/config\n").unwrap();
+    std::fs::write(root.join("examples/other/src/a.rs"), "// piton: Unknown\n").unwrap();
+    std::fs::write(root.join("spec/tool.ts"), "// piton: Unknown\n").unwrap();
+
+    let workspace = Workspace::open(&root);
+    let compilation = workspace.compile();
+    let model = Model::new(&compilation);
+    let found = crate::landmarks::find(&root, &compilation.project.source_root);
+    assert_eq!(found.len(), 8, "{found:?}");
+    assert!(found.iter().all(|landmark| landmark.file == "src/board.rs"));
+
+    let problems = crate::landmarks::problems(&model, &found);
+    let lines: Vec<(usize, &str)> = problems.iter().map(|p| (p.line, p.message.as_str())).collect();
+    assert_eq!(
+        lines,
+        [
+            (3, "landmark `Board` names more than one declaration; write a key"),
+            (6, "landmark `GlassMaterial.refractoin` names no property"),
+            (7, "landmark `Glass` names no declaration"),
+            (8, "landmark `Board.features.rows` names no property"),
+        ]
+    );
+    assert_eq!(problems[0].near, ["spec/board.pi#Board", "spec/other.pi#Board"]);
+    assert_eq!(problems[1].near[0], "GlassMaterial.refraction");
+    assert_eq!(problems[3].near, ["Board.features.cells"]);
+
+    let directories = crate::landmarks::directories(&found, &problems);
+    assert_eq!(directories.len(), 1);
+    assert_eq!((directories[0].directory.as_str(), directories[0].landmarks, directories[0].problems), ("src", 8, 4));
 }

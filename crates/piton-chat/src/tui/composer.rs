@@ -8,7 +8,7 @@
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::text::width;
+use super::text::{clean, width};
 
 /// A paste of more lines or characters than this becomes a token.
 const PASTE_LINES: usize = 12;
@@ -18,6 +18,8 @@ const PASTE_CHARS: usize = 1500;
 struct Snapshot {
     text: String,
     cursor: usize,
+    /// The pastes that the tokens of the text stand for.
+    pastes: Vec<String>,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Debug)]
@@ -43,6 +45,8 @@ pub struct Composer {
     draft: String,
     /// The text that copy and cut keep, for paste.
     pub clipboard: String,
+    /// The file of the prompt history of the project, when it has one.
+    pub history_path: Option<std::path::PathBuf>,
 }
 
 /// One displayed row: its byte range in the text.
@@ -98,7 +102,7 @@ impl Composer {
     }
 
     fn snapshot(&self) -> Snapshot {
-        Snapshot { text: self.text.clone(), cursor: self.cursor }
+        Snapshot { text: self.text.clone(), cursor: self.cursor, pastes: self.pastes.clone() }
     }
 
     /// Records an undo step before an edit. A run of typing is one step.
@@ -127,6 +131,7 @@ impl Composer {
         let Some(previous) = self.undo.pop() else { return false };
         self.redo.push(self.snapshot());
         self.text = previous.text;
+        self.pastes = previous.pastes;
         self.cursor = previous.cursor.min(self.text.len());
         self.anchor = None;
         self.last = LastEdit::Other;
@@ -137,6 +142,7 @@ impl Composer {
         let Some(next) = self.redo.pop() else { return false };
         self.undo.push(self.snapshot());
         self.text = next.text;
+        self.pastes = next.pastes;
         self.cursor = next.cursor.min(self.text.len());
         self.anchor = None;
         self.last = LastEdit::Other;
@@ -164,6 +170,10 @@ impl Composer {
 
     /// Inserts typed text.
     pub fn type_text(&mut self, text: &str) {
+        let text = &*clean(text);
+        if text.is_empty() {
+            return;
+        }
         let kind = if text.chars().all(|c| !c.is_whitespace()) { LastEdit::Typing } else { LastEdit::Other };
         self.begin(kind);
         self.delete_selection();
@@ -173,7 +183,7 @@ impl Composer {
 
     /// Inserts pasted text. A large paste becomes a token.
     pub fn paste(&mut self, text: &str) {
-        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let text = clean(&text.replace("\r\n", "\n").replace('\r', "\n")).into_owned();
         self.begin(LastEdit::Other);
         self.delete_selection();
         let insert = if text.lines().count() > PASTE_LINES || text.chars().count() > PASTE_CHARS {
@@ -199,6 +209,7 @@ impl Composer {
         self.anchor = None;
     }
 
+    /// Empties the text. Undo brings it back with its pastes.
     pub fn clear(&mut self) {
         if !self.text.is_empty() {
             self.set("");
@@ -228,12 +239,29 @@ impl Composer {
         text
     }
 
-    pub fn set_history(&mut self, history: Vec<String>) {
-        self.history = history;
+    /// A composer with the prompt history of the project and its file.
+    pub fn with_history(history: Vec<String>, history_path: Option<std::path::PathBuf>) -> Composer {
+        Composer { history, history_path, ..Composer::default() }
     }
 
     pub fn history(&self) -> &[String] {
         &self.history
+    }
+
+    /// Adds a message to the prompt history of the project.
+    pub fn remember(&mut self, text: &str) {
+        let Some(path) = &self.history_path else { return };
+        let mut history = self.history.clone();
+        if history.last().map(String::as_str) != Some(text) {
+            history.push(text.to_string());
+        }
+        let skip = history.len().saturating_sub(500);
+        let history = history[skip..].to_vec();
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::write(path, serde_json::to_string(&history).unwrap_or_default());
+        self.history = history;
     }
 
     fn prev(&self, at: usize) -> usize {
@@ -604,6 +632,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_history_keeps_a_message_once_and_writes_its_file() {
+        let path = std::env::temp_dir().join(format!("piton-history-{}", std::process::id())).join("history.json");
+        let mut c = Composer::with_history(Vec::new(), Some(path.clone()));
+        c.remember("one");
+        c.remember("one");
+        c.remember("two");
+        assert_eq!(c.history(), ["one", "two"]);
+        let saved: Vec<String> = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved, ["one", "two"]);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+        let mut without = Composer::default();
+        without.remember("one");
+        assert!(without.history().is_empty());
+    }
+
+    #[test]
     fn typing_is_one_undo_step_and_redo_returns() {
         let mut c = Composer::default();
         c.type_text("h");
@@ -652,6 +696,36 @@ mod tests {
         let sent = c.submit();
         assert_eq!(sent, format!("look: {big} end"));
         assert!(c.is_empty());
+    }
+
+    // piton: Chat.interface.composer
+    #[test]
+    fn undo_after_clear_brings_back_the_paste() {
+        let mut c = Composer::default();
+        let big: String = (0..20).map(|i| format!("line {i}\n")).collect();
+        c.paste(&big);
+        assert_eq!(c.text(), "[paste #1 · 20 lines]");
+        c.clear();
+        assert!(c.is_empty());
+        assert!(c.undo());
+        assert_eq!(c.submit(), big);
+        // Redo empties the composer again, also its pastes.
+        c.paste(&big);
+        c.clear();
+        c.undo();
+        c.redo();
+        assert!(c.is_empty() && c.tokens().is_empty());
+    }
+
+    // piton: Chat.interface.composer
+    #[test]
+    fn typed_and_pasted_control_characters_are_clean() {
+        let mut c = Composer::default();
+        c.paste("a\tb\u{1b}[2Jc\r\nd");
+        assert_eq!(c.text(), "a   b[2Jc\nd");
+        c.type_text("\u{7}");
+        c.type_text("\t");
+        assert_eq!(c.text(), "a   b[2Jc\nd    ");
     }
 
     #[test]

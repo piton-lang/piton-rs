@@ -18,6 +18,8 @@ pub mod canon;
 pub mod diff;
 pub mod graph;
 pub mod impact;
+pub mod imports;
+pub mod index;
 pub mod provenance;
 pub mod snapshot;
 
@@ -144,7 +146,7 @@ pub struct Model<'c> {
     pub compilation: &'c Compilation,
     /// The project root. Keys are relative to it.
     pub root: PathBuf,
-    graph: OnceCell<DepGraph>,
+    graph: OnceCell<std::sync::Arc<DepGraph>>,
     keys: OnceCell<std::collections::HashMap<String, Decl>>,
     fingerprints: std::cell::RefCell<BTreeMap<AnchorId, String>>,
 }
@@ -163,7 +165,14 @@ impl<'c> Model<'c> {
     /// The declaration-level dependency graph. The model builds it at the
     /// first use.
     pub fn graph(&self) -> &DepGraph {
-        self.graph.get_or_init(|| DepGraph::build(self))
+        self.graph.get_or_init(|| std::sync::Arc::new(DepGraph::build(self.compilation)))
+    }
+
+    /// A model that uses a graph built before for the same compilation.
+    pub fn with_graph(compilation: &'c Compilation, graph: std::sync::Arc<DepGraph>) -> Model<'c> {
+        let model = Model::new(compilation);
+        let _ = model.graph.set(graph);
+        model
     }
 
     // -- identity --------------------------------------------------------

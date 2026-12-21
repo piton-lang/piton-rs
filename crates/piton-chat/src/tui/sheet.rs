@@ -35,7 +35,7 @@ impl App {
         self.panels.filtering = false;
         self.sidebar.visible = false;
         self.sidebar.filtering = false;
-        self.focus = Focus::Composer;
+        self.layout.focus = Focus::Composer;
     }
 
     // piton: ContextInspector.interaction
@@ -48,7 +48,7 @@ impl App {
         }
         self.sidebar.visible = true;
         self.sidebar.switch(mode);
-        self.focus = Focus::Inspector;
+        self.layout.focus = Focus::Inspector;
     }
 
     /// The keys of an open view. It gives true when it used the key.
@@ -84,7 +84,7 @@ impl App {
     pub fn sheet_mouse(&mut self, column: u16, row: u16, click: bool, scroll: i32) {
         if self.sidebar.visible {
             if click {
-                if let Some(index) = self.areas.tabs.iter().position(|r| r.width > 0 && column >= r.x && column < r.x + r.width && row == r.y) {
+                if let Some(index) = self.layout.areas.tabs.iter().position(|r| r.width > 0 && column >= r.x && column < r.x + r.width && row == r.y) {
                     self.sidebar.switch(if index == 0 { inspector::Mode::Context } else { inspector::Mode::Library });
                     return;
                 }
@@ -94,8 +94,8 @@ impl App {
         }
         if scroll != 0 {
             self.panels.scroll = (self.panels.scroll as i32 + scroll).max(0) as usize;
-        } else if click && self.areas.panel.width > 0 && row >= self.areas.panel.y {
-            self.panels.cursor = self.panels.scroll + (row - self.areas.panel.y) as usize;
+        } else if click && self.layout.areas.panel.width > 0 && row >= self.layout.areas.panel.y {
+            self.panels.cursor = self.panels.scroll + (row - self.layout.areas.panel.y) as usize;
         }
     }
 }
@@ -142,8 +142,8 @@ pub fn tabs(frame: &mut Frame, area: Rect, labels: &[&str], current: usize, them
 
 /// Draws the open view in the area under the menu bar.
 pub fn draw(frame: &mut Frame, app: &mut App, body: Rect) {
-    let theme = app.theme.clone();
-    app.areas.tabs.clear();
+    let theme = app.look.theme.clone();
+    app.layout.areas.tabs.clear();
     if app.sidebar.visible {
         let area = place(body, 104, body.height);
         let full = area == body;
@@ -152,7 +152,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, body: Rect) {
         keys_on_border(frame, area, hint, &theme);
         let current = usize::from(app.sidebar.mode == inspector::Mode::Library);
         let content = Rect { x: inner.x + 1, width: inner.width.saturating_sub(2), ..inner };
-        app.areas.tabs = tabs(frame, Rect { height: 1, ..content }, &["Loaded", "Available"], current, &theme);
+        app.layout.areas.tabs = tabs(frame, Rect { height: 1, ..content }, &["Loaded", "Available"], current, &theme);
         let below = Rect { y: content.y + 2, height: content.height.saturating_sub(2), ..content };
         inspector::draw(frame, below, app);
         return;
@@ -174,7 +174,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, body: Rect) {
     let inner = frame_of(frame, area, title, full, &theme);
     keys_on_border(frame, area, hint, &theme);
     let content = Rect { x: inner.x + 1, width: inner.width.saturating_sub(2), ..inner };
-    app.areas.panel = content;
+    app.layout.areas.panel = content;
     super::panels::draw(frame, content, app);
 }
 

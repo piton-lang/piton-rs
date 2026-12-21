@@ -17,10 +17,9 @@ use tower_lsp::lsp_types::*;
 use crate::world::OutputSettings;
 use piton_emit::Adapter;
 use crate::convert::{
-    offset_to_position, path_to_url, position_to_offset, span_to_range, url_to_path, Encoding,
-    LineIndex,
+    offset_to_position, path_to_url, position_to_offset, span_to_range, url_to_path, LineIndex,
 };
-use crate::index::{Role, Target};
+use piton_query::index::{Role, Target};
 use crate::world::World;
 use crate::{TOKEN_MODIFIERS, TOKEN_TYPES};
 
@@ -30,9 +29,19 @@ use crate::{TOKEN_MODIFIERS, TOKEN_TYPES};
 /// one, for example to the first import or to the base that constrained a
 /// property. Thus the label goes to the correct line in that file. It does not
 /// go to the top of the file.
+// piton: Lsp.features.diagnostics
 pub fn to_lsp_diagnostic(
     diagnostic: &Diagnostic,
     text: &str,
+    text_of: &dyn Fn(&Path) -> Option<String>,
+) -> tower_lsp::lsp_types::Diagnostic {
+    lsp_diagnostic(diagnostic, &LineIndex::new(text), text_of)
+}
+
+/// The same, with the line index of the file of the diagnostic.
+pub fn lsp_diagnostic(
+    diagnostic: &Diagnostic,
+    lines: &LineIndex<'_>,
     text_of: &dyn Fn(&Path) -> Option<String>,
 ) -> tower_lsp::lsp_types::Diagnostic {
     let mut message = diagnostic.message.clone();
@@ -45,7 +54,7 @@ pub fn to_lsp_diagnostic(
         message.push_str(origin);
     }
     tower_lsp::lsp_types::Diagnostic {
-        range: span_to_range(text, diagnostic.span),
+        range: lines.range(diagnostic.span),
         severity: Some(match diagnostic.severity {
             Severity::Error => DiagnosticSeverity::ERROR,
             Severity::Warning => DiagnosticSeverity::WARNING,
@@ -62,7 +71,7 @@ pub fn to_lsp_diagnostic(
                 .iter()
                 .filter_map(|label| {
                     let range = if label.file == diagnostic.file {
-                        span_to_range(text, label.span)
+                        lines.range(label.span)
                     } else {
                         text_of(&label.file)
                             .map(|other| span_to_range(&other, label.span))
@@ -106,7 +115,9 @@ fn cursor<'a>(world: &'a World, uri: &Url, position: Position) -> Option<Cursor<
     let path = url_to_path(uri)?;
     let compilation = world.compilation.as_ref()?;
     let module = compilation.graph().id_for(&path)?;
-    let text = world.text(&path)?;
+    // The spans of the index are offsets into the text that the compilation
+    // read, which can be older than the buffer.
+    let text = world.source(&path)?;
     let offset = position_to_offset(&text, position);
     Some(Cursor {
         compilation,
@@ -126,6 +137,7 @@ fn file_context<'a>(world: &'a World, uri: &Url) -> Option<Cursor<'a>> {
 // Hover
 // ---------------------------------------------------------------------------
 
+// piton: Lsp.features.hoverInformation
 pub fn hover(world: &World, uri: &Url, position: Position) -> Option<Hover> {
     let cursor = cursor(world, uri, position)?;
     let index = world.index.get(cursor.module)?;
@@ -143,6 +155,7 @@ pub fn hover(world: &World, uri: &Url, position: Position) -> Option<Hover> {
         parts.push(markdown);
         range = Some(span);
     }
+    // piton: Lsp.features.compositionResolution
     // The hover explains a composition on its operator. The `+` is not a
     // named occurrence, but it has a hover. Plain text has no hover. A string is only a string.
     let compositions = world.analysis.compositions_at(cursor.module, cursor.offset);
@@ -249,6 +262,7 @@ fn source_link(world: &World, path: &Path, span: Span) -> String {
     }
 }
 
+// piton: Lsp.features.sourceToOutputMapping
 fn mapping_note(world: &World, file: &Path, offset: usize) -> Option<String> {
     let mappings = world.mappings_at(file, offset);
     if mappings.is_empty() {
@@ -289,6 +303,7 @@ fn rendered(compilation: &Compilation, output: &OutputSettings, value: &piton_co
 
 /// The first sentence or line of the `description` of an anchor. Locations
 /// with space for a summary use it: symbol search, hierarchy items, outlines.
+// piton: Lsp.features.documentationIntegration
 pub fn summary(compilation: &Compilation, anchor: AnchorId) -> Option<String> {
     let description = compilation
         .store()
@@ -371,6 +386,8 @@ fn describe(world: &World, from: &Path, target: &Target) -> Option<String> {
             }
             sections.push(declared);
 
+            // piton: Lsp.features.associations
+            // piton: Associations.navigation
             // Implementation associations, with the base that names each.
             let model = piton_query::Model::new(compilation);
             let found = piton_dev::associations::of_anchor(&model, *anchor, &world.root, None);
@@ -412,6 +429,7 @@ fn describe(world: &World, from: &Path, target: &Target) -> Option<String> {
             let slot = def.slots.get(name)?;
             sections.push(format!("`{name}` on `{}`", def.name));
             if slot.owner != *anchor {
+                // piton: Lsp.features.inheritanceResolution
                 // Structural inheritance is visible so that the user can see
                 // which base gave a value.
                 sections.push(format!("Inherited from `{}`", store.anchor(slot.owner).name));
@@ -424,6 +442,7 @@ fn describe(world: &World, from: &Path, target: &Target) -> Option<String> {
             if !slot.has_value {
                 sections.push("_Required: an implementing anchor must define it._".into());
             }
+            // piton: Lsp.features.resolvedValueInspection
             if let Some(value) = def.properties.get(name) {
                 sections.push(rendered(compilation, output, value));
             }
@@ -481,6 +500,7 @@ fn key_value<'a>(
 /// This is the right-most base that has it, when that base gave it a value.
 /// When an anchor writes a property that an abstract base only requires, it
 /// implements the property. It does not override it.
+// piton: Lsp.features.overrideTracking
 pub fn replaces_value(compilation: &Compilation, anchor: AnchorId, name: &str) -> Option<AnchorId> {
     let base = overridden(compilation, anchor, name)?;
     compilation
@@ -551,7 +571,7 @@ fn definition_location(world: &World, target: &Target) -> Option<Location> {
         }
         Target::Module(_) | Target::Unresolved(_) => return None,
     };
-    let text = world.text(&path)?;
+    let text = world.source(&path)?;
     Some(Location {
         uri: path_to_url(&path)?,
         range: span_to_range(&text, span),
@@ -584,6 +604,7 @@ fn key_declaration(
     Some((module.path.clone(), property.name_span))
 }
 
+// piton: Lsp.features.goToDefinition
 pub fn definition(world: &World, uri: &Url, position: Position) -> Option<GotoDefinitionResponse> {
     let cursor = cursor(world, uri, position)?;
     let index = world.index.get(cursor.module)?;
@@ -652,7 +673,7 @@ fn declaration_range(world: &World, target: &Target) -> Option<Range> {
         }
         _ => return None,
     };
-    let text = world.text(&path)?;
+    let text = world.source(&path)?;
     Some(span_to_range(&text, span))
 }
 
@@ -668,6 +689,7 @@ fn trimmed(source: &str, span: Span) -> Span {
 /// On a property or a variable, these are the anchors that its constraints
 /// name, in source order. On an anchor, it is the anchor itself. A built-in
 /// type has no target.
+// piton: Lsp.features.typeDefinition
 pub fn type_definition(
     world: &World,
     uri: &Url,
@@ -717,6 +739,7 @@ pub fn type_definition(
 
 /// All occurrences in this file of the item below the cursor. A declaration
 /// is where the source writes it. All other occurrences are reads.
+// piton: Lsp.features.documentHighlight
 pub fn document_highlight(
     world: &World,
     uri: &Url,
@@ -729,7 +752,7 @@ pub fn document_highlight(
         return None;
     }
     let related = related_to(cursor.compilation, &target);
-    let lines = LineIndex::new(&cursor.text, Encoding::Utf16);
+    let lines = LineIndex::new(&cursor.text);
     let mut out: Vec<DocumentHighlight> = index
         .occurrences
         .iter()
@@ -757,6 +780,7 @@ fn module_path_from(project: &Project, from: &Path, written: &str) -> Option<Pat
     piton_compile::module::resolve(written, &context).ok()
 }
 
+// piton: Lsp.features.findReferences
 pub fn references(
     world: &World,
     uri: &Url,
@@ -781,7 +805,7 @@ pub fn references(
         }
         let text = texts
             .entry(path.clone())
-            .or_insert_with(|| world.text(&path).unwrap_or_default());
+            .or_insert_with(|| world.source(&path).unwrap_or_default());
         if let Some(uri) = path_to_url(&path) {
             out.push(Location {
                 uri,
@@ -804,11 +828,22 @@ pub fn references(
 /// A user keyword is a short form of `extends`. Thus `type Strings:` references the
 /// `Type` anchor in the same way as `extends Type`. A property that overrides
 /// an inherited property is a reference to the same idea. Thus the predicate
-/// also includes its family.
+/// also includes its family: each anchor that inherits the property from the
+/// same root, siblings too.
 fn related_to<'a>(
     compilation: &'a Compilation,
     target: &'a Target,
 ) -> impl Fn(&Target) -> bool + 'a {
+    let store = compilation.store();
+    let roots = match target {
+        Target::Property(anchor, name) => slot_roots(compilation, *anchor, name),
+        Target::Key(anchor, path) => path
+            .first()
+            .map(|name| slot_roots(compilation, *anchor, name))
+            .unwrap_or_else(|| vec![*anchor]),
+        _ => Vec::new(),
+    };
+    let in_family = move |anchor: AnchorId| roots.iter().any(|root| store.inherits_from(anchor, *root));
     move |candidate: &Target| {
         if candidate == target {
             return true;
@@ -817,20 +852,34 @@ fn related_to<'a>(
             (Target::Anchor(anchor), Target::Keyword(_, Some(aliased))) => aliased == anchor,
             (Target::Keyword(_, Some(aliased)), Target::Anchor(anchor)) => aliased == anchor,
             (Target::Keyword(keyword, _), Target::Keyword(other, _)) => keyword == other,
-            (Target::Property(anchor, name), Target::Property(other_anchor, other_name)) => {
-                name == other_name
-                    && (compilation.store().inherits_from(*anchor, *other_anchor)
-                        || compilation.store().inherits_from(*other_anchor, *anchor))
+            (Target::Property(_, name), Target::Property(other_anchor, other_name)) => {
+                name == other_name && in_family(*other_anchor)
             }
             // A nested key is only the same key at the same path. It is never
             // a property that has the same name.
-            (Target::Key(anchor, path), Target::Key(other_anchor, other_path)) => {
-                path == other_path
-                    && (compilation.store().inherits_from(*anchor, *other_anchor)
-                        || compilation.store().inherits_from(*other_anchor, *anchor))
+            (Target::Key(_, path), Target::Key(other_anchor, other_path)) => {
+                path == other_path && in_family(*other_anchor)
             }
             _ => false,
         }
+    }
+}
+
+/// The topmost anchors in the chain of `anchor` that declare the property
+/// `name`. No base of a root has the property. Each anchor that inherits
+/// from a root has the same property. Thus the roots identify its family.
+fn slot_roots(compilation: &Compilation, anchor: AnchorId, name: &str) -> Vec<AnchorId> {
+    let store = compilation.store();
+    let has = |id: AnchorId| store.anchor(id).slots.contains_key(name);
+    let roots: Vec<AnchorId> = store
+        .base_chain(anchor)
+        .into_iter()
+        .filter(|id| has(*id) && !store.anchor(*id).bases.iter().any(|base| has(*base)))
+        .collect();
+    if roots.is_empty() {
+        vec![anchor]
+    } else {
+        roots
     }
 }
 
@@ -865,7 +914,7 @@ fn in_package(compilation: &Compilation, target: &Target) -> Option<String> {
 }
 
 /// Checks that a rename of an item is possible. If not, it gives the reason.
-fn renameable(compilation: &Compilation, occurrence: &crate::index::Occurrence) -> Result<(), String> {
+fn renameable(compilation: &Compilation, occurrence: &piton_query::index::Occurrence) -> Result<(), String> {
     match &occurrence.target {
         Target::Module(_) => Err("A module path is renamed by moving its file.".into()),
         Target::Unresolved(_) => Err(format!("`{}` is not declared anywhere.", occurrence.text)),
@@ -902,6 +951,7 @@ pub fn prepare_rename(
 }
 
 /// Tells if `name` is valid at the declaration of `target`.
+// piton: Lsp.features.renameSymbol
 fn valid_new_name(target: &Target, name: &str) -> Result<(), String> {
     let key_characters = !name.is_empty()
         && name
@@ -958,14 +1008,19 @@ fn collision(
                 )
             })
         }),
-        Target::Property(anchor, _) => store
-            .anchors
-            .iter()
-            .filter(|def| {
-                store.inherits_from(def.id, *anchor) || store.inherits_from(*anchor, def.id)
-            })
-            .find(|def| def.slots.contains_key(name))
-            .map(|def| format!("`{}` already has a property `{name}`.", def.name)),
+        Target::Property(anchor, old) => {
+            let roots = slot_roots(compilation, *anchor, old);
+            store
+                .anchors
+                .iter()
+                .filter(|def| {
+                    roots.iter().any(|root| {
+                        store.inherits_from(def.id, *root) || store.inherits_from(*root, def.id)
+                    })
+                })
+                .find(|def| def.slots.contains_key(name))
+                .map(|def| format!("`{}` already has a property `{name}`.", def.name))
+        }
         Target::Keyword(..) => store
             .anchors
             .iter()
@@ -975,6 +1030,7 @@ fn collision(
     }
 }
 
+// piton: Lsp.features.renameSymbol
 pub fn rename(
     world: &World,
     uri: &Url,
@@ -1020,7 +1076,7 @@ pub fn rename(
         }
         let text = texts
             .entry(path.clone())
-            .or_insert_with(|| world.text(&path).unwrap_or_default());
+            .or_insert_with(|| world.source(&path).unwrap_or_default());
         edits.entry(path).or_default().push(TextEdit {
             range: span_to_range(text, occurrence.span),
             new_text: new_name.to_string(),
@@ -1048,7 +1104,9 @@ pub fn workspace_edit(world: &World, edits: HashMap<PathBuf, Vec<TextEdit>>) -> 
             .into_iter()
             .filter_map(|path| {
                 let uri = path_to_url(&path)?;
-                let version = world.version(&path);
+                // The edits come from the compilation. Thus they name the
+                // version of the buffer that it read.
+                let version = world.compiled_version(&path);
                 let list = edits.get(&path)?.clone();
                 Some(TextDocumentEdit {
                     text_document: OptionalVersionedTextDocumentIdentifier { uri, version },
@@ -1074,6 +1132,7 @@ pub fn workspace_edit(world: &World, edits: HashMap<PathBuf, Vec<TextEdit>>) -> 
 }
 
 /// The same edit, in the form that the client asked for (see [`workspace_edit`]).
+// piton: Lsp.protocol
 fn versioned(world: &World, edit: WorkspaceEdit) -> WorkspaceEdit {
     let Some(changes) = edit.changes else {
         return edit;
@@ -1094,6 +1153,7 @@ fn versioned(world: &World, edit: WorkspaceEdit) -> WorkspaceEdit {
 /// `.pi` keeps it, and a path without `.pi` does not receive it. A path to the
 /// index of a folder stays a path to the folder.
 /// Package paths never change.
+// piton: Lsp.features.moduleRename
 pub fn will_rename_files(world: &World, files: &[FileRename]) -> Option<WorkspaceEdit> {
     let compilation = world.compilation.as_ref()?;
     let moves: Vec<(PathBuf, PathBuf)> = files
@@ -1125,7 +1185,7 @@ pub fn will_rename_files(world: &World, files: &[FileRename]) -> Option<Workspac
         }
         let file = module.path.clone();
         let file_after = moved(&file).unwrap_or_else(|| file.clone());
-        let Some(text) = world.text(&file) else {
+        let Some(text) = world.source(&file) else {
             continue;
         };
         for item in &module.ast().items {
@@ -1228,6 +1288,7 @@ fn relative_path(from: &Path, to: &Path) -> Option<PathBuf> {
 // Symbols
 // ---------------------------------------------------------------------------
 
+// piton: Lsp.features.documentSymbols
 pub fn document_symbols(world: &World, uri: &Url) -> Option<DocumentSymbolResponse> {
     let cursor = file_context(world, uri)?;
     let module = cursor.compilation.graph().get(cursor.module);
@@ -1373,6 +1434,7 @@ pub fn match_tier(name: &str, query: &str) -> Option<u8> {
 /// The maximum number of symbols that one search returns.
 const WORKSPACE_SYMBOL_LIMIT: usize = 256;
 
+// piton: Lsp.features.workspaceSymbols
 #[allow(deprecated)]
 pub fn workspace_symbols(world: &World, query: &str) -> Option<Vec<SymbolInformation>> {
     let compilation = world.compilation.as_ref()?;
@@ -1423,7 +1485,7 @@ pub fn workspace_symbols(world: &World, query: &str) -> Option<Vec<SymbolInforma
         .filter_map(|(_, name, path, span, kind)| {
             let text = texts
                 .entry(path.clone())
-                .or_insert_with(|| world.text(&path).unwrap_or_default());
+                .or_insert_with(|| world.source(&path).unwrap_or_default());
             let range = span_to_range(text, span);
             let mut container = shown_path(world, &path);
             if let Some(stripped) = container.strip_suffix(&format!(".{}", piton_syntax::language::EXTENSION)) {
@@ -1487,6 +1549,7 @@ enum Context<'a> {
     Body,
 }
 
+// piton: Lsp.features.completion
 pub fn completion(world: &World, uri: &Url, position: Position) -> Option<CompletionResponse> {
     use piton_syntax::cursor::{site_at, Site};
     let cursor = cursor(world, uri, position)?;
@@ -1523,7 +1586,7 @@ pub fn completion(world: &World, uri: &Url, position: Position) -> Option<Comple
     // not append to it: `anc` becomes `anchor`, not `ancanchor`. All items of
     // the context replace the same span. Thus the server calculates the span
     // one time here.
-    let lines = LineIndex::new(&cursor.text, Encoding::Utf16);
+    let lines = LineIndex::new(&cursor.text);
     let start = replace_start(&context, &cursor.text, cursor.offset);
     let word_end = cursor.offset
         + cursor.text[cursor.offset..]
@@ -1719,6 +1782,7 @@ fn replace_start(context: &Context<'_>, text: &str, cursor: usize) -> usize {
 /// it for each item each time is the slowest operation of the server.
 /// Thus each item holds only the identity of the item that it names. This
 /// function builds the description only for the item that the cursor selects.
+// piton: Lsp.features.completion
 pub fn resolve_completion(world: &World, mut item: CompletionItem) -> CompletionItem {
     let Some(compilation) = world.compilation.as_ref() else {
         return item;
@@ -2224,7 +2288,7 @@ fn members(cursor: &Cursor<'_>, path: &str) -> Vec<CompletionItem> {
             // the merge of inheritance. Thus each base adds members.
             None => super_slots(compilation, anchor),
             Some((first, deeper)) => {
-                let Some(base) = crate::index::super_provider(compilation, anchor, first) else {
+                let Some(base) = piton_query::index::super_provider(compilation, anchor, first) else {
                     return Vec::new();
                 };
                 let Some(value) = compilation.store().anchor(base).properties.get(*first) else {
@@ -2567,6 +2631,7 @@ fn returns_to_column_zero(text: &str, from: usize, to: usize) -> bool {
 // Format, fold, selection
 // ---------------------------------------------------------------------------
 
+// piton: Lsp.features.formatting
 pub fn formatting(text: &str, path: &Path) -> Vec<TextEdit> {
     // The editor formats through `autoformat`. It normalizes the structure.
     // It adds the space after `//` and does not change other comment text.
@@ -2585,7 +2650,7 @@ fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
     if old == new {
         return Vec::new();
     }
-    let lines = LineIndex::new(old, Encoding::Utf16);
+    let lines = LineIndex::new(old);
     let diff = similar::TextDiff::from_lines(old, new);
     let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
     let new_lines: Vec<&str> = new.split_inclusive('\n').collect();
@@ -2627,6 +2692,7 @@ fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
 /// this rule. The grammar does not show indentation, and that is its function.
 /// Thus no node contains a body. A tree-sitter indent query has nothing to
 /// measure. Editors without tree-sitter have no other data.
+// piton: Editor.editorBehavior.enterOnColon
 pub fn on_type_formatting(text: &str, position: Position, typed: &str) -> Option<Vec<TextEdit>> {
     // Only the newline is important. A client can send other characters if it
     // asks for them. No other character changes the indentation of a line.
@@ -2673,7 +2739,7 @@ pub fn on_type_formatting(text: &str, position: Position, typed: &str) -> Option
         .take_while(|c| *c == ' ' || *c == '\t')
         .count();
     let existing = &text[line_start..line_start + indent_bytes(&text[line_start..], written)];
-    let lines = LineIndex::new(text, Encoding::Utf16);
+    let lines = LineIndex::new(text);
     if existing == indent {
         return None;
     }
@@ -2693,6 +2759,7 @@ pub fn on_type_formatting(text: &str, position: Position, typed: &str) -> Option
 /// that line opens. The first empty line keeps that depth. Each empty line
 /// after the first removes one level. That is the depth of the blank lines
 /// when they keep their indentation.
+// piton: Editor.editorBehavior.enterOnBlankLine
 fn indent_after_emptied_lines(text: &str, line_start: usize) -> String {
     let mut end = line_start - 1;
     let mut blank = 0usize;
@@ -2727,6 +2794,8 @@ fn previous_line(text: &str, line_start: usize) -> &str {
 /// the first blank line keeps the depth, so a paragraph break stays in the
 /// block. Enter on a second blank line in sequence moves the new line *out*
 /// one level. `after_blank` tells if the line above `previous` is blank.
+// piton: Editor.editorBehavior.enterOnColon
+// piton: Editor.editorBehavior.enterOnBlankLine
 fn wanted_indent(previous: &str, after_blank: bool) -> String {
     let width = previous
         .chars()
@@ -2788,9 +2857,10 @@ fn fold(start: u32, end: u32, kind: Option<FoldingRangeKind>) -> FoldingRange {
 /// runs of comment or import lines. An escape block directly inside a code
 /// fence folds with the fence, because the two read as one. Each range is full
 /// lines. Thus a client that folds by line loses nothing.
+// piton: Lsp.features.folding
 pub fn folding(text: &str, path: &Path) -> Vec<FoldingRange> {
     let parse = piton_syntax::parser::parse(text, path);
-    let lines = LineIndex::new(text, Encoding::Utf16);
+    let lines = LineIndex::new(text);
     let mut out = Vec::new();
 
     for node in parse.syntax().descendants() {
@@ -3020,9 +3090,10 @@ fn expressions_in(expr: &Expr, offset: usize, out: &mut Vec<Span>) {
     }
 }
 
+// piton: Lsp.features.editorSelectionRanges
 pub fn selection_ranges(text: &str, path: &Path, positions: &[Position]) -> Vec<SelectionRange> {
     let parse = piton_syntax::parser::parse(text, path);
-    let lines = LineIndex::new(text, Encoding::Utf16);
+    let lines = LineIndex::new(text);
     positions
         .iter()
         .map(|position| {
@@ -3058,6 +3129,7 @@ pub fn code_actions(world: &World, uri: &Url, range: Range) -> Option<CodeAction
 /// actions for the full file come only when the client asks for that kind.
 /// The organize-imports action also comes when the range is on an import.
 /// Prose has no actions.
+// piton: Lsp.features.codeActions
 pub fn code_actions_for(
     world: &World,
     uri: &Url,
@@ -3083,6 +3155,7 @@ pub fn code_actions_for(
             continue;
         };
 
+        // piton: Lsp.features.autoImport
         // Offer to import the symbol from each location that exports it,
         // with the style of the imports that the file has.
         let rooted = uses_rooted_imports(compilation, cursor.module);
@@ -3228,6 +3301,7 @@ pub fn code_actions_for(
 /// on a configuration diagnostic in the range, for example
 /// `frameworks-removed`. The finding must edit that file. Each edit replaces
 /// the full file. The server applies nothing itself.
+// piton: Lsp.features.codeActions
 fn migration_actions(world: &World, uri: &Url, range: Range) -> Vec<CodeActionOrCommand> {
     let Some(path) = url_to_path(uri) else {
         return Vec::new();
@@ -3564,9 +3638,9 @@ fn conflict_actions(
 }
 
 fn organize_import_edits(world: &World, cursor: &Cursor<'_>) -> Option<Vec<TextEdit>> {
-    let text = world.text(&cursor.path)?;
+    let text = world.source(&cursor.path)?;
     let edits =
-        crate::analysis::organize_imports(cursor.compilation, &world.index, cursor.module, &text)?;
+        piton_query::imports::organize_imports(cursor.compilation, &world.index, cursor.module, &text)?;
     Some(
         edits
             .into_iter()
@@ -3694,11 +3768,12 @@ fn insertion_point(
 /// hint, the type becomes visible in the source. The second kind goes after a member that the
 /// source reads through `this`, `super` or an anchor. It shows `← Owner` when
 /// the value comes from a different anchor than the named anchor.
+// piton: Lsp.features.inlayHints
 pub fn inlay_hints(world: &World, uri: &Url, range: Range) -> Option<Vec<InlayHint>> {
     let cursor = file_context(world, uri)?;
     let compilation = cursor.compilation;
     let store = compilation.store();
-    let lines = LineIndex::new(&cursor.text, Encoding::Utf16);
+    let lines = LineIndex::new(&cursor.text);
     let window = lines.span(range);
     let visible = |span: Span| span.end >= window.start && span.start <= window.end;
     let mut out = Vec::new();
@@ -3805,6 +3880,7 @@ fn inferred_type(compilation: &Compilation, value: &piton_core::Value) -> (Strin
     }
 }
 
+// piton: Lsp.features.expressionTypeInformation
 fn type_hint(
     world: &World,
     cursor: &Cursor<'_>,
@@ -4003,6 +4079,7 @@ mod modifier {
 /// literals, operators, prose. The server gives no tokens for it. Thus the two
 /// layers always agree. A token can only add the result of resolution to a
 /// name. It never changes the colour that the grammar gave to text before.
+// piton: Lsp.features.semanticHighlighting
 pub fn semantic_tokens(world: &World, uri: &Url) -> Option<SemanticTokensResult> {
     let cursor = file_context(world, uri)?;
     let index = world.index.get(cursor.module)?;
@@ -4117,7 +4194,7 @@ pub fn semantic_tokens(world: &World, uri: &Url) -> Option<SemanticTokensResult>
         }
     }
 
-    let lines = LineIndex::new(&cursor.text, Encoding::Utf16);
+    let lines = LineIndex::new(&cursor.text);
     let mut data = Vec::new();
     let mut previous = Position::default();
     for (span, kind, modifiers) in kept {
@@ -4155,6 +4232,7 @@ pub fn semantic_tokens(world: &World, uri: &Url) -> Option<SemanticTokensResult>
 // Source to output
 // ---------------------------------------------------------------------------
 
+// piton: Lsp.features.sourceToOutputMapping
 pub fn code_lenses(world: &World, uri: &Url) -> Option<Vec<CodeLens>> {
     let cursor = file_context(world, uri)?;
     let mut lenses = Vec::new();
@@ -4195,6 +4273,7 @@ pub fn code_lenses(world: &World, uri: &Url) -> Option<Vec<CodeLens>> {
         });
     }
 
+    // piton: Lsp.features.overrideTracking
     // A property that overrides links to the declaration that it replaces.
     if let Some(compilation) = world.compilation.as_ref() {
         for def in compilation
@@ -4297,6 +4376,7 @@ pub fn execute_command(
 }
 
 /// `piton/sourceToOutput`: the compiled slices that a source position made.
+// piton: Lsp.features.sourceToOutputMapping
 pub fn source_to_output(world: &World, params: &serde_json::Value) -> serde_json::Value {
     let Some(uri) = params
         .get("uri")
@@ -4316,7 +4396,7 @@ pub fn source_to_output(world: &World, params: &serde_json::Value) -> serde_json
     let Some(path) = url_to_path(&uri) else {
         return serde_json::json!([]);
     };
-    let Some(text) = world.text(&path) else {
+    let Some(text) = world.source(&path) else {
         return serde_json::json!([]);
     };
     let offset = position_to_offset(&text, Position { line, character });
@@ -4349,7 +4429,7 @@ pub fn output_to_source(world: &World, params: &serde_json::Value) -> serde_json
     let Some(mapping) = world.at_output(&path, offset) else {
         return serde_json::Value::Null;
     };
-    let text = world.text(&mapping.source_file).unwrap_or_default();
+    let text = world.source(&mapping.source_file).unwrap_or_default();
     let range = span_to_range(&text, mapping.source_span);
     serde_json::json!({
         "uri": path_to_url(&mapping.source_file).map(|uri| uri.to_string()),
@@ -4418,6 +4498,7 @@ fn derived(compilation: &Compilation, base: AnchorId) -> Vec<AnchorId> {
 /// that compose it with `{X}`. From a property, it gives the declarations in
 /// descendants that override it. This is the opposite direction of
 /// go-to-definition on a property that overrides.
+// piton: Lsp.features.relatedSymbolNavigation
 pub fn implementations(
     world: &World,
     uri: &Url,
@@ -4535,6 +4616,7 @@ fn hierarchy_anchor(world: &World, item: &TypeHierarchyItem) -> Option<AnchorId>
 }
 
 /// `textDocument/prepareTypeHierarchy`.
+// piton: Lsp.features.hierarchyView
 pub fn prepare_type_hierarchy(
     world: &World,
     uri: &Url,
@@ -4596,6 +4678,7 @@ pub fn type_hierarchy_subtypes(
 /// no renderer output, because a plugin builds the output, the default is
 /// Markdown, never JSON. The answer holds the
 /// renderer, the output file, and the text.
+// piton: Lsp.features.compiledOutputPreview
 pub fn preview(world: &World, params: &serde_json::Value) -> serde_json::Value {
     let failure = |message: &str| serde_json::json!({ "error": message });
     let Some(uri) = params

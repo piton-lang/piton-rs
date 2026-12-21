@@ -23,6 +23,14 @@ export anchor PluginCapabilities:
         can be started, and only these can be looked for on PATH. A program is
         named as it is run, so `claude` allows `claude` and nothing else.
 
+        The host looks the program up on its own PATH, so the environment a
+        plugin gives the program can't change which program runs. It refuses to
+        set PATH, or a variable that loads code into a program, LD_* and DYLD_*,
+        and an argument or a value that isn't text.
+
+        Only a command the user ran starts a program. A hook runs while checking
+        a project and in the editor, so it can't.
+
     files:
         read lets the plugin read files inside the project root, and list the
         files in a directory there; none, the default, doesn't. A path that

@@ -87,6 +87,7 @@ pub fn kebab_case(name: &str) -> String {
 
 /// Words that the language reserves. You cannot use them as user-defined
 /// keywords. But you can use them as keys.
+// piton: ReservedWords.reserved
 pub const RESERVED_WORDS: &[&str] = &[
     "anchor", "abstract", "export", "from", "import", "use", "as", "extends", "pass", "this",
     "self", "super", "true", "false", "null", "any", "simple", "complex", "string", "number",
@@ -99,6 +100,7 @@ pub fn is_reserved(word: &str) -> bool {
 
 /// True when `name` is a permitted user-defined keyword. All letters are lowercase.
 /// Kebab case is optional.
+// piton: ReservedWords.keywords
 pub fn is_valid_keyword(name: &str) -> bool {
     if name.is_empty() {
         return false;

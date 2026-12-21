@@ -41,5 +41,5 @@ The import never runs the application, its tests or a build of it.
 
 ## Implementation
 
-- crates/piton-chat/src/import/inventory.rs
+- crates/piton-chat-core/src/import/inventory.rs
 - crates/piton-source/src/flow.rs

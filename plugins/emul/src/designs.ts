@@ -31,6 +31,7 @@ export type IsFile = (path: string) => boolean;
 
 /** Returns the Piton source for the Emul file at `file` with the text `text`.
  * `file` is relative to the project root, with forward slashes. */
+// piton: EmulPlugin.designs
 export function synthesize(text: string, file: string, isFile: IsFile): string {
   const directory = parent(file);
   const designs: Design[] = [];
@@ -119,6 +120,7 @@ export function synthesize(text: string, file: string, isFile: IsFile): string {
  * export can continue on indented lines. They join the line above. Each
  * continuation line holds items of the list, and `emul format` writes one name
  * on each line with no comma. Thus a comma goes between the lines. */
+// piton: EmulPlugin.declarations
 function headers(text: string): string[] {
   const out: string[] = [];
   let open = false;
@@ -194,6 +196,7 @@ function join(directory: string, relative: string): string {
 /** A module path in an Emul file, as a Piton path that names the Emul file.
  * Emul makes the extension optional. Piton needs it to know that the path
  * names an Emul file. */
+// piton: EmulPlugin.declarations
 function emulPath(written: string, directory: string, isFile: IsFile): string {
   const trimmed = written.replace(/\/+$/, "");
   const last = trimmed.split("/").pop() ?? trimmed;

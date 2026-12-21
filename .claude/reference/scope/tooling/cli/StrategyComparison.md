@@ -43,4 +43,4 @@ The choice of a strategy before the author works. For each request for a specifi
 
 ## Implementation
 
-crates/piton-chat/src/strategy.rs
+crates/piton-chat-core/src/strategy.rs

@@ -1,5 +1,5 @@
-//! `piton update` — update installed packages from the dependencies in the
-//! configuration.
+//! `piton tether --reinstall` (also `piton update`) — reinstall packages from the
+//! dependencies in the configuration.
 //!
 //! The update reads `piton.config.pi`, not the tethers directory. The
 //! dependency list tells which packages the project uses. An installed package

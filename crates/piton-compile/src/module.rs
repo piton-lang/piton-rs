@@ -18,6 +18,7 @@ use crate::prelude;
 pub struct ModuleId(pub u32);
 
 /// A loaded and parsed source file.
+// piton: FilesAndModules.SourceFilesAndModules
 pub struct Module {
     pub id: ModuleId,
     /// The canonical path that identifies the module. Bundled packages use
@@ -214,6 +215,7 @@ impl ModuleGraph {
     /// Loads a module. When the path repeats, it uses the module that it
     /// loaded before. Thus circular imports cause no problem. The second visit
     /// finds the module in the graph.
+    // piton: CircularImports.description
     pub fn load(
         &mut self,
         path: &Path,
@@ -328,8 +330,13 @@ pub fn sources_up_to(root: &Path, limit: usize) -> Vec<PathBuf> {
             }
             let path = entry.path();
             let name = entry.file_name();
+            // The walk does not follow a symbolic link to a directory. A link
+            // to a parent makes a loop, and a link to a sibling gives each
+            // file two times. A format then writes a file two times.
+            // piton: Cli.sourceFiles
+            let linked = entry.file_type().is_ok_and(|kind| kind.is_symlink());
             if path.is_dir() {
-                if !SKIP.contains(&name.to_string_lossy().as_ref()) {
+                if !linked && !SKIP.contains(&name.to_string_lossy().as_ref()) {
                     stack.push(path);
                 }
             } else if path
@@ -447,6 +454,7 @@ fn provided(path: &Path, text: &str) -> Option<Result<String, String>> {
 /// prefix name a bundled package. A bare name can start with the segments of an
 /// installed package. Then it resolves in that package. A path that names a
 /// directory resolves to its `index.pi`.
+// piton: ImportExport.description
 pub fn resolve(text: &str, context: &ResolutionContext<'_>) -> Result<PathBuf, ResolveError> {
     if text.starts_with('@') {
         if prelude::is_package(text) {
@@ -455,6 +463,7 @@ pub fn resolve(text: &str, context: &ResolutionContext<'_>) -> Result<PathBuf, R
         return Err(ResolveError::UnknownPackage(text.to_string()));
     }
 
+    // piton: ImportingAndUsing.description
     // An installed package takes the place of its install directory. The
     // other part of the path then resolves as all other paths do.
     let installed = packages::is_bare_path(text)
@@ -512,6 +521,7 @@ pub fn resolve(text: &str, context: &ResolutionContext<'_>) -> Result<PathBuf, R
         });
     }
 
+    // piton: Modules.description
     // `./Foo` can mean `./Foo.pi` or `./Foo/index.pi`.
     let with_extension = if base.extension().is_some_and(|e| e == "pi") {
         base.clone()
@@ -594,6 +604,45 @@ pub fn normalize(path: &Path) -> PathBuf {
         }
     }
     out
+}
+
+/// Removes `.` and `..` components like the file system does.
+///
+/// After a symbolic link, `..` goes to the parent of the link target, not to
+/// the parent of the link. Thus the function resolves the part of the path up
+/// to the last `..` on the file system. The remainder keeps its symbolic
+/// links, so a path without `..` stays as the user wrote it. When the part
+/// does not exist, the function uses [`normalize`].
+pub fn resolve_physical(path: &Path) -> PathBuf {
+    let components: Vec<_> = path.components().collect();
+    let Some(last) = components
+        .iter()
+        .rposition(|component| matches!(component, Component::ParentDir))
+    else {
+        return normalize(path);
+    };
+    let head: PathBuf = components[..=last].iter().collect();
+    let Ok(real) = head.canonicalize() else {
+        return normalize(path);
+    };
+    let mut out = without_verbatim_prefix(real);
+    for component in &components[last + 1..] {
+        out.push(component.as_os_str());
+    }
+    normalize(&out)
+}
+
+/// Removes the Windows verbatim prefix `\\?\` that `canonicalize` adds.
+/// The module graph keeps paths without it.
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{share}"))
+    } else if let Some(local) = text.strip_prefix(r"\\?\") {
+        PathBuf::from(local)
+    } else {
+        path
+    }
 }
 
 /// Computes a relative path from `from` (a directory) to `to`.

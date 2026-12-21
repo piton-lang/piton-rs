@@ -12,7 +12,7 @@ fn config(name: &str, file: &str) -> Config {
 }
 
 fn again(path: &std::path::Path) -> Config {
-    Config::merge(crate::config::read_user(path).unwrap(), Default::default(), path.to_path_buf(), None)
+    Config::merge(piton_chat_core::config::read_user(path).unwrap(), Default::default(), path.to_path_buf(), None)
 }
 
 fn press(sheet: &mut Sheet, code: KeyCode) -> Outcome {
@@ -28,7 +28,7 @@ fn change(sheet: &mut Sheet, config: &Config, search: &str, keys: &[KeyCode]) ->
     let mut config = config.clone();
     for key in keys {
         if let Outcome::Settings(Act::Write(key, setting)) = press(sheet, *key) {
-            crate::settings::set(&config.user_path, key, setting).unwrap();
+            piton_chat_core::settings::set(&config.user_path, key, setting).unwrap();
             let commands = !config.harness.spec_first;
             config = again(&config.user_path);
             config.harness.spec_first = !commands;

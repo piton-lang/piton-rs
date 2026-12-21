@@ -47,7 +47,7 @@ Each declaration has a fingerprint: a hash of its canonical resolved form. Forma
 
 ## Description
 
-An optional record of which declarations the code implements. It is `.piton/baseline.json`. A project without it works the same, and no command makes it without a request.
+An optional record of which declarations the code implements. It is `.piton/baseline.json`. A project without it works the same, and no command makes it without a request. Its commands are piton baseline init, status, outstanding and acknowledge. The top-level piton status, piton outstanding and piton acknowledge are accepted for compatibility, with the same behaviour and exit status, and the help does not list them.
 
 ## Command Name
 
@@ -67,7 +67,7 @@ piton baseline init starts the record. `--include` and `--exclude` select the tr
 
 ## Status
 
-piton status counts the tracked declarations that are current, changed, new and removed. piton outstanding lists each declaration that changed since its acknowledgement, with the structural diff from the acknowledged snapshot to now. An error of the specification shows first, in each format, and the exit status is then 1.
+piton baseline status counts the tracked declarations that are current, changed, new and removed. piton baseline outstanding lists each declaration that changed since its acknowledgement, with the structural diff from the acknowledged snapshot to now. An error of the specification shows first, in each format, and the exit status is then 1.
 
 ## Reachability
 
@@ -79,7 +79,7 @@ A missing record, a record that cannot be read, a malformed one and one of anoth
 
 ## Acknowledge
 
-piton acknowledge records that the code now implements some declarations. It can acknowledge one declaration, some, or all with `--all`. With `--expect`, it refuses when the fingerprint of the declaration is not the one that the user saw, because the declaration changed after the user looked. It checks all targets before it writes, so a refusal changes nothing. A removed declaration is acknowledged by its removal from the record. It refuses while the specification has an error, also with `--all` and through [Mcp](./Mcp.md#mcp).
+piton baseline acknowledge records that the code now implements some declarations. It can acknowledge one declaration, some, or all with `--all`. With `--expect`, it refuses when the fingerprint of the declaration is not the one that the user saw, because the declaration changed after the user looked. It checks all targets before it writes, so a refusal changes nothing. A removed declaration is acknowledged by its removal from the record. It refuses while the specification has an error, also with `--all` and through [Mcp](./Mcp.md#mcp).
 
 ## Limits
 

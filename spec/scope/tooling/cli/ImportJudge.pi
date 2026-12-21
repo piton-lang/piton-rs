@@ -24,4 +24,4 @@ export anchor ImportJudge:
     absence:
         Without it, or when it fails or is too slow, the whole list goes to the
         author, and the answer says that nothing sorted it.
-    implementation: crates/piton-chat/src/import/judge.rs
+    implementation: crates/piton-chat-core/src/import/judge.rs

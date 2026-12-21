@@ -35,4 +35,4 @@ What the specification of an import keeps of the existing software, and how the 
 
 ## Implementation
 
-crates/piton-chat/src/import/turn.rs
+crates/piton-chat-core/src/import/turn.rs

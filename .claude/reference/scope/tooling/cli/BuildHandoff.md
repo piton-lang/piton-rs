@@ -17,6 +17,7 @@ The way from a finished specification to software. /build gives work to a coding
 
 - The task is the whole specification as it is now. The agent reads it and makes the software agree with it. A list of parts would become the limit of the work, and the agent would miss how they connect.
 - The outstanding declarations of [ImplementationLifecycle](./ChatExecution.md#implementation-lifecycle) follow as differences that the agent must make sure of, and the prompt says that they are not the limit. Each is a name with its file: a new one with its description, a changed one with the values and sentences that are new and those that are gone, because the agent cannot see the old specification. A first build has no differences.
+- The open differences of [CodeComparison](./CodeComparison.md#code-comparison) follow, each with its declarations and its text: places where the code does not do what the specification says.
 - The instructions are few. The agent leaves the specification and its tests as they are, builds nothing that nobody asked for, checks its work and reports what is missing.
 - It names the tests of the project, when there are some, as statements that must hold.
 - The note of the user comes last.
@@ -26,6 +27,7 @@ The way from a finished specification to software. /build gives work to a coding
 
 - A build asks one question: where to send it. A list has the destinations, with what goes above it, and Enter on one sends it. The last one used in the project is selected, so Enter alone repeats it. An agent that is not on the computer shows as not installed.
 - n adds a note for the agent before the choice. Nothing else is asked.
+- When differences of [CodeComparison](./CodeComparison.md#code-comparison) wait, the dialog names their count, and o switches between the whole specification and only the differences. Only the differences is a prompt that gives each one with its declarations, asks the agent to read them and what they depend on, and to change the code for them alone. Its record takes only their declarations.
 - An agent of [AgentCli](../../belay/AgentCommand.md#agent-cli) that is on the computer. It starts in the project with the terminal, its fluency prompt and this prompt as its first message, and the user chooses its model there. Piton Chat comes back when it ends.
 - A command of the user, from agents in the user file. The prompt takes the place of $PROMPT in it, or else comes last. A project file cannot set a command.
 - The clipboard, or the file .piton/chat/build.md.
@@ -37,4 +39,4 @@ The way from a finished specification to software. /build gives work to a coding
 
 ## Implementation
 
-crates/piton-chat/src/handover.rs
+crates/piton-chat-core/src/handover.rs

@@ -1,0 +1,23 @@
+[package]
+name = "piton-chat-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Piton Chat: web search, web fetch and the cache of fetched pages"
+
+[features]
+# Research::unguarded, for the mock servers of the tests of other crates.
+test-support = []
+
+[dependencies]
+piton-chat-provider.workspace = true
+piton-source.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["time", "macros", "sync", "net", "rt"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "http2"] }
+regex = "1"
+# HTML to Markdown for web_fetch. It brings html5ever.
+htmd = "0.8"
+url = "2"

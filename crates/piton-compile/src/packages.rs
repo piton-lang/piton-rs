@@ -23,6 +23,7 @@ use piton_core::{Diagnostic, DiagnosticSink, Span, Value};
 use crate::digest;
 
 /// The directory, relative to the project root, that holds installed packages.
+// piton: PackageManagement.locations
 pub const TETHERS: &str = "tethers";
 
 /// The directory, relative to the source root, that holds untethered packages.
@@ -37,6 +38,7 @@ pub const LOCK_FILE: &str = ".piton/tether.lock";
 /// A dependency with no specifier follows the default branch. Only in this
 /// case can two installs of the same declaration give different files. All
 /// other forms name a fixed version.
+// piton: PackageManagement.description
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Pin {
     /// The latest commit on the primary branch of the repository.
@@ -127,6 +129,7 @@ impl Dependency {
     /// A URL has a scheme (`https://`, `ssh://`, `file://`). Or it uses the
     /// git shorthand `user@host:path`. All other sources are paths. A drive
     /// letter (`C:\lib`) is a path. It is not a host with the name `C`.
+    // piton: Dependencies.description
     pub fn is_local(&self) -> bool {
         let source = self.source.trim();
         if source.is_empty() || source.contains("://") {
@@ -223,6 +226,7 @@ impl Drift {
 
 impl Installed {
     /// Compares the files on disk with the files that the install recorded.
+    // piton: PackageManagement.conflictResolution
     pub fn compare(&self, directory: &Path) -> Drift {
         let current = digest_tree(directory);
         let mut drift = Drift::default();
@@ -246,6 +250,7 @@ impl Installed {
 }
 
 /// The recorded state of all installed packages.
+// piton: PackageManagement.lockFile
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Lock {
     pub packages: Vec<Installed>,
@@ -437,6 +442,7 @@ pub fn digest_tree(directory: &Path) -> BTreeMap<String, String> {
 /// A name is one directory directly below `tethers/`. Thus it cannot contain
 /// `/`. A first `@` is only for the packages that the compiler bundles, for
 /// example `@piton/belay`. A name of only dots leaves `tethers/`.
+// piton: Package.description
 pub fn validate_name(name: &str) -> Option<String> {
     if name.is_empty() {
         return Some("a package name cannot be empty".to_string());
@@ -444,6 +450,14 @@ pub fn validate_name(name: &str) -> Option<String> {
     if name.contains('/') || name.contains('\\') {
         return Some(format!(
             "package name `{name}` contains `/`; a package is one directory under tethers/"
+        ));
+    }
+    // On Windows, `C:x` is a path relative to the drive. A join with it does
+    // not stay below `tethers/`. The rule is the same on all platforms, so a
+    // project that one platform accepts works on all of them.
+    if name.contains(':') {
+        return Some(format!(
+            "package name `{name}` contains `:`; a package is one directory under tethers/"
         ));
     }
     if name.starts_with('@') {
@@ -459,6 +473,7 @@ pub fn validate_name(name: &str) -> Option<String> {
 
 /// The location of the package files. This is one directory directly below
 /// `tethers/`.
+// piton: Package.installation
 pub fn package_directory(project_root: &Path, name: &str) -> PathBuf {
     project_root.join(TETHERS).join(name)
 }
@@ -491,6 +506,7 @@ pub fn installed_names(project_root: &Path) -> Vec<String> {
 ///
 /// Returns the path with the install directory in place of the package name.
 /// The rest of the path resolves as all other paths do.
+// piton: ImportingAndUsing.description
 pub fn resolve_prefix(project_root: &Path, text: &str) -> Option<PathBuf> {
     let (first, rest) = match text.split_once('/') {
         Some((first, rest)) => (first, Some(rest)),
@@ -602,6 +618,7 @@ fn unquote(text: &str) -> &str {
 /// More than one specifier for one URL is an error. The specifiers do not
 /// agree. If the function selects one without a report, it installs a version
 /// that the user did not select.
+// piton: Dependencies.description
 pub fn read_dependencies(
     value: &Value,
     literals: &[PinLiteral],
@@ -998,6 +1015,8 @@ mod tests {
         assert!(validate_name("@mine").is_some());
         assert!(validate_name("").is_some());
         assert!(validate_name("..").is_some());
+        assert!(validate_name("C:x").is_some());
+        assert!(validate_name("C:").is_some());
     }
 
     #[test]

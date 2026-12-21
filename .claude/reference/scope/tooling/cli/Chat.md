@@ -34,9 +34,30 @@ sessions: List the saved sessions of the project.
 show: Print a saved session as Markdown.
 ```
 
+## Crates
+
+Piton Chat is four crates. Each crate depends only on the crates above it in this list, and only piton-chat uses a terminal library.
+
+### Piton Chat Provider
+
+The model APIs, the endpoints and the keys of the providers. It knows nothing of the rest of Piton Chat.
+
+### Piton Chat Web
+
+Web search, web fetch and the cache of fetched pages. It uses the keys of piton-chat-provider.
+
+### Piton Chat Core
+
+The agent loop, the tools, the configuration, the guidance, the import, the sessions and the run without the interface. Each part is usable and testable without a terminal.
+
+### Piton Chat
+
+The terminal interface and the command entry of chat.
+
 ## Providers
 
 It talks to the API of each provider directly. Anthropic uses its Messages API. OpenAI, DeepSeek, OpenRouter and local servers such as Ollama use the OpenAI chat API. Each provider streams, and each stream becomes the same events. A transient failure is tried again as [ExecutionReliability](./ChatExecution.md#execution-reliability) says.
+The harness notices when an agent repeats itself, as [ProgressAwareness](./ChatExecution.md#progress-awareness) says, and the session log records each handoff, as [ExecutionRecord](./ChatExecution.md#execution-record) says.
 No credential is necessary to start. When the user chose no model and the credential of the default model is not set, the session starts with a model whose credential is set, and a note says so. When no credential is set, the session still starts. Each request then fails with a message that names /providers and the variable to set, and the user can choose another model.
 The OpenAI serializer keeps the roles, the call ids and the order of the calls. The text blocks of one message join with a blank line. A tool error keeps its result id first.
 
@@ -48,7 +69,7 @@ Each request has a timeout, and a stream stops after a time with no data. limits
 
 ## Loop
 
-One loop. It sends the conversation, streams the answer, checks the permission of each tool call, runs the calls and adds the results. It stops when the model ends its turn or when the user interrupts. A turn has no limit of requests or handoffs; the cost budget, limits.max_cost, is the only stop. Calls that only read run in parallel, up to eight. A call to an unknown tool, or with input that is not JSON, gets an error result, and the loop goes on.
+One loop. It sends the conversation, streams the answer, checks the permission of each tool call, runs the calls and adds the results. It stops when the model ends its turn or when the user interrupts. A turn has no limit of requests or handoffs; the cost budget, limits.max_cost, is the only stop. Calls that only read run in parallel, up to 8. A call to an unknown tool, or with input that is not JSON, gets an error result, and the loop goes on.
 The harness knows a failed call by its tool, its input, the revisions of the files that it read and the first error line of its result, without times, ids or colour codes. A second identical failure gets the recovery for a repeated failure once, with both failures. A third proposal of the same call after that note does not run: its result says so and names a different observation. After three such refusals in one context, the context ends as blocked, with the failure, and the work can resume. A change of the input, of a file it read or of the error starts the count again. A refused call, a cancelled call, a transport retry and a background job that makes progress are not failures. No other limit stops the model.
 
 ## Tools
@@ -57,7 +78,7 @@ list, search, read, outline, find_symbol, edit, run, process and recall, then lo
 edit is the one tool that changes files. It applies a set of changes whole or not at all. It refuses to change a file that the conversation did not read, or that changed after the read. A read of a range permits an edit of that range, not a write of the whole file. The source that find_symbol returns counts as a read of those lines. The result of an edit gives the added and removed lines and the current source of each changed part. When the text to replace is not there, the answer names the place where it starts to differ and shows the current lines there, so that the next try needs no read. A text that does not match, because the harness redacted a value in the read, gets a note that says so.
 run starts a command in a process group. A timeout or an interrupt stops the whole group. A command can run in the background, and process reads or stops it. The model gets a digest of long output: the error lines with some context, and the tail. recall gives the full output. After a command, files that the command changed make the earlier reads of them stale, and the next message says so.
 search looks only below its path, which can be one file. When a literal pattern with alternatives has no match, search reads it as a regular expression, and the result says so.
-find_symbol can return the source of a symbol and the tests that name it. list, search and find_symbol do not show files that deny_read covers.
+find_symbol can return the source of a symbol and the tests that name it. list, search and find_symbol do not show files that deny_read covers, and search and find_symbol do not show the text of a sensitive file.
 
 ## Permissions
 
@@ -68,11 +89,11 @@ The modes are read-only, ask, auto and full. auto is the default. Auto asks only
 - auto permits edits in the project, reads outside it, commands that the rule check does not find risky, acknowledgements and repairs.
 - full permits all actions without a question.
 
-In each mode except full, a sensitive file, such as a key, a .env file or the user configuration, asks, and an edit outside the project asks. In ask mode a read outside the project and a compound command ask, and a session grant never covers a compound command. The name edit stays as a name of ask.
+In each mode except full, a sensitive file, such as a key, a .env file or the user configuration, asks, and an edit outside the project asks. A path is judged by the file that its links lead to. In ask mode a read outside the project and a compound command ask, and a session grant never covers a compound command. The name edit stays as a name of ask.
 The question has these answers. y permits once. s permits the same kind of action for the session. p permits it always, and saves a rule in the user configuration: a command prefix in permissions.allow_commands, the folder of a path outside the project in permissions.allow_paths, a site in permissions.allow_sites, or acknowledge, repair or web-search in permissions.allow_actions. A sensitive file gets no saved rule. n denies. a switches the session to auto mode and f to full mode, at once and for the rest of the session. The waiting action is then decided again under the new mode: it runs when the new mode permits it, and else the question comes back with the reason. A choice of a mode is not offered when it would not change the decision. An answer with the current mode counts as a denial. A grant for a path outside the project covers its folder. A grant for a generic program, such as python, node, bash or a package runner, covers only the exact command, so one grant does not permit each script.
 Command groups permit a kind of command without a question: inspect, build, test and serve. build, test and serve run the code of the project, and the harness says so. It never calls them safe. A group never covers an absolute path, a parent path or a path that deny_read covers.
 In auto mode a rule check reads each command. The check splits a command at pipes, `&&`, `;` and `&`, keeps quoted text together, and checks each part and each output redirection. A command substitution, a subshell or a here document is unknown, because the check cannot see its result.
-A part is safe when it reads, builds, tests or formats, runs project code (a script in the project, a package script), changes files in the project, commits, removes named files, or removes build output such as target or node_modules. A request to a local address is safe. A part is risky when it pushes, discards changes (reset --hard, clean, checkout of paths), deletes a branch or a stash, publishes, installs outside the project, changes the system (sudo, a package manager, systemctl), connects to another computer, sends data with curl or wget, pipes into a shell, reads a credential variable, shows the environment, removes the project or a parent, or names a sensitive path. A part is unknown when it names a path outside the project, installs packages into the project, downloads, stops processes, removes directories recursively, runs inline code, or uses a program that the check does not know. The highest class of the parts is the class of the command.
+A part is safe when it reads, builds, tests or formats, runs project code (a script in the project, a package script), changes files in the project, commits, removes named files, or removes build output such as target or node_modules. A request to a local address is safe. A part is risky when it pushes, discards changes (reset --hard, clean, checkout of paths), deletes a branch or a stash, publishes, installs outside the project, changes the system (sudo, a package manager, systemctl), connects to another computer, sends data with curl or wget, pipes into a shell, reads a credential variable, shows the environment, removes the project or a parent, or names a sensitive path. A part is unknown when it names a path outside the project or a path that the shell expands, changes to a directory that it cannot see, installs packages into the project, downloads, stops processes, removes directories recursively, runs inline code, or uses a program that the check does not know. The highest class of the parts is the class of the command.
 A safe command runs. A risky command asks, and the question gives the reason. An unknown command runs too. Where bubblewrap works, it runs in a confinement: the file system is read-only apart from the project and the temporary directory, and the network stays. Where bubblewrap does not work, it goes first to the reviewer model that permissions.auto_reviewer names, when there is one. The reviewer gets the last request of the user, the command and the reason, and answers ALLOW or ASK. It can only allow an unknown command, never a risky one. A failure, a timeout of 45 seconds or an unclear answer asks. The reviewer request counts in the usage and the cost of the session. The transcript and the session log show each unknown command that ran, and whether it ran confined. A configured prefix, an allowed group and a grant still permit a command with one part in auto mode. A denial tells the model why auto mode asked.
 permissions.confirm_repairs makes each repair ask in auto mode too.
 Each directory remembers the last mode that the user chose in it, and a new or a resumed session of the interface starts with that mode. The mode argument wins over it for one session and is not remembered. A non-interactive run does not use the memory. The memory is data of the user outside the project, so no project can set it.
@@ -99,8 +120,9 @@ The settings view writes the user file. It keeps the comments and the order of t
 ## Credentials
 
 A key comes from one of four places, in this order: a key for this session only, the system keyring, the credential file, and the environment variable of the provider. Anthropic also takes ANTHROPIC_AUTH_TOKEN as a bearer token.
-A key is bound to the endpoint that it was stored for. A key for this session stays in memory and goes with nothing that the session writes. The keyring entry has the provider and the endpoint as attributes, and secret-tool reads and writes it through the Secret Service. The key goes to secret-tool on standard input, never as an argument. The keyring is a choice only on Linux with a session bus and secret-tool.
+A key is bound to the endpoint that it was stored for. A key for this session stays in memory and goes with nothing that the session writes. The keyring entry has the provider and the endpoint as attributes, and secret-tool reads and writes it through the Secret Service. The key goes to secret-tool on standard input, never as an argument. The keyring is a choice only on Linux when secret-tool reaches a Secret Service on the session bus. Chat asks once per run; without an answer it offers no keyring.
 The credential file is opt-in. It is `credentials.toml` next to the user configuration, with mode 0600, and it holds the endpoint and the key of each provider. Before the first key goes into it, a confirmation says that it is plain text: any program of the user can read it, and a backup can copy it.
+A key that goes into the keyring or the file replaces the other copies of the provider. When an old copy cannot be removed, the new key is still kept, and a warning names the problem.
 A change of the endpoint of a provider removes its stored key. A stored key is redacted from tool output like a variable. A key never goes into a session, the manifest, a request log, the environment of a command or a diagnostic. A view shows only its last four characters.
 
 ## Management
@@ -164,7 +186,7 @@ Each user message starts in the specification context. It holds the conversation
 - Work on the specification is finished only when the specification has no errors. The errors are those that [Check](./Check.md#check) reports for the project, also those of the configuration and of the plugins that the project enables. The harness has no smaller check of its own.
 - The result of each change of a .pi source gives the errors of the whole specification, because a change in one file can break another. The files that changed come first.
 - When the author ends a turn that changed the specification, and it has errors, the turn goes on: the author gets the errors and corrects them, also those that the turn did not cause. This holds with and without [SpecificationOnlyMode](./SpecificationOnlyMode.md#specification-only-mode).
-- The turn stops when the number of errors did not fall in three such rounds, or at the limits of every turn. The end of a turn that leaves errors tells the user how many there are and shows the first.
+- The turn stops when the number of errors did not fall in 3 such rounds, or at the limits of every turn. The end of a turn that leaves errors tells the user how many there are and shows the first.
 - The user can also say that the specification does not build. The author then finds the errors itself and corrects them in the same way. The user does not have to paste them.
 - Each message tells the author about the errors that exist, and the tool piton_check gives them at any time. A turn that changed nothing does not start the work, but its answer says that the specification does not build.
 - While the author corrects errors in this way, the interface says that the specification does not build yet, and how many errors are left.
@@ -218,13 +240,13 @@ Each request records its input, output, cache read, cache write and reasoning to
 
 ## Sessions
 
-A session is a JSON Lines file below `~/.local/share/piton/chat`, or PITON_CHAT_DATA, in a directory for each project. Only its user can read it. It holds the messages, the tool results, the usage, the compactions, the manifest and the title, and never a credential. A damaged line is skipped when the session loads. There is no database.
+A session is a JSON Lines file below `~/.local/share/piton/chat`, or PITON_CHAT_DATA, in a directory for each project. Only its user can read it. It holds the messages, the tool results, the usage, the compactions, the manifest and the title, and never a credential. A damaged line is skipped when the session loads. There is no database. One instance at a time writes a session: a second instance that resumes it is refused, and the message says so.
 The file grows with the new work, not with the size of the context. The record of an implementation is for inspection: it holds each message and result once, and the report of a compaction or a renewal without the conversation. A resume does not load it.
 A resumed session keeps the result ids. It trusts a read only when the file has the same revision now. Else the read is stale, and the first message says which files changed. The session browser lists the sessions of the project first, then those of other projects. It can rename a session and delete one after a confirmation. It opens at once and fills as the sessions are read, also with files of many gigabytes. No list, search or resume holds a whole file in memory.
 
 ## Interface
 
-The interface is a full-screen terminal application. It uses the alternate screen and restores the terminal on exit, on an error, on a panic and around a suspension. Its layout, menu bar, command registry, dialogs and themes are in [Workstation](./ChatWorkstation.md#workstation). State has words and marks, not only colours. Without a UTF-8 locale it uses ASCII marks.
+The interface is a full-screen terminal application. It uses the alternate screen and restores the terminal on exit, on an error, on a panic of the interface, on SIGTERM or SIGHUP and around a suspension. A panic of a turn ends only the turn, as [ExecutionReliability.waits](./ChatExecution.md#waits) says. Its layout, menu bar, command registry, dialogs and themes are in [Workstation](./ChatWorkstation.md#workstation). State has words and marks, not only colours. Without a UTF-8 locale it uses ASCII marks.
 
 ### Layout
 
@@ -238,15 +260,16 @@ The interface is a full-screen terminal application. It uses the alternate scree
 - A handoff shows its scope, the changed and the affected declarations. The calls of the implementer show under it. Its outcome gives the status, the files changed and the checks, from the harness.
 - Each turn ends with a line of facts: the status, the specification files and implementation files changed, the checks, the requests, the time and the cost.
 - The view follows new output while it is at the bottom. When the user scrolled up, new output never moves the view, and a mark shows the count of new lines below. The position survives a resize.
-- Ctrl-F searches the conversation. Ctrl-Up and Ctrl-Down move a selection between messages, tool calls and changes. Enter expands or collapses the selection, y copies it and c copies its code. Ctrl-O expands all.
-- The mouse wheel scrolls, a click on a tool call expands it, and a drag selects text and copies it. Copies go to the clipboard of the terminal through OSC 52. /mouse gives the mouse back to the terminal.
+- Ctrl-F searches the conversation, and the matches follow new output, a resize and an expansion. Ctrl-Up and Ctrl-Down move a selection between messages, tool calls and changes. Enter expands or collapses the selection, y copies it and c copies its code. Ctrl-O expands all.
+- The mouse wheel scrolls, a click neither selects nor expands an entry, and a drag selects text and copies it. Copies go to the clipboard of the terminal through OSC 52. /mouse gives the mouse back to the terminal.
 - Only the visible part of the conversation is drawn, and rendered lines are kept, so a long conversation stays fast.
 
 ### Composer
 
 - The composer edits more than one line and grows with its text up to a limit. Enter sends. Shift-Enter, Ctrl-Enter or a backslash at the end of the text add a new line.
 - It moves and deletes by word, selects with Shift, undoes with Ctrl-Z and redoes with Ctrl-Y, and copies, cuts and pastes the selection.
-- A large paste shows as one short token, and the message contains all of it.
+- A large paste shows as one short token, and the message contains all of it. Undo after Ctrl-C brings back the token with its paste.
+- A tab becomes spaces, and the other control characters except the line break go, in the composer and in the conversation.
 - Up and Down at the first and last line browse the prompt history of the project, and the draft comes back after it.
 - After /, a fuzzy list completes the commands with their descriptions, and the arguments of /model, /profile, /reasoning, /mode, /resume and /spec. After @, it completes files, directories and declarations of the specification. Enter on a command runs it, unless it requires an argument. Tab only completes it.
 - A message sent during a turn waits in a queue above the composer. In the specification context the harness gives the queued messages to the model with the next tool results, and the transcript shows each one when it reaches the model. The implementer never gets them. The messages that did not reach the model start the next turn. Up in an empty composer takes the last queued message back to edit it. A message that did not reach the model because the request failed goes back to the composer.

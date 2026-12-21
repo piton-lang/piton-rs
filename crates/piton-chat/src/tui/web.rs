@@ -9,9 +9,9 @@ use std::collections::BTreeMap;
 
 use super::overlay::{Field, FieldKind, Form, Overlay, Purpose};
 use super::{views, App, Background};
-use crate::credentials::{self, Target};
-use crate::settings::{self, Setting};
-use crate::web::{store, Mode, Provider, Selection};
+use piton_chat_core::credentials::{self, Target};
+use piton_chat_core::settings::{self, Setting};
+use piton_chat_core::web::{store, Mode, Provider, Selection};
 
 const HELP: &str = "/web · /web mode off|ask|auto · /web provider auto|none|tinyfish|exa|tavily|brave|searxng · /web priority a,b,… · /web fallback on|off · /web paid on|off · /web endpoint PROVIDER URL|default · /web key PROVIDER [remove] · /web results N · /web test [PROVIDER] · /web clear";
 
@@ -27,7 +27,7 @@ impl App {
     pub(super) async fn web_command(&mut self, rest: &str) {
         let (action, value) = rest.split_once(' ').map(|(a, v)| (a, v.trim())).unwrap_or((rest, ""));
         match action {
-            "" | "status" | "providers" => self.overlay = Some(views::markdown("Web research", &self.web_status(), &self.theme)),
+            "" | "status" | "providers" => self.dialogs.overlay = Some(views::markdown("Web research", &self.web_status(), &self.look.theme)),
             "mode" => match Mode::parse(value) {
                 Some(mode) => self.write_web("web.mode", Setting::Text(mode.as_str().into()), &format!("Web research is {} now.", mode.as_str())),
                 None => self.error("  Use /web mode off, ask or auto."),
@@ -38,11 +38,11 @@ impl App {
                         Selection::Auto => "Searches use the first available provider of the priority list now, and fail over.".to_string(),
                         Selection::None => "Web search is off now; web_fetch and docs still work.".to_string(),
                         Selection::One(provider) => {
-                            let mut note = format!("Searches use {} only now{}.", provider.as_str(), if self.ctx.web.settings().fallback { ", then the others" } else { "" });
-                            if provider.paid(self.ctx.web.settings().key(provider).is_some()) {
+                            let mut note = format!("Searches use {} only now{}.", provider.as_str(), if self.shared.ctx.web.settings().fallback { ", then the others" } else { "" });
+                            if provider.paid(self.shared.ctx.web.settings().key(provider).is_some()) {
                                 note.push_str(" It can charge for searches: you authorized it by selecting it.");
                             }
-                            if let Err(problem) = self.ctx.web.settings().route(provider) {
+                            if let Err(problem) = self.shared.ctx.web.settings().route(provider) {
                                 note.push_str(&format!(" {problem}."));
                             }
                             note
@@ -105,7 +105,7 @@ impl App {
                 };
                 if remove {
                     let name = provider.credential_name();
-                    let path = self.config.user_path.clone();
+                    let path = self.shared.config.user_path.clone();
                     let result = credentials::remove(&name).and_then(|_| settings::remove(&path, &format!("credentials.{name}")).map(|_| ()));
                     match result {
                         Ok(()) => {
@@ -130,8 +130,8 @@ impl App {
                         }
                     }
                 };
-                let web = self.ctx.web.clone();
-                let tx = self.background.clone();
+                let web = self.shared.ctx.web.clone();
+                let tx = self.channels.background.clone();
                 self.info("  Sending one test search…");
                 tokio::spawn(async move {
                     let result = web.test(provider).await;
@@ -139,7 +139,7 @@ impl App {
                 });
             }
             "clear" => {
-                let count = self.ctx.web.clear();
+                let count = self.shared.ctx.web.clear();
                 self.info(format!("  Removed {count} cached pages and searches from memory and disk."));
             }
             _ => self.error(format!("  {HELP}")),
@@ -148,7 +148,7 @@ impl App {
 
     /// The status of web research, as Markdown.
     fn web_status(&self) -> String {
-        let settings = self.ctx.web.settings();
+        let settings = self.shared.ctx.web.settings();
         let mut text = format!(
             "**Mode** {} · **provider** {}{} · **priority** {} · **paid providers in auto** {}\n\n",
             settings.mode.as_str(),
@@ -162,7 +162,7 @@ impl App {
             if settings.paid { "on" } else { "off" },
         );
         text.push_str("| Provider | Key | Cost of a search | State |\n| --- | --- | --- | --- |\n");
-        for state in self.ctx.web.providers() {
+        for state in self.shared.ctx.web.providers() {
             let key = match (state.provider.key_env(), &state.key) {
                 (None, _) => "not needed".to_string(),
                 (Some(_), Some(key)) => key.clone(),
@@ -184,13 +184,13 @@ impl App {
             }
             text.push_str(&format!("| {}{} | {key} | {cost} | {status} |\n", state.provider.as_str(), if state.paid { " (paid)" } else { "" }, ));
         }
-        let (pages, searches, entries, bytes) = self.ctx.web.cached();
-        let usage = self.ctx.web.usage().text().map(|u| u.trim_start_matches("web: ").to_string()).unwrap_or_else(|| "no research yet".into());
+        let (pages, searches, entries, bytes) = self.shared.ctx.web.cached();
+        let usage = self.shared.ctx.web.usage().text().map(|u| u.trim_start_matches("web: ").to_string()).unwrap_or_else(|| "no research yet".into());
         text.push_str(&format!(
             "\n**Cache** {pages} pages and {searches} searches in memory; {entries} entries, {:.1} MB of {} MB on disk{}. Documents stay fresh {} h (versioned URLs 30 days), searches {} min.\n\n",
             bytes as f64 / 1_048_576.0,
             settings.cache_bytes / 1_048_576,
-            self.ctx.web.cache_dir().map(|d| format!(" in {}", d.display())).unwrap_or_default(),
+            self.shared.ctx.web.cache_dir().map(|d| format!(" in {}", d.display())).unwrap_or_default(),
             settings.document_ttl.as_secs() / 3600,
             settings.search_ttl.as_secs() / 60,
         ));
@@ -206,7 +206,7 @@ impl App {
 
     /// Writes one web setting to the user file and applies it to the session.
     fn write_web(&mut self, key: &str, setting: Setting, note: &str) {
-        let path = self.config.user_path.clone();
+        let path = self.shared.config.user_path.clone();
         match settings::set(&path, key, setting) {
             Ok(()) => {
                 self.reload_web();
@@ -219,22 +219,22 @@ impl App {
     /// Loads the configuration again and gives the web settings and the
     /// decision model to the running session. The agent itself does not restart.
     pub(super) fn reload_web(&mut self) {
-        let root = self.options.root.canonicalize().unwrap_or_else(|_| self.options.root.clone());
-        let overrides = crate::config::Overrides { profile: Some(self.config.harness.name.clone()) };
-        match crate::config::Config::load_with(&root, &overrides) {
+        let root = self.shared.options.root.canonicalize().unwrap_or_else(|_| self.shared.options.root.clone());
+        let overrides = piton_chat_core::config::Overrides { profile: Some(self.shared.config.harness.name.clone()) };
+        match piton_chat_core::config::Config::load_with(&root, &overrides) {
             Ok(config) => {
-                self.ctx.web.set_settings(config.web.clone());
-                *self.ctx.import.judge.lock().unwrap() = config.judge_in_use();
-                self.config.web = config.web;
-                self.config.judge = config.judge;
-                self.config.credential_stores = config.credential_stores;
+                self.shared.ctx.web.set_settings(config.web.clone());
+                *self.shared.ctx.import.judge.lock().unwrap() = config.judge_in_use();
+                self.shared.config.web = config.web;
+                self.shared.config.judge = config.judge;
+                self.shared.config.credential_stores = config.credential_stores;
             }
             Err(error) => self.error(format!("  The configuration has a problem: {error}")),
         }
     }
 
     fn open_web_key_form(&mut self, provider: Provider) {
-        let settings = self.ctx.web.settings();
+        let settings = self.shared.ctx.web.settings();
         let env = provider.key_env().unwrap_or("");
         let mut stores = Vec::new();
         if credentials::keyring_available() {
@@ -257,16 +257,16 @@ impl App {
             intro.push_str("\nWith a key this provider can charge; automatic selection uses it only after /web paid on.");
         }
         form.intro = intro;
-        self.overlay = Some(Overlay::Form(form));
+        self.dialogs.overlay = Some(Overlay::Form(form));
     }
 
     pub(super) fn save_web_key(&mut self, name: String, values: BTreeMap<String, String>) {
         let Some(provider) = Provider::parse(&name) else { return };
-        let settings = self.ctx.web.settings();
+        let settings = self.shared.ctx.web.settings();
         let credential = provider.credential_name();
         let key = values.get("key").cloned().unwrap_or_default();
         if key.is_empty() || key.chars().any(char::is_whitespace) {
-            if let Some(Overlay::Form(form)) = &mut self.overlay {
+            if let Some(Overlay::Form(form)) = &mut self.dialogs.overlay {
                 form.fail(Some("key"), "enter the key without spaces");
             }
             return;
@@ -276,18 +276,24 @@ impl App {
             Some("file") => Target::File,
             _ => Target::Session,
         };
-        let path = self.config.user_path.clone();
-        let result = credentials::save(&credential, &settings.credential_config(provider), &key, target).and_then(|_| match target {
-            Target::Keyring => settings::set(&path, &format!("credentials.{credential}"), Setting::Text("keyring".into())),
-            Target::File => settings::set(&path, &format!("credentials.{credential}"), Setting::Text("file".into())),
-            Target::Session => Ok(()),
+        let path = self.shared.config.user_path.clone();
+        let result = credentials::replace(&credential, &settings.credential_config(provider), &key, target).and_then(|warning| {
+            match target {
+                Target::Keyring => settings::set(&path, &format!("credentials.{credential}"), Setting::Text("keyring".into())),
+                Target::File => settings::set(&path, &format!("credentials.{credential}"), Setting::Text("file".into())),
+                Target::Session => Ok(()),
+            }
+            .map(|_| warning)
         });
-        self.overlay = None;
+        self.dialogs.overlay = None;
         match result {
-            Ok(()) => {
+            Ok(warning) => {
                 self.reload_web();
-                self.ctx.web.clear_cooldown(provider);
+                self.shared.ctx.web.clear_cooldown(provider);
                 self.info(format!("  Saved the {} search key ({}). /web test {} checks it.", provider.as_str(), credentials::masked(&key), provider.as_str()));
+                if let Some(warning) = warning {
+                    self.say(format!("  {warning}"), super::Level::Warning);
+                }
             }
             Err(error) => self.error(format!("  The key was not saved: {error}")),
         }

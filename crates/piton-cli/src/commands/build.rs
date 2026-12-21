@@ -132,6 +132,16 @@ pub fn run(config: Option<&Path>, dry_run: bool) -> u8 {
     }
 
     let manifest_path = root.join(output::MANIFEST);
+    if let Some(parent) = manifest_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    // The manifest records the planned paths before the first write. Thus a
+    // build that stops part way owns its files at the next build.
+    // piton: Build.manifest
+    if let Err(error) = std::fs::write(&manifest_path, output::manifest(&planned(&plan, &previous))) {
+        report::fail(format!("cannot write the build manifest: {error}"));
+        return EXIT_ERRORS;
+    }
     let written = match output::write(&plan, &root) {
         Ok(written) => written,
         Err(error) => {
@@ -142,9 +152,6 @@ pub fn run(config: Option<&Path>, dry_run: bool) -> u8 {
 
     let removed = output::clean_stale(&previous, &plan, &root);
 
-    if let Some(parent) = manifest_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
     if let Err(error) = std::fs::write(&manifest_path, output::manifest(&plan)) {
         report::fail(format!("cannot write the build manifest: {error}"));
         return EXIT_ERRORS;
@@ -166,6 +173,27 @@ pub fn run(config: Option<&Path>, dry_run: bool) -> u8 {
     }
     report::done(outcome);
     EXIT_SUCCESS
+}
+
+/// A plan with no data that has the planned paths and the paths of the
+/// previous manifest. Its manifest lists all paths that the build can own
+/// while it writes.
+fn planned(plan: &BuildPlan, previous: &BTreeSet<String>) -> BuildPlan {
+    let mut paths: BTreeSet<String> = output::paths(plan).into_iter().collect();
+    paths.extend(previous.iter().cloned());
+    let files = paths
+        .into_iter()
+        .map(|path| OutputFile {
+            path,
+            data: Vec::new(),
+            executable: false,
+            origin: String::new(),
+            owner: String::new(),
+            label: String::new(),
+            group: None,
+        })
+        .collect();
+    BuildPlan { files, targets: plan.targets.clone() }
 }
 
 /// The renderer part of the build. It is one file for each emitted module.

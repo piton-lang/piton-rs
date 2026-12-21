@@ -124,4 +124,5 @@ sources: 6
 ## Interface
 
 - The status line names the topic while it is researched.
+- The conversation shows the research as it goes: for each topic, the lookup in the knowledge, each web search with its words and each page that it reads, as short lines that do not interrupt.
 - The user sees for each topic whether it was known, extended or researched, with the count of its sources and its file.

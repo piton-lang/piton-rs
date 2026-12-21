@@ -8,6 +8,7 @@
 import { definePlugin, type Context, type Json } from "@piton/plugin";
 import { findings } from "./migrations";
 
+// piton: MigrateCommand
 function migrate(ctx: Context, args: Record<string, Json>): number {
   const found = findings(ctx);
   if (found.length === 0) {
@@ -35,6 +36,7 @@ function migrate(ctx: Context, args: Record<string, Json>): number {
 }
 
 export default definePlugin({
+  // piton: Migration.description
   inspect: (ctx) => ({ findings: findings(ctx) }),
   commands: { migrate },
 });

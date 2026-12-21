@@ -12,12 +12,15 @@ use super::text::{self, truncate, width};
 use super::theme::Theme;
 use super::transcript::Body;
 use super::{overlay, widgets, App, Areas, Focus};
-use crate::permissions::{Action, Mode};
+use piton_chat_core::permissions::{Action, Mode};
 
 // piton: Workstation.layout
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     if area.width < 20 || area.height < 8 {
+        // Without the bar no menu has a place, so none opens.
+        app.dialogs.menu.titles.clear();
+        app.dialogs.menu.open = None;
         return;
     }
     let theme = app.shown_theme();
@@ -27,11 +30,11 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     let bar = Rect { height: 1, ..area };
     let status_row = Rect { y: area.y + area.height - 1, height: 1, ..area };
     let body = Rect { y: area.y + 1, height: area.height - 2, ..area };
-    app.areas.keys.clear();
+    app.layout.areas.keys.clear();
     // piton: Workstation.layout
     // A windowed theme puts the session in a framed window.
     let session = if theme.ws.windowed && body.width >= 30 && body.height >= 8 {
-        let project = app.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let project = app.shared.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         widgets::window(frame, body, &project, &theme)
     } else {
         body
@@ -40,10 +43,10 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     super::menu::draw_bar(frame, bar, app);
     draw_status(frame, app, status_row, &theme);
     // A step of a view, such as a diff, replaces the view for a moment.
-    if app.overlay.is_none() && app.sheet_open() {
+    if app.dialogs.overlay.is_none() && app.sheet_open() {
         super::sheet::draw(frame, app, body);
     }
-    if let Some(overlay) = &mut app.overlay {
+    if let Some(overlay) = &mut app.dialogs.overlay {
         overlay::draw(frame, overlay, &theme);
     }
     super::menu::draw_open(frame, app);
@@ -53,10 +56,11 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
 fn draw_session(frame: &mut Frame, app: &mut App, area: Rect, theme: &Theme) {
     // The lower part: the question, the search, or the composer.
     let lower = lower_lines(app, theme, area.width as usize, area.height as usize);
+    // The question fits itself to this height, so its actions stay visible.
     let lower_height = (lower.height as u16).min(area.height.saturating_sub(3));
     let lower_area = Rect { y: area.y + area.height - lower_height, height: lower_height, ..area };
-    let queued = app.queued();
-    let queue_height = if app.approval.is_some() { 0 } else { queued.len().min(3) as u16 + u16::from(queued.len() > 3) };
+    let queued = app.shared.queued();
+    let queue_height = if app.question.pending.is_some() { 0 } else { queued.len().min(3) as u16 + u16::from(queued.len() > 3) };
     let queue_height = queue_height.min(area.height.saturating_sub(lower_height + 3));
     let queue_area = Rect { y: lower_area.y - queue_height, height: queue_height, ..area };
     // One blank row parts the conversation from the composer.
@@ -69,13 +73,13 @@ fn draw_session(frame: &mut Frame, app: &mut App, area: Rect, theme: &Theme) {
     draw_queue(frame, &queued, Rect { x: area.x + 2, width: area.width.saturating_sub(3), ..queue_area }, theme);
     widgets::fill(frame, lower_area, theme.ws.surface);
     frame.render_widget(Paragraph::new(lower.lines).style(theme.ws.surface), lower_area);
-    app.areas.composer = lower_area;
+    app.layout.areas.composer = lower_area;
     if let Some((x, y)) = lower.cursor {
-        if app.overlay.is_none() && !app.menu.is_open() && app.focus == Focus::Composer {
+        if app.dialogs.overlay.is_none() && !app.dialogs.menu.is_open() && app.layout.focus == Focus::Composer {
             frame.set_cursor_position(Position { x: lower_area.x + x as u16, y: lower_area.y + y as u16 });
         }
     }
-    if app.focus == Focus::Composer && app.overlay.is_none() && app.approval.is_none() && app.transcript.search.is_none() {
+    if app.layout.focus == Focus::Composer && app.dialogs.overlay.is_none() && app.question.pending.is_none() && app.transcript.search.is_none() {
         draw_completion(frame, app, lower_area, theme);
     }
 }
@@ -100,21 +104,21 @@ fn draw_transcript(frame: &mut Frame, app: &mut App, area: Rect, theme: &Theme) 
     // One column at the right stays free, so that text never touches a
     // panel or the edge.
     let width_ = (area.width as usize).saturating_sub(1).max(10);
-    let ctx = Context { theme, width: width_, appearance: app.appearance.clone() };
+    let ctx = Context { theme, width: width_, appearance: app.look.appearance.clone() };
     app.transcript.layout(&ctx);
     let height = area.height as usize;
-    app.page = height.max(1);
+    app.layout.page = height.max(1);
     let top = app.transcript.top(height);
-    app.areas = Areas { transcript: area, top, ..std::mem::take(&mut app.areas) };
+    app.layout.areas = Areas { transcript: area, top, ..std::mem::take(&mut app.layout.areas) };
     let current = app.transcript.current_match();
     let matches: std::collections::BTreeSet<usize> =
         app.transcript.search.as_ref().map(|s| s.matches.iter().map(|(e, l)| app.transcript.offset(*e) + l).collect()).unwrap_or_default();
-    let drag = app.drag.map(|d| if d.from <= d.to { (d.from, d.to) } else { (d.to, d.from) });
+    let drag = app.layout.drag.map(|d| if d.from <= d.to { (d.from, d.to) } else { (d.to, d.from) });
     for row in 0..height {
         let absolute = top + row;
         let Some((entry, at)) = app.transcript.locate(absolute) else { break };
         let mut line = app.transcript.lines(entry)[at].clone();
-        if app.selected == Some(entry) {
+        if app.layout.selected == Some(entry) {
             line = text::pad(line, width_, theme.selection);
             line = Line::from(line.spans.into_iter().map(|s| Span::styled(s.content, s.style.patch(theme.selection))).collect::<Vec<_>>());
         }
@@ -154,19 +158,20 @@ pub fn highlight_columns(line: Line<'static>, start: usize, end: usize, style: S
         let mut inside = String::new();
         let mut outside = String::new();
         let mut parts: Vec<(String, bool)> = Vec::new();
-        for c in span.content.chars() {
-            let w = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+        // Columns count graphemes, as the wrap of the lines does.
+        for g in unicode_segmentation::UnicodeSegmentation::graphemes(span.content.as_ref(), true) {
+            let w = width(g);
             let selected = column >= start && column < end;
             if selected {
                 if !outside.is_empty() {
                     parts.push((std::mem::take(&mut outside), false));
                 }
-                inside.push(c);
+                inside.push_str(g);
             } else {
                 if !inside.is_empty() {
                     parts.push((std::mem::take(&mut inside), true));
                 }
-                outside.push(c);
+                outside.push_str(g);
             }
             column += w;
         }
@@ -220,7 +225,9 @@ fn action(letter: &str, word: &str, theme: &Theme) -> Vec<Span<'static>> {
 // piton: Workstation.question
 /// The permission question: the decision and its target, the consequence,
 /// and a few labelled actions. No action is the default.
-fn question_lines(app: &App, action_: &Action, reason: Option<&String>, theme: &Theme, width_: usize) -> Lower {
+/// A small screen loses the rare actions first, then the consequence and the
+/// target. The line of the actions always shows.
+fn question_lines(app: &App, action_: &Action, reason: Option<&String>, theme: &Theme, width_: usize, room: usize) -> Lower {
     let (decision, target, consequence) = match action_ {
         Action::Run { command } => ("Run this command?", command.clone(), "It runs as you, in the project. Commands are not sandboxed."),
         Action::Read { path, sensitive: true, .. } => ("Read a sensitive file?", path.clone(), "Its text goes to the model."),
@@ -230,21 +237,20 @@ fn question_lines(app: &App, action_: &Action, reason: Option<&String>, theme: &
         Action::Web { kind, target } => ("Use the web?", format!("{kind}: {target}"), "The request goes to a web service."),
         other => ("Allow this action?", other.describe(), "The harness records your answer."),
     };
-    let mut lines = vec![Line::from(vec![
+    let header = Line::from(vec![
         Span::styled(format!(" {} ", theme.glyphs.bar), theme.ws.surface.patch(theme.warning)),
         Span::styled(decision, theme.ws.surface.add_modifier(Modifier::BOLD)),
         Span::styled("  waiting for you", theme.ws.surface.patch(theme.warning)),
-    ])];
+    ]);
     let mut target_lines = text::wrap(vec![Span::styled(target, theme.ws.surface.patch(theme.ws.bright).add_modifier(Modifier::BOLD))], width_.saturating_sub(4), vec![Span::raw("   ")], vec![Span::raw("   ")]);
     target_lines.truncate(5);
-    lines.extend(target_lines);
-    lines.extend(text::wrap(vec![Span::styled(consequence.to_string(), theme.ws.surface.patch(theme.dim))], width_.saturating_sub(4), vec![Span::raw("   ")], vec![Span::raw("   ")]).into_iter().take(2));
+    let consequence_lines: Vec<Line<'static>> =
+        text::wrap(vec![Span::styled(consequence.to_string(), theme.ws.surface.patch(theme.dim))], width_.saturating_sub(4), vec![Span::raw("   ")], vec![Span::raw("   ")]).into_iter().take(2).collect();
     let saved = action_.saved_rule();
     let mut keys = vec![Span::raw("   ")];
     keys.extend(action("y", "Allow once", theme));
     keys.extend(action("s", "Allow for this session", theme));
     keys.extend(action("n", "Deny", theme));
-    lines.push(Line::from(keys));
     // The rarer actions and the reason of auto mode are on their own line.
     let mut more: Vec<String> = Vec::new();
     if let Some((_, entry)) = saved {
@@ -256,7 +262,7 @@ fn question_lines(app: &App, action_: &Action, reason: Option<&String>, theme: &
         };
         more.push(format!("p always allow {what}"));
     }
-    let modes = app.offered_modes();
+    let modes = app.question.offered_modes(&app.shared.snapshot.mode);
     if modes.contains(&Mode::Auto) {
         more.push("a switch to auto mode".into());
     }
@@ -273,20 +279,57 @@ fn question_lines(app: &App, action_: &Action, reason: Option<&String>, theme: &
         }
         extra.push_str(&format!("auto mode asks because: {reason}"));
     }
+    let mut extra_lines = Vec::new();
     if !extra.is_empty() {
-        lines.extend(text::wrap(vec![Span::styled(extra, theme.ws.surface.patch(theme.faint))], width_.saturating_sub(4), vec![Span::raw("   ")], vec![Span::raw("   ")]).into_iter().take(3));
+        extra_lines.extend(text::wrap(vec![Span::styled(extra, theme.ws.surface.patch(theme.faint))], width_.saturating_sub(4), vec![Span::raw("   ")], vec![Span::raw("   ")]).into_iter().take(3));
     }
+    let lines = fit_question(header, target_lines, consequence_lines, Line::from(keys), extra_lines, room);
     let height = lines.len();
     Lower { lines, height, cursor: None }
+}
+
+/// The prompt mark of the composer, with a space at each side.
+fn prompt(theme: &Theme) -> String {
+    format!(" {} ", theme.ws.frame.prompt)
+}
+
+/// The width of the text of the composer in an area of `total` columns.
+/// The drawing and the keys Up and Down use the same rows.
+pub fn composer_width(total: usize, theme: &Theme) -> usize {
+    total.saturating_sub(width(&prompt(theme)) + 1).max(4)
+}
+
+// piton: Workstation.question
+/// The parts of the question in a height. The rare actions go first, then
+/// the consequence, the target and the decision. The actions always stay.
+fn fit_question(header: Line<'static>, mut target: Vec<Line<'static>>, mut consequence: Vec<Line<'static>>, keys: Line<'static>, mut extra: Vec<Line<'static>>, room: usize) -> Vec<Line<'static>> {
+    let mut header = Some(header);
+    loop {
+        let count = usize::from(header.is_some()) + target.len() + consequence.len() + 1 + extra.len();
+        if count <= room.max(1) {
+            break;
+        }
+        // One line of the target stays longer than the decision.
+        let dropped = extra.pop().is_some() || consequence.pop().is_some() || (target.len() > 1 && target.pop().is_some()) || header.take().is_some() || target.pop().is_some();
+        if !dropped {
+            break;
+        }
+    }
+    let mut lines: Vec<Line<'static>> = header.into_iter().collect();
+    lines.extend(target);
+    lines.extend(consequence);
+    lines.push(keys);
+    lines.extend(extra);
+    lines
 }
 
 // piton: Workstation.commandArea
 fn lower_lines(app: &App, theme: &Theme, width_: usize, screen: usize) -> Lower {
     // The question takes the place of the composer.
-    if let Some((action_, reason, _)) = &app.approval {
-        return question_lines(app, action_, reason.as_ref(), theme, width_);
+    if let Some((action_, reason, _)) = &app.question.pending {
+        return question_lines(app, action_, reason.as_ref(), theme, width_, screen.saturating_sub(3));
     }
-    let focused = app.focus == Focus::Composer && app.overlay.is_none() && !app.menu.is_open() && !app.sheet_open();
+    let focused = app.layout.focus == Focus::Composer && app.dialogs.overlay.is_none() && !app.dialogs.menu.is_open() && !app.sheet_open();
     // The search takes the place of the composer.
     if let Some(search) = &app.transcript.search {
         let count = if search.query.is_empty() {
@@ -303,9 +346,9 @@ fn lower_lines(app: &App, theme: &Theme, width_: usize, screen: usize) -> Lower 
         return Lower { lines: vec![line], height: 1, cursor: Some((cursor, 0)) };
     }
     // The composer, after its prompt mark. The mark is bold with the focus.
-    let prompt = format!(" {} ", theme.ws.frame.prompt);
+    let prompt = prompt(theme);
     let prefix = width(&prompt);
-    let inner = width_.saturating_sub(prefix + 1).max(4);
+    let inner = composer_width(width_, theme);
     let rows = app.composer.rows(inner);
     let max_rows = (screen / 3).max(3);
     let (cursor_row, cursor_col) = app.composer.cursor_position(inner);
@@ -317,7 +360,7 @@ fn lower_lines(app: &App, theme: &Theme, width_: usize, screen: usize) -> Lower 
     let marker_style = if focused { theme.ws.surface.patch(theme.accent).add_modifier(Modifier::BOLD) } else { theme.ws.surface.patch(theme.faint) };
     let mut lines = Vec::new();
     if text.is_empty() {
-        let placeholder = if app.busy.is_some() { "Write a message for the agent; it waits for the next step" } else { "Ask, or type / for commands" };
+        let placeholder = if app.turn.busy.is_some() { "Write a message for the agent; it waits for the next step" } else { "Ask, or type / for commands" };
         let placeholder = truncate(placeholder, inner, theme.glyphs.ellipsis);
         lines.push(Line::from(vec![Span::styled(prompt.clone(), marker_style), Span::styled(placeholder, theme.ws.surface.patch(theme.faint))]));
         return Lower { lines, height: 1, cursor: Some((prefix, 0)) };
@@ -413,9 +456,9 @@ fn draw_status(frame: &mut Frame, app: &App, area: Rect, theme: &Theme) {
 
 /// The legend of keys at the left of a windowed status line.
 fn legend(app: &App, theme: &Theme, narrow: bool) -> Vec<Span<'static>> {
-    let keys: &[(&str, &str)] = if app.approval.is_some() {
+    let keys: &[(&str, &str)] = if app.question.pending.is_some() {
         &[]
-    } else if app.busy.is_some() {
+    } else if app.turn.busy.is_some() {
         &[("Esc", "Stop")]
     } else if narrow {
         &[("F2", "Help"), ("F10", "Menu")]
@@ -453,15 +496,15 @@ impl App {
     /// The state of the turn that runs, in one word, from the context of
     /// the harness.
     pub fn work_state(&self) -> (std::borrow::Cow<'static, str>, Style) {
-        let theme = &self.theme;
-        if self.busy.as_ref().is_some_and(|b| b.cancel.is_cancelled()) {
+        let theme = &self.look.theme;
+        if self.turn.busy.as_ref().is_some_and(|b| b.cancel.is_cancelled()) {
             return ("Stopping".into(), theme.warning);
         }
         // piton: TopicResearch.interface
-        if self.phase.starts_with("researching ") {
-            return (text::truncate(&sentence(&self.phase), 48, "…").into(), theme.ws.author);
+        if self.turn.phase.starts_with("researching ") {
+            return (text::truncate(&sentence(&self.turn.phase), 48, "…").into(), theme.ws.author);
         }
-        let (state, style) = match self.phase.as_str() {
+        let (state, style) = match self.turn.phase.as_str() {
             "implementation" | "correcting findings" => ("Implementing", theme.ws.implementer),
             "verification" => ("Checking", theme.ws.implementer),
             "review" => ("Reviewing", theme.ws.reviewer),
@@ -469,7 +512,7 @@ impl App {
             "checking the specification against the brief" => ("Checking", theme.ws.author),
             "strategy comparison" => ("Comparing strategies", theme.ws.author),
             _ if self.importing() => ("Importing", theme.ws.author),
-            _ if self.ctx.piton.is_some() => ("Authoring", theme.ws.author),
+            _ if self.shared.ctx.piton.is_some() => ("Authoring", theme.ws.author),
             _ => ("Working", theme.accent),
         };
         (state.into(), style)
@@ -484,19 +527,19 @@ fn status_line(app: &App, theme: &Theme, width_: usize) -> Line<'static> {
     // Each value at the right with its priority: a lower one goes first.
     let mut right: Vec<(u8, Vec<Span<'static>>)> = Vec::new();
     // piton: ChatTesting.running
-    if let Some(tests) = app.tests.status() {
+    if let Some(tests) = app.screens.tests.status() {
         right.push((9, vec![Span::styled(tests, theme.accent)]));
     }
     // piton: CodebaseImport.interface
     if app.importing() {
-        if let Some(state) = app.ctx.import.peek() {
+        if let Some(state) = app.shared.ctx.import.peek() {
             let name = state.current().map(|a| a.title.clone()).unwrap_or_else(|| if state.next().is_some() || state.areas.is_empty() { "survey".into() } else { "review".into() });
-            right.push((9, vec![Span::styled(format!("import {}/{} · {name}", state.count(crate::import::state::AreaState::Adopted), state.scope()), theme.accent)]));
+            right.push((9, vec![Span::styled(format!("import {}/{} · {name}", state.count(piton_chat_core::import::state::AreaState::Adopted), state.scope()), theme.accent)]));
         }
     }
-    match (&app.busy, &app.approval) {
+    match (&app.turn.busy, &app.question.pending) {
         (_, Some(_)) => {
-            let waited = app.approval_since.map(|t| format!(" · {}", text::since(t))).unwrap_or_default();
+            let waited = app.question.since.map(|t| format!(" · {}", text::since(t))).unwrap_or_default();
             left.push(Span::styled(format!("{} Waiting for you{waited}", theme.glyphs.bar), theme.warning.add_modifier(Modifier::BOLD)));
             left.push(Span::styled("  answer the question above", theme.dim));
             right.push((9, vec![Span::styled("y allow · n deny", theme.dim)]));
@@ -514,12 +557,12 @@ fn status_line(app: &App, theme: &Theme, width_: usize) -> Line<'static> {
             }
         }
         (None, None) => {
-            if let Some((word, style)) = &app.last_end {
+            if let Some((word, style)) = &app.turn.last_end {
                 left.push(Span::styled(word.clone(), style.add_modifier(Modifier::BOLD)));
             }
         }
     }
-    if !app.mouse {
+    if !app.layout.mouse {
         right.push((0, vec![Span::styled("terminal has the mouse", theme.faint)]));
     }
     right.extend(facts(app, theme));
@@ -549,13 +592,19 @@ fn status_line(app: &App, theme: &Theme, width_: usize) -> Line<'static> {
 }
 
 /// The values that the status line always ends with, each with its priority.
+// piton: ChatLimits.workstation
+/// True when the context is more than the warning share of the window.
+fn context_full(tokens: u64, window: u64) -> bool {
+    window > 0 && tokens * 100 > window * piton_chat_core::limits::WORKSTATION_CONTEXT_WARNING_PERCENT
+}
+
 // piton: Workstation.status
 fn facts(app: &App, theme: &Theme) -> Vec<(u8, Vec<Span<'static>>)> {
-    let s = &app.snapshot;
-    let totals = app.ledger.totals();
+    let s = &app.shared.snapshot;
+    let totals = app.shared.ledger.totals();
     let short = |n: u64| text::tokens(n).replace(".0", "");
     let window = if s.window > 0 { format!("/{}", short(s.window)) } else { String::new() };
-    let full = s.window > 0 && s.tokens * 10 >= s.window * 8;
+    let full = context_full(s.tokens, s.window);
     let cost = if totals.unknown_cost == 0 {
         format!("${:.2}", totals.known_cost)
     } else if totals.unknown_cost < totals.requests {
@@ -587,3 +636,55 @@ fn sentence(phase: &str) -> String {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_context_warns_only_when_more_than_the_share_is_full() {
+        assert!(!super::context_full(80, 100));
+        assert!(super::context_full(81, 100));
+        assert!(!super::context_full(500, 0));
+    }
+
+    use super::*;
+
+    // piton: Workstation.commandArea
+    /// The keys Up and Down and the drawing wrap the composer at the same
+    /// width, also with the long ASCII prompt mark.
+    #[test]
+    fn the_composer_width_leaves_room_for_the_prompt_mark() {
+        let mut ascii = Theme::plain();
+        ascii.ws.frame.prompt = "===>".into();
+        let mut unicode = Theme::plain();
+        unicode.ws.frame.prompt = "›".into();
+        assert_eq!(composer_width(40, &unicode), 40 - 3 - 1);
+        assert_eq!(composer_width(40, &ascii), 40 - 6 - 1);
+        assert_eq!(composer_width(5, &ascii), 4);
+    }
+
+    // piton: Chat.interface.conversation
+    /// A drag never splits a grapheme, such as an emoji of several characters.
+    #[test]
+    fn a_drag_selects_whole_graphemes() {
+        let style = Style::default().add_modifier(Modifier::REVERSED);
+        let line = highlight_columns(Line::raw("x\u{1f469}\u{200d}\u{1f4bb}yz"), 1, 2, style);
+        let selected: String = line.spans.iter().filter(|s| s.style == style).map(|s| s.content.as_ref()).collect();
+        assert_eq!(selected, "\u{1f469}\u{200d}\u{1f4bb}");
+        let text = "x\u{1f469}\u{200d}\u{1f4bb}yz";
+        let at = super::super::transcript::column_index(text, 1 + width("\u{1f469}\u{200d}\u{1f4bb}"));
+        assert_eq!(&text[at..], "yz");
+    }
+
+    // piton: Workstation.question
+    #[test]
+    fn a_small_screen_keeps_the_actions_of_the_question() {
+        let line = |t: &str| Line::raw(t.to_string());
+        let fit = |room| {
+            let lines = fit_question(line("Run?"), vec![line("t1"), line("t2")], vec![line("c1")], line("[y] [s] [n]"), vec![line("also")], room);
+            lines.iter().map(text::plain).collect::<Vec<_>>()
+        };
+        assert_eq!(fit(10), ["Run?", "t1", "t2", "c1", "[y] [s] [n]", "also"]);
+        assert_eq!(fit(4), ["Run?", "t1", "t2", "[y] [s] [n]"]);
+        assert_eq!(fit(2), ["t1", "[y] [s] [n]"]);
+        assert_eq!(fit(0), ["[y] [s] [n]"]);
+    }
+}

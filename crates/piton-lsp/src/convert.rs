@@ -1,60 +1,30 @@
 //! Conversions between byte offsets and LSP positions.
 //!
-//! LSP counts columns in UTF-16 code units. The specification corpus has many
-//! typographic quotes and em dashes. Thus a byte count is not correct.
+//! LSP counts columns in UTF-16 code units. The server offers no other
+//! encoding. The specification corpus has many typographic quotes and em
+//! dashes. Thus a byte count is not correct.
 
 use piton_core::Span;
 use tower_lsp::lsp_types::{Position, Range, Url};
 
-/// How the client counts columns.
-///
-/// The LSP default is UTF-16 code units. A client can offer UTF-8 or UTF-32
-/// as an alternative (`general.positionEncodings`). The server selects one at
-/// `initialize`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Encoding {
-    Utf8,
-    #[default]
-    Utf16,
-    Utf32,
-}
-
-impl Encoding {
-    fn width(self, ch: char) -> usize {
-        match self {
-            Encoding::Utf8 => ch.len_utf8(),
-            Encoding::Utf16 => ch.len_utf16(),
-            Encoding::Utf32 => 1,
-        }
-    }
-}
-
 /// The start of each line of a text. Thus a position uses only a binary
 /// search and a walk along one line. It does not walk from the top.
+// piton: Lsp.protocol
 #[derive(Debug, Clone)]
 pub struct LineIndex<'a> {
     text: &'a str,
     starts: Vec<usize>,
-    encoding: Encoding,
 }
 
 impl<'a> LineIndex<'a> {
-    pub fn new(text: &'a str, encoding: Encoding) -> LineIndex<'a> {
+    pub fn new(text: &'a str) -> LineIndex<'a> {
         let mut starts = vec![0];
         starts.extend(text.match_indices('\n').map(|(index, _)| index + 1));
-        LineIndex {
-            text,
-            starts,
-            encoding,
-        }
+        LineIndex { text, starts }
     }
 
     pub fn text(&self) -> &'a str {
         self.text
-    }
-
-    pub fn encoding(&self) -> Encoding {
-        self.encoding
     }
 
     /// The byte offset at the start of each line. The first is always 0.
@@ -90,10 +60,10 @@ impl<'a> LineIndex<'a> {
         }
         let line = self.line_of(offset);
         let before = &self.text[self.starts[line]..offset];
-        let character = if before.is_ascii() || self.encoding == Encoding::Utf8 {
+        let character = if before.is_ascii() {
             before.len()
         } else {
-            before.chars().map(|ch| self.encoding.width(ch)).sum()
+            before.chars().map(char::len_utf16).sum()
         };
         Position {
             line: line as u32,
@@ -114,7 +84,7 @@ impl<'a> LineIndex<'a> {
         let wanted = position.character as usize;
         let mut units = 0usize;
         for (offset, ch) in line.char_indices() {
-            let width = self.encoding.width(ch);
+            let width = ch.len_utf16();
             if units + width > wanted {
                 return start + offset;
             }
@@ -139,18 +109,18 @@ impl<'a> LineIndex<'a> {
 
 /// Converts a byte offset into an LSP position, in UTF-16.
 pub fn offset_to_position(text: &str, offset: usize) -> Position {
-    LineIndex::new(text, Encoding::Utf16).position(offset)
+    LineIndex::new(text).position(offset)
 }
 
 /// Converts an LSP position, in UTF-16, into a byte offset. It clamps input
 /// that is out of range.
 pub fn position_to_offset(text: &str, position: Position) -> usize {
-    LineIndex::new(text, Encoding::Utf16).offset(position)
+    LineIndex::new(text).offset(position)
 }
 
 /// Converts a source span into an LSP range.
 pub fn span_to_range(text: &str, span: Span) -> Range {
-    LineIndex::new(text, Encoding::Utf16).range(span)
+    LineIndex::new(text).range(span)
 }
 
 /// Converts a file path into a URL, for locations the editor can open.
@@ -207,34 +177,30 @@ mod tests {
 
     #[test]
     fn a_column_past_the_end_of_a_line_is_its_end() {
-        let index = LineIndex::new("ab\ncd\n", Encoding::Utf16);
+        let index = LineIndex::new("ab\ncd\n");
         assert_eq!(index.offset(Position::new(0, 9)), 2);
     }
 
     #[test]
-    fn each_encoding_counts_its_own_units() {
+    fn columns_count_utf16_units() {
         let text = "x: \u{e9}\u{1F600}!\n";
         let bang = text.find('!').expect("bang");
-        assert_eq!(LineIndex::new(text, Encoding::Utf8).position(bang).character, 9);
-        assert_eq!(LineIndex::new(text, Encoding::Utf16).position(bang).character, 6);
-        assert_eq!(LineIndex::new(text, Encoding::Utf32).position(bang).character, 5);
-        for encoding in [Encoding::Utf8, Encoding::Utf16, Encoding::Utf32] {
-            let index = LineIndex::new(text, encoding);
-            assert_eq!(index.offset(index.position(bang)), bang, "{encoding:?}");
-        }
+        let index = LineIndex::new(text);
+        assert_eq!(index.position(bang).character, 6);
+        assert_eq!(index.offset(index.position(bang)), bang);
     }
 
     #[test]
     fn half_a_surrogate_pair_lands_on_the_character() {
         let text = "\u{1F600}x";
-        let index = LineIndex::new(text, Encoding::Utf16);
+        let index = LineIndex::new(text);
         assert_eq!(index.offset(Position::new(0, 1)), 0);
         assert_eq!(index.offset(Position::new(0, 2)), 4);
     }
 
     #[test]
     fn a_crlf_line_ends_before_its_carriage_return() {
-        let index = LineIndex::new("ab\r\ncd", Encoding::Utf16);
+        let index = LineIndex::new("ab\r\ncd");
         assert_eq!(index.line_text(0), "ab");
         assert_eq!(index.offset(Position::new(0, 9)), 2);
         assert_eq!(index.position(5), Position::new(1, 1));

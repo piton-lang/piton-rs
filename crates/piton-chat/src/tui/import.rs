@@ -12,8 +12,8 @@ use ratatui::text::{Line, Span};
 use super::overlay::{Entry, Extra, Input, Outcome, Overlay, Picker, Purpose, Viewer};
 use super::theme::Theme;
 use super::{App, Background};
-use crate::import::evidence;
-use crate::import::state::{AreaState, State, Status};
+use piton_chat_core::import::evidence;
+use piton_chat_core::import::state::{AreaState, State, Status};
 
 /// The entry of the picker for a directory that the list does not have.
 const OTHER: &str = "@other";
@@ -29,7 +29,7 @@ fn short_path(path: &Path) -> String {
 fn standing(root: &Path) -> String {
     match State::load(root) {
         Ok(Some(state)) => format!("{}: {}", if state.status == Status::Done { "imported" } else { "can resume" }, state.line()),
-        Ok(None) if crate::workflow::has_declarations(root) => "has a specification".into(),
+        Ok(None) if piton_chat_core::workflow::has_declarations(root) => "has a specification".into(),
         Ok(None) => "no specification".into(),
         Err(_) => "the state of its import cannot be used".into(),
     }
@@ -38,15 +38,15 @@ fn standing(root: &Path) -> String {
 /// The open project, the recent ones, and another directory.
 fn projects(current: &Path) -> Overlay {
     let mut roots: Vec<PathBuf> = vec![current.to_path_buf()];
-    for root in crate::session::projects() {
-        if roots.len() < 12 && !roots.contains(&root) && crate::import::refusal(&root).is_none() {
+    for root in piton_chat_core::session::projects() {
+        if roots.len() < 12 && !roots.contains(&root) && piton_chat_core::import::refusal(&root).is_none() {
             roots.push(root);
         }
     }
     let mut entries: Vec<Entry> = roots
         .iter()
         .enumerate()
-        .map(|(i, root)| Entry { key: root.to_string_lossy().into_owned(), label: short_path(root), detail: standing(root), group: if i == 0 { "Open project".into() } else { "Recent projects".into() }, disabled: crate::import::refusal(root), current: i == 0 })
+        .map(|(i, root)| Entry { key: root.to_string_lossy().into_owned(), label: short_path(root), detail: standing(root), group: if i == 0 { "Open project".into() } else { "Recent projects".into() }, disabled: piton_chat_core::import::refusal(root), current: i == 0 })
         .collect();
     entries.push(Entry { key: OTHER.into(), label: "Another directory…".into(), group: "Other".into(), ..Entry::default() });
     let mut picker = Picker::new("Import a project", Purpose::ImportProject, entries);
@@ -69,7 +69,7 @@ fn lines(text: &str, theme: &Theme) -> Vec<Line<'static>> {
 
 /// What an import would work on. One key starts it.
 /// `judge` is the address of the decision model, if the user has one.
-fn preview(root: &Path, found: crate::import::Preview, judge: Option<&str>, theme: &Theme) -> Overlay {
+fn preview(root: &Path, found: piton_chat_core::import::Preview, judge: Option<&str>, theme: &Theme) -> Overlay {
     let mut out = vec![Line::from(Span::styled(short_path(root), theme.heading.add_modifier(Modifier::BOLD))), Line::default()];
     out.extend(lines(&found.text, theme));
     out.push(Line::default());
@@ -93,7 +93,7 @@ fn preview(root: &Path, found: crate::import::Preview, judge: Option<&str>, them
             }
             // piton: SourceGrammars.download
             if !found.grammars.is_empty() {
-                let (languages, sites) = crate::import::grammars::describe(&found.grammars);
+                let (languages, sites) = piton_chat_core::import::grammars::describe(&found.grammars);
                 out.push(Line::from(format!("Piton has no parser for {languages} yet. It can download them from {sites} for all your projects.")));
                 actions.push(Extra { key: 'g', name: "get the parsers" });
             }
@@ -120,11 +120,11 @@ fn progress(state: &State, running: bool, coverage: Option<&str>, theme: &Theme)
             _ => theme.dim,
         };
         let active = running && state.active.as_deref() == Some(&area.id);
-        let names: Vec<&str> = area.adopted.keys().map(|k| crate::ledger::short(k)).collect();
+        let names: Vec<&str> = area.adopted.keys().map(|k| piton_chat_core::ledger::short(k)).collect();
         out.push(Line::from(vec![
             Span::raw(if active { "> " } else { "  " }),
             Span::styled(area.title.clone(), if active { theme.accent } else { ratatui::style::Style::default() }),
-            Span::styled(format!("  {}", area.state.label()), style),
+            Span::styled(format!("  {}", area.shown()), style),
             Span::styled(if names.is_empty() { String::new() } else { format!("  {}", names.join(", ")) }, theme.specification),
         ]));
         if !area.note.is_empty() {
@@ -135,7 +135,7 @@ fn progress(state: &State, running: bool, coverage: Option<&str>, theme: &Theme)
     if !questions.is_empty() {
         out.extend([Line::default(), Line::from(Span::styled("Questions for you", theme.heading))]);
         for q in questions {
-            out.push(Line::from(format!("  {}  {}: {}", q.id, q.weight.label(), q.text)));
+            out.push(Line::from(format!("  {}  {}: {}", q.id, q.label(), q.text)));
             if !q.options.is_empty() {
                 out.push(Line::from(Span::styled(format!("      {}", q.options.join(" · ")), theme.dim)));
             }
@@ -160,11 +160,11 @@ impl App {
     pub(super) fn import_command(&mut self, rest: &str) {
         match rest {
             "" if self.importing() => self.import_progress(),
-            "" if self.busy.is_some() => self.info("Import is not available while the agent works; Esc interrupts it."),
-            "" => self.overlay = Some(projects(&self.root)),
+            "" if self.turn.busy.is_some() => self.info("Import is not available while the agent works; Esc interrupts it."),
+            "" => self.dialogs.overlay = Some(projects(&self.shared.root)),
             "progress" => self.import_progress(),
             "pause" => self.pause_import(),
-            "resume" if self.busy.is_none() => self.start_import(false),
+            "resume" if self.turn.busy.is_none() => self.start_import(false),
             "cancel" => self.cancel_import(),
             _ => self.error("Use /import [progress|pause|resume|cancel]. A path needs Project, Import."),
         }
@@ -172,12 +172,12 @@ impl App {
 
     /// True while the menu runs an import.
     pub fn importing(&self) -> bool {
-        self.busy.is_some() && self.ctx.import.driven.load(Ordering::SeqCst)
+        self.turn.busy.is_some() && self.shared.ctx.import.driven.load(Ordering::SeqCst)
     }
 
     fn pause_import(&mut self) {
         if self.importing() {
-            self.ctx.import.pause.store(true, Ordering::SeqCst);
+            self.shared.ctx.import.pause.store(true, Ordering::SeqCst);
             self.info("The import pauses after the current area.");
         } else {
             self.info("No import runs now.");
@@ -195,18 +195,19 @@ impl App {
 
     /// Opens the progress, and reads the coverage in the background.
     fn import_progress(&mut self) {
-        let root = self.root.clone();
-        match self.ctx.import.state(&root) {
+        let root = self.shared.root.clone();
+        match self.shared.ctx.import.state(&root) {
             Err(why) => self.error(why),
             Ok(None) => self.info("No import is in this project. Project, Import starts one, or ask for a subject in the chat."),
             Ok(Some(state)) => {
-                let (lines, actions) = progress(&state, self.importing(), self.import_coverage.as_deref(), &self.theme);
+                let (lines, actions) = progress(&state, self.importing(), self.screens.import_coverage.as_deref(), &self.look.theme);
                 let mut viewer = Viewer::new("Import", lines);
                 viewer.purpose = Purpose::ImportProgress;
                 viewer.actions = actions;
-                self.overlay = Some(Overlay::Viewer(viewer));
-                let (shared, sender) = (self.ctx.import.clone(), self.background.clone());
+                self.dialogs.overlay = Some(Overlay::Viewer(viewer));
+                let (shared, sender) = (self.shared.ctx.import.clone(), self.channels.background.clone());
                 tokio::task::spawn_blocking(move || {
+                    shared.settle_differences(&root);
                     let analysis = shared.analysis(&root);
                     let c = evidence::coverage(&state, &analysis);
                     let mut text = format!("Adopted declarations cite {} of {} entry points and {} of {} functions with an observable outcome. No test of the import confirmed them.", c.entries.0, c.entries.1, c.behaviours.0, c.behaviours.1);
@@ -222,12 +223,12 @@ impl App {
     /// Writes the open progress again from the state as it is now.
     pub(super) fn refresh_import(&mut self) {
         let running = self.importing();
-        let Some(Overlay::Viewer(viewer)) = &mut self.overlay else { return };
+        let Some(Overlay::Viewer(viewer)) = &mut self.dialogs.overlay else { return };
         if viewer.purpose != Purpose::ImportProgress {
             return;
         }
-        if let Some(state) = self.ctx.import.peek() {
-            let (lines, actions) = progress(&state, running, self.import_coverage.as_deref(), &self.theme);
+        if let Some(state) = self.shared.ctx.import.peek() {
+            let (lines, actions) = progress(&state, running, self.screens.import_coverage.as_deref(), &self.look.theme);
             viewer.set_lines(lines);
             viewer.actions = actions;
         }
@@ -236,13 +237,13 @@ impl App {
     pub(super) fn import_read(&mut self, result: Background) {
         match result {
             Background::ImportCoverage(text) => {
-                self.import_coverage = Some(text);
+                self.screens.import_coverage = Some(text);
                 self.refresh_import();
             }
             Background::ImportPreview(root, found) => {
                 // The user can close the dialog before the end of the read.
-                if matches!(&self.overlay, Some(Overlay::Busy(_))) {
-                    self.overlay = Some(preview(&root, found, self.config.judge.url.as_deref(), &self.theme));
+                if matches!(&self.dialogs.overlay, Some(Overlay::Busy(_))) {
+                    self.dialogs.overlay = Some(preview(&root, found, self.shared.config.judge.url.as_deref(), &self.look.theme));
                 }
             }
             _ => {}
@@ -250,10 +251,10 @@ impl App {
     }
 
     pub(super) fn preview_import(&mut self, root: PathBuf) {
-        self.overlay = Some(Overlay::Busy(super::overlay::Busy { title: "Import".into(), text: format!("Reading {}", short_path(&root)), since: std::time::Instant::now() }));
-        let (sender, hidden) = (self.background.clone(), self.config.deny_read.clone());
+        self.dialogs.overlay = Some(Overlay::Busy(super::overlay::Busy { title: "Import".into(), text: format!("Reading {}", short_path(&root)), since: std::time::Instant::now() }));
+        let (sender, hidden) = (self.channels.background.clone(), self.shared.config.deny_read.clone());
         tokio::task::spawn_blocking(move || {
-            let found = crate::import::preview(&root, &hidden);
+            let found = piton_chat_core::import::preview(&root, &hidden);
             let _ = sender.send(Background::ImportPreview(root, found));
         });
     }
@@ -261,19 +262,19 @@ impl App {
     /// Downloads the grammars that the preview named, and reads the project
     /// again with them.
     fn get_grammars(&mut self, root: PathBuf) {
-        if self.config.web.mode == crate::web::Mode::Off {
-            self.overlay = None;
+        if self.shared.config.web.mode == piton_chat_core::web::Mode::Off {
+            self.dialogs.overlay = None;
             self.error("Web access is off in the settings, so no parser can come. The import works without it.");
             return;
         }
-        self.overlay = Some(Overlay::Busy(super::overlay::Busy { title: "Import".into(), text: "Getting the parsers".into(), since: std::time::Instant::now() }));
-        let (sender, hidden) = (self.background.clone(), self.config.deny_read.clone());
+        self.dialogs.overlay = Some(Overlay::Busy(super::overlay::Busy { title: "Import".into(), text: "Getting the parsers".into(), since: std::time::Instant::now() }));
+        let (sender, hidden) = (self.channels.background.clone(), self.shared.config.deny_read.clone());
         tokio::spawn(async move {
             let (place, denied) = (root.clone(), hidden.clone());
-            let wanted = tokio::task::spawn_blocking(move || crate::import::preview(&place, &denied).grammars).await.unwrap_or_default();
-            let failed = crate::import::grammars::fetch(&wanted).await;
+            let wanted = tokio::task::spawn_blocking(move || piton_chat_core::import::preview(&place, &denied).grammars).await.unwrap_or_default();
+            let failed = piton_chat_core::import::grammars::fetch(&wanted).await;
             let _ = tokio::task::spawn_blocking(move || {
-                let mut found = crate::import::preview(&root, &hidden);
+                let mut found = piton_chat_core::import::preview(&root, &hidden);
                 found.text.extend(failed.iter().map(|why| format!("Not here: {why}\n")));
                 let _ = sender.send(Background::ImportPreview(root, found));
             })
@@ -284,36 +285,36 @@ impl App {
     /// The outcomes of the dialogs of the import. Gives back the others.
     pub(super) async fn import_outcome(&mut self, outcome: Outcome) -> Option<Outcome> {
         match outcome {
-            Outcome::Chosen(Purpose::ImportProject, key) if key == OTHER => self.overlay = Some(directory(String::new(), None)),
+            Outcome::Chosen(Purpose::ImportProject, key) if key == OTHER => self.dialogs.overlay = Some(directory(String::new(), None)),
             Outcome::Chosen(Purpose::ImportProject, key) => self.preview_import(PathBuf::from(key)),
             Outcome::Submitted(Purpose::ImportProject, value) => {
                 let path = match value.trim().strip_prefix("~/").zip(std::env::var("HOME").ok()) {
                     Some((rest, home)) => PathBuf::from(home).join(rest),
-                    None => self.root.join(value.trim()),
+                    None => self.shared.root.join(value.trim()),
                 };
-                match path.canonicalize().map_err(|e| e.to_string()).and_then(|p| crate::import::refusal(&p).map_or(Ok(p), Err)) {
+                match path.canonicalize().map_err(|e| e.to_string()).and_then(|p| piton_chat_core::import::refusal(&p).map_or(Ok(p), Err)) {
                     Ok(root) => self.preview_import(root),
-                    Err(why) => self.overlay = Some(directory(value, Some(why))),
+                    Err(why) => self.dialogs.overlay = Some(directory(value, Some(why))),
                 }
             }
             Outcome::Extra(Purpose::ImportStart(root), 'g', _) => self.get_grammars(root),
             Outcome::Extra(Purpose::ImportStart(root), 'j', _) => self.open_judge(Some(root)),
             Outcome::Extra(Purpose::ImportStart(root), key, _) => {
-                self.overlay = None;
-                if self.busy.is_some() {
+                self.dialogs.overlay = None;
+                if self.turn.busy.is_some() {
                     self.info("The agent works now; Esc interrupts it.");
                     return None;
                 }
-                if root != self.root {
+                if root != self.shared.root {
                     // piton: CodebaseImport.routes
                     // The usual way to open a project. It writes a minimal
                     // specification where there is none.
-                    let mut options = self.options.clone();
+                    let mut options = self.shared.options.clone();
                     options.root = root.clone();
                     options.resume = None;
-                    self.ctx.processes.stop_all();
+                    self.shared.ctx.processes.stop_all();
                     self.replace_agent(options, false, false).await;
-                    if self.root != root {
+                    if self.shared.root != root {
                         return None;
                     }
                 }
@@ -322,17 +323,17 @@ impl App {
             Outcome::Extra(Purpose::ImportProgress, key, _) => match key {
                 'p' => self.pause_import(),
                 'x' => {
-                    self.overlay = None;
+                    self.dialogs.overlay = None;
                     self.cancel_import();
                 }
                 'r' => {
-                    self.overlay = None;
-                    if self.busy.is_none() {
+                    self.dialogs.overlay = None;
+                    if self.turn.busy.is_none() {
                         self.start_import(false);
                     }
                 }
                 _ => {
-                    self.overlay = None;
+                    self.dialogs.overlay = None;
                     self.pause_import_for_chat();
                 }
             },
@@ -343,7 +344,7 @@ impl App {
 
     fn pause_import_for_chat(&mut self) {
         if self.importing() {
-            self.ctx.import.pause.store(true, Ordering::SeqCst);
+            self.shared.ctx.import.pause.store(true, Ordering::SeqCst);
             self.info("The import pauses after the current area. Your messages reach the author now, such as a correction, an answer to a question or a subject to go deeper into.");
         } else {
             self.info("Write what you want next, such as a correction, an answer to a question, a subject to go deeper into, or what is left to import.");
@@ -351,12 +352,27 @@ impl App {
     }
 
     fn start_import(&mut self, index: bool) {
-        if self.ctx.piton.is_none() {
+        if self.shared.ctx.piton.is_none() {
             self.error("This directory has no Piton specification, and none can be written here.");
             return;
         }
-        self.import_coverage = None;
-        self.launch(super::Work::Import { index });
+        self.screens.import_coverage = None;
+        self.launch(super::Work::Import { index, compare: false });
+    }
+
+    /// Implementation, Compare against spec.
+    // piton: CodeComparison.routes
+    pub(super) fn compare_command(&mut self) {
+        if self.turn.busy.is_some() {
+            self.info("The comparison waits for the agent; Esc interrupts it.");
+            return;
+        }
+        if self.shared.ctx.piton.is_none() || !piton_chat_core::workflow::has_declarations(&self.shared.root) {
+            self.error("This project has no specification to compare with. Project, Import writes one from the code.");
+            return;
+        }
+        self.screens.import_coverage = None;
+        self.launch(super::Work::Import { index: false, compare: true });
     }
 }
 
@@ -369,6 +385,31 @@ mod tests {
         overlay.on_key(KeyEvent::new(code, KeyModifiers::NONE))
     }
 
+    /// A fresh copy of the fixture of piton-chat-core without a
+    /// specification, as the import tests of that crate make it.
+    fn takeaway(name: &str) -> std::path::PathBuf {
+        fn copy(from: &std::path::Path, to: &std::path::Path) {
+            std::fs::create_dir_all(to).unwrap();
+            for entry in std::fs::read_dir(from).unwrap().flatten() {
+                let target = to.join(entry.file_name());
+                if entry.path().is_dir() {
+                    if entry.file_name() != "target" {
+                        copy(&entry.path(), &target);
+                    }
+                } else {
+                    std::fs::copy(entry.path(), target).unwrap();
+                }
+            }
+        }
+        let root = std::env::temp_dir().join(format!("piton-import-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        copy(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../piton-chat-core/fixtures/takeaway"), &root);
+        // A file that nobody committed is evidence, and a secret is not.
+        std::fs::write(root.join("NOTES.txt"), "Ask Ida about the printer.\n").unwrap();
+        std::fs::write(root.join(".env"), "COURIER_TOKEN=abc\n").unwrap();
+        root.canonicalize().unwrap()
+    }
+
     fn shown(overlay: &Overlay) -> String {
         match overlay {
             Overlay::Viewer(v) => v.lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>() + "\n").collect(),
@@ -379,8 +420,8 @@ mod tests {
     // piton: CodebaseImport.interface
     #[test]
     fn the_preview_shows_the_scope_and_one_key_starts() {
-        let root = crate::import_tests::takeaway("preview");
-        let read = || crate::import::preview(&root, &[]);
+        let root = takeaway("preview");
+        let read = || piton_chat_core::import::preview(&root, &[]);
         let mut overlay = preview(&root, read(), None, &Theme::named("plain"));
         assert!(shown(&overlay).contains("Languages: rust 8"), "{}", shown(&overlay));
         assert!(shown(&overlay).contains("Limit: "));
@@ -390,12 +431,12 @@ mod tests {
         assert!(matches!(press(&mut overlay, KeyCode::Esc), Outcome::Close));
         assert!(!root.join(".piton").exists() && !root.join("spec").exists(), "the preview wrote into the project");
         // A state that cannot be read gives the reason and no start.
-        let mut damaged = preview(&root, crate::import::Preview { state: Err("the state is damaged".into()), ..read() }, None, &Theme::named("plain"));
+        let mut damaged = preview(&root, piton_chat_core::import::Preview { state: Err("the state is damaged".into()), ..read() }, None, &Theme::named("plain"));
         assert!(shown(&damaged).contains("the state is damaged"));
         assert!(matches!(press(&mut damaged, KeyCode::Enter), Outcome::Stay));
         // The preview names each site before something goes there or comes
         // from there.
-        let mut offers = preview(&root, crate::import::Preview { grammars: piton_source::grammars::CATALOGUE.iter().take(2).collect(), ..read() }, Some("http://localhost:8000"), &Theme::named("plain"));
+        let mut offers = preview(&root, piton_chat_core::import::Preview { grammars: piton_source::grammars::CATALOGUE.iter().take(2).collect(), ..read() }, Some("http://localhost:8000"), &Theme::named("plain"));
         assert!(shown(&offers).contains("no parser for Java, Ruby yet. It can download them from github.com"), "{}", shown(&offers));
         assert!(shown(&offers).contains("decision model at http://localhost:8000"));
         assert!(matches!(press(&mut offers, KeyCode::Char('j')), Outcome::Extra(Purpose::ImportStart(_), 'j', _)));
@@ -407,9 +448,9 @@ mod tests {
     fn the_progress_shows_areas_questions_and_the_controls_of_now() {
         let mut state = State::default();
         for (id, at) in [("orders", AreaState::Adopted), ("refunds", AreaState::Discovered)] {
-            state.areas.push(crate::import::state::Area { id: id.into(), title: id.into(), state: at, ..Default::default() });
+            state.areas.push(piton_chat_core::import::state::Area { id: id.into(), title: id.into(), state: at, ..Default::default() });
         }
-        state.questions.push(crate::import::state::Question { id: "q1".into(), area: None, text: "Which rule?".into(), ..Default::default() });
+        state.questions.push(piton_chat_core::import::state::Question { id: "q1".into(), area: None, text: "Which rule?".into(), ..Default::default() });
         let theme = Theme::named("plain");
         let keys = |running| progress(&state, running, None, &theme).1.iter().map(|a| a.key).collect::<String>();
         assert_eq!((keys(true), keys(false)), ("pxt".into(), "rt".into()));

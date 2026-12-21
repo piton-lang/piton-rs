@@ -21,7 +21,8 @@ export type Numbers:
         difference between an int, a float, double, etc.
 
     representation:
-        Under the hood, numbers are 64-bit floats (IEEE 754).
+        Under the hood, numbers are 64-bit floats (IEEE 754). A number too large
+        for one, written or calculated, is a compiler error.
 
         Negative numbers are written with a minus, like `-5`. List items always
         have a space after the dash, so `-5` is a number and `- 5` is a list

@@ -14,7 +14,9 @@ export anchor Expressions:
         gets evaluated unless it's in braces, like \ {a + b} \ or \ {1 + 2} \.
         Without braces, 1 + 2 is just text. Evaluation follows Piton’s type and
         operator rules and resolves forward references. Unresolved or cyclic
-        references are compiler errors.
+        references are compiler errors. So is an expression that nests more than
+        256 levels deep, or a chain of more than 100 values that read each
+        other.
 
     story:
         A question you might currently have is how can a variable references
@@ -91,6 +93,10 @@ export anchor Expressions:
         \ {Foo} \, then \ {x == Foo} \ is true, \ ${x} \ is “Foo”, and x passes
         a Foo type constraint. If you want a link instead of a copy, use
         \ @{Foo} \.
+
+        An anchor that copies itself in, as \ {this} \ does or through other
+        anchors, never ends. That is a cyclic value and a compiler error; a link
+        with \ @{...} \ is fine.
 
     expressionsInText:
         If the whole value is just an expression, like \ total: {a + b} \, it

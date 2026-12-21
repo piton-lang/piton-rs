@@ -97,9 +97,9 @@ Piton has three separate phases: the author describes the software, the implemen
 
 ## Implementation
 
-- crates/piton-chat/src/ledger.rs
-- crates/piton-chat/src/accounting.rs
-- crates/piton-chat/src/readiness.rs
+- crates/piton-chat-core/src/ledger.rs
+- crates/piton-chat-core/src/accounting.rs
+- crates/piton-chat-core/src/readiness.rs
 
 # Execution Reliability
 
@@ -109,7 +109,7 @@ Piton Chat never waits in silence. Each wait has a bound or shows what it waits 
 
 ## Waits
 
-- A model request that gets no data for limits.stream_idle seconds, 90 by default, fails as a transient failure. limits.request_timeout, 1200 seconds, bounds the whole request.
+- A model request that gets no data for limits.stream_idle seconds, 90 by default, fails as a transient failure. limits.request_timeout, 1200 seconds by default, bounds the whole request.
 - A permission question takes the screen: it closes an open menu or dialog, rings the terminal bell and asks the terminal for a desktop notification. The status line counts how long it waits.
 - Esc reaches every model call of the harness, also the guidance selector and the reviewer of auto mode.
 - A stopped command gets SIGKILL two seconds after SIGTERM, whatever it prints in between.
@@ -118,15 +118,17 @@ Piton Chat never waits in silence. Each wait has a bound or shows what it waits 
 ## Retries
 
 - Transient failures are a failed connection, a reset, a timeout, HTTP 408, 409, 429 and 5xx, an overload, a stream that ends early, a stream without data and a body that does not decode.
-- The harness sends the request of a transient failure again, at most four times in a row, after 2, 4, 8 and 16 seconds, or after the time that Retry-After asks for, up to 60 seconds. The transcript shows each retry with its reason and its wait.
+- The harness sends the request of a transient failure again, at most 4 times in a row, after 2 seconds and twice as long each time, or after the time that Retry-After asks for, up to 60 seconds. The transcript shows each retry with its reason and its wait.
 - The partial response of a failed request is dropped. Its tool calls never ran, so a retry repeats no side effect.
 - Other failures, and a transient failure after the retries, end the turn. Its outstanding declarations stay outstanding, as [ImplementationLifecycle](./ChatExecution.md#implementation-lifecycle) says.
 - A response that uses its whole output limit and calls no tool does not end the turn the first time. The harness asks the model once to stop the plan and start the work in small steps. A second such response in the same turn ends it, and the user sees the reason.
 
 ## Processes
 
+- The output that the model and the checks read has no terminal escape codes, also when a tool forces its colours. The conversation keeps the colours.
 - Each command of run starts in a process group of its own. A process that the command left in the background, such as a server started with `&`, stays in that group when the command ends.
 - The harness stops such groups when the implementation context ends, and at a cancel, a timeout and the end of the session: SIGTERM, then SIGKILL two seconds later. A process that left its group, such as with setsid, and processes that Piton Chat did not start, are not touched.
+- On Windows a command runs with cmd /C. A timeout, a cancel or a stop ends its whole tree of processes at once. Windows has no process groups, so a process that a command left behind is not stopped.
 - A process that must stay alive across calls starts with the process tool, which keeps it until the context ends or the model stops it.
 
 ## Permissions
@@ -138,7 +140,7 @@ Piton Chat never waits in silence. Each wait has a bound or shows what it waits 
 - edit with the operation write creates a file. No other tool creates one, and the descriptions of edit and run say so with an example.
 - A refused call that carries the whole content of a file, such as a call of a tool that does not exist or edit with a wrong shape, keeps that content as a draft of the session: an id, the path, the size and the refused call. The refusal names the correct call and the draft, and advises against a rewrite with run.
 - The agent applies a draft only with an explicit edit whose write names the draft in place of the content. That edit takes every check of an edit: the context, the scope, the read and the revision of an existing file, and the permission. A refused draft is never applied without that call.
-- The session keeps at most eight drafts of at most one megabyte each; the oldest leaves first, and an applied draft leaves. Drafts stay through a renewal and a resume, and the renewed context names them.
+- The session keeps at most 8 drafts of at most 1 megabyte each; the oldest leaves first, and an applied draft leaves. Drafts stay through a renewal and a resume, and the renewed context names them.
 
 ## Checks
 
@@ -162,3 +164,66 @@ Piton Chat never waits in silence. Each wait has a bound or shows what it waits 
 - The record of a capture says whether the model saw the image, a program examined it, or the file only exists. A process that stayed alive is no confirmed render.
 - An image that a command names but did not write, or an image older than the last change, is an earlier capture. The result says so before the agent trusts it.
 - The launch, capture and input commands that worked, and the last capture with its time relative to the last change, stay through a renewal.
+
+# Progress Awareness
+
+## Description
+
+The harness sees when an agent repeats itself and helps it out of the loop with fixed rules: no model call, and no limit on productive work. Each intervention names the behaviour that it observed. Its advice comes from the recovery guidance of its pattern.
+
+## Observation
+
+- Each call has a key from its tool and its normalized arguments, and a fingerprint of its result. A read also has the revision of the file.
+- A call finds something new when its key or its result was not seen before in the handoff, or when the file that it reads changed. A read of dependency sources finds something new when a substantial share of its result lines is new in the handoff, whatever its command, or when it shows an interface signature that no earlier result showed. One new signature is a discovery.
+- Progress is a change of a file to content that it did not have before in the handoff, a check that passes after it failed, or a failure with a new diagnostic. A rewrite of the same content, an edit back to an earlier content and a repeated result are not progress.
+- A call that finds something new is a discovery. It ends a run of no news, but only progress returns the monitor to the first level.
+- Reads of a file that the conversation read before a renewal find nothing new, but they do not count as repetition, once each. A renewal clears no count of the monitor.
+- A search whose text the context holds already, as a result that is in view and current, gives a reference to that result instead of the text again.
+
+## Patterns
+
+- repeated call: the same key with the same result, 3 times.
+- repeated result: different searches with the same result, 3 times.
+- repeated failure: the same diagnostic from the same kind of check, a build or a test, 3 times in a row, whatever command ran it and whatever changed in between.
+- outside investigation: calls that read outside the project, other than dependency sources, without an edit, when most of the recent ones found nothing new. A count of calls alone never fires it.
+- diminishing dependency: the recent reads of one dependency, its package and version from the path, or of the dependency sources whose package the paths do not show, return a large volume of lines of which most were shown before, and few new signatures. The measure combines the share of known lines with their volume, so a large result that is mostly known counts and a small focused result with a new signature does not. Lines count once in the handoff across renewals, whatever the command. Progress in the project starts a new window, because the information led to the implementation. Its note names the package, the share and volume, the interface already shown, a focused lookup with docs, and the next step: a small use of it that compiles.
+- loop: a short sequence of calls that repeats with the same results.
+- no news: a long run of calls that found nothing new.
+
+## Interventions
+
+- The first pattern gets a note that names what repeated, with its count, and the recovery of the pattern.
+- A pattern after that, without progress in between, gets a note that asks for a different approach, with the recovery of the pattern.
+- The next one renews the context, as [ContextRenewal](./ChatContext.md#context-renewal) says. The operation memory keeps the objective, the discoveries and the approaches that failed, and the harness adds what repeated, so the new conversation does not start the same search again.
+- The next one stops the handoff. The report says what the agent tried to do, what it repeated and what is still open. Its declarations stay outstanding.
+- Progress returns the monitor to the first level. A renewal does not.
+
+## Safeguard
+
+- limits.stall_calls, 60 by default, stops a handoff after that many calls in a row that found nothing new. 0 turns it off.
+
+## Roles
+
+- The monitor watches the implementer. The author and the reviewer read and research, and no count of edits judges them.
+
+## Implementation
+
+- crates/piton-chat-core/src/monitor.rs
+
+# Execution Record
+
+## Description
+
+The session log shows where the time, the tokens and the money of each handoff went, without a reconstruction from its messages.
+
+## Usage
+
+- Each usage record of a handoff carries the number of the handoff.
+
+## End
+
+- The event implementation_end records for the handoff: model requests, tool calls, reads, searches, calls outside the project, edits that changed content, builds, test runs, repeated calls, the patterns of the monitor and its interventions, renewals, the elapsed time, the model time, the tool time, input tokens with the cached part, output and reasoning tokens, the known cost and the count of requests with an unknown cost.
+- It records too: the time that permission questions waited, the wall time of tool batches without the overlap of parallel calls, the time to the first passed build and to the first launch, the bytes of results that repeated an earlier result, the deliveries of activity guidance and the ones held back, and the calls after a renewal that repeated a call from before it. Times are measured intervals; token counts without a provider report are estimates.
+- The record has the time of the first check, the first passed build, the first process that the harness saw alive, the first capture and the last change. A fact that the harness did not observe stays unknown. The renewals count every renewal of the handoff, whatever its trigger. Progress lines and the end record use the same events.
+- The record names the version of the executable.
+- These are facts for diagnosis, not targets.

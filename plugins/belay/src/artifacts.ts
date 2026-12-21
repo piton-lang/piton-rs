@@ -30,6 +30,7 @@ function remainderSections(context: TargetContext, item: Construct, path: string
 }
 
 /** Reports a description that the target requires and the construct lacks. */
+// piton: SkillBehavior
 function requireDescription(context: TargetContext, item: Construct, description: string, draft: Draft): void {
   const { target } = context;
   if (!isBlank(description) || !requiresDescription(target, item.kind)) return;
@@ -70,6 +71,7 @@ function requireVendoredDescription(
  * `skill` whose folder holds its own SKILL.md is a `vendored-skill`, and an
  * `agent` with a native `file` is a `vendored-agent`. The keyword decides
  * which properties the compiler requires. */
+// piton: VendoredFiles
 function wrongKeyword(context: TargetContext, item: Construct, key: string, detail: string, draft: Draft): void {
   const keyword = `vendored-${item.kind}`;
   draft.diagnostics.push(
@@ -82,6 +84,7 @@ function wrongKeyword(context: TargetContext, item: Construct, key: string, deta
   );
 }
 
+// piton: SkillBehavior
 export function renderSkill(context: TargetContext, item: Construct, draft: Draft): void {
   const { world, target } = context;
   const { source } = world;
@@ -101,6 +104,7 @@ export function renderSkill(context: TargetContext, item: Construct, draft: Draf
   const skillFile = fileName(path) ?? "";
   const folder = parent(path) ?? "";
   const own = entries.find((entry) => entry.relative === skillFile) ?? null;
+  // piton: VendoredFiles
   if (item.vendored && own === null) {
     if (choice.kind === "path") {
       draft.diagnostics.push(
@@ -151,6 +155,7 @@ export function renderSkill(context: TargetContext, item: Construct, draft: Draf
   draft.push({ path, contents, kind: "skill", target: target.id, origin: item.name, copied: null, anchors: [item.anchor] });
 }
 
+// piton: CommandBehavior
 export function renderCommand(context: TargetContext, item: Construct, draft: Draft): void {
   const { world, target } = context;
   const { source } = world;
@@ -178,6 +183,7 @@ export function renderCommand(context: TargetContext, item: Construct, draft: Dr
   emittedOnce(source, item, path, contents, [prompt], 1, draft);
   draft.push({ path, contents, kind: "command", target: target.id, origin: item.name, copied: null, anchors: [item.anchor] });
 
+  // piton: CodexAdapter.command.policy
   if (target.commandSupport === "translated-skill-with-policy") {
     const policy = policyPath(target, normalized);
     if (policy !== null) {
@@ -194,6 +200,7 @@ export function renderCommand(context: TargetContext, item: Construct, draft: Dr
   }
 }
 
+// piton: AgentBehavior
 export function renderAgent(context: TargetContext, item: Construct, draft: Draft): void {
   const { world, target } = context;
   const { source } = world;
@@ -221,6 +228,7 @@ export function renderAgent(context: TargetContext, item: Construct, draft: Draf
     !item.properties.some(([key]) => key === "mode") &&
     target.defaultMode !== null
   ) {
+    // piton: OpenCodeAdapter.agent.defaultMode
     // Activation must be explicit. Without a mode, the tool would guess
     // whether this is a primary agent.
     fields.mode = target.defaultMode;
@@ -234,6 +242,7 @@ export function renderAgent(context: TargetContext, item: Construct, draft: Draf
 
   let contents: string;
   if (target.agentFormat === "toml") {
+    // piton: CodexAdapter.agent.fields
     // The whole instruction body becomes one TOML string field.
     fields.developer_instructions = trimEnd(assembled);
     contents = source.ctx.encode("toml", fields);
@@ -246,6 +255,7 @@ export function renderAgent(context: TargetContext, item: Construct, draft: Draf
 
 /** An agent that a native file of its own defines. Belay uses the file as
  * it is. */
+// piton: VendoredAgent
 function vendoredAgent(context: TargetContext, item: Construct, name: string, path: string, file: string, draft: Draft): void {
   const { world, target } = context;
   const { source } = world;
@@ -288,6 +298,7 @@ export interface InstructionSection {
 
 /** An instruction is its title, then its description and prompt as body
  * text, then its other properties one level below its title. */
+// piton: InstructionBehavior
 export function instructionSection(context: TargetContext, item: Construct, path: string): InstructionSection {
   const { source } = context.world;
   const primary: string[] = [];
@@ -319,11 +330,13 @@ const NATIVE = [
   "agent",
   "model_reasoning_effort",
   "sandbox_mode",
+  "commandExecutionPolicy",
 ];
 
 /** Copies the native options that the construct sets into the metadata of
  * the target. An option that the target cannot represent is an error: a
  * prompt that asks for restraint does not enforce a restriction. */
+// piton: PermissionBoundary
 function nativeOptions(context: TargetContext, item: Construct, fields: Fields, draft: Draft): string[] {
   const { world, target } = context;
   const { source } = world;
@@ -376,6 +389,7 @@ function plainText(value: Value): string | null {
 
 /** Checks the value of a native option against the rule of the target, and
  * converts it to a field. */
+// piton: Adapter.metadata
 function nativeValue(option: NativeOption, value: Value): { field: Field } | { problem: string } {
   const rule = option.rule;
   switch (rule.kind) {

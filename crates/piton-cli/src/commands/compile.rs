@@ -44,6 +44,7 @@ pub fn run(path: &str, renderer: &str, write: bool, dependencies: bool) -> u8 {
 
     let (configured, _) = project::current();
     let mut failed = false;
+    let mut owned = if write { Compiled::load(&configured.root) } else { Compiled::default() };
 
     for input in &inputs {
         if !input.is_file() {
@@ -74,15 +75,29 @@ pub fn run(path: &str, renderer: &str, write: bool, dependencies: bool) -> u8 {
         }
         if write {
             let destination = input.with_extension(renderer.extension());
+            if !owned.may_replace(&destination, &rendered) {
+                report::fail(format!(
+                    "`{}` exists and was not written by `piton compile`",
+                    destination.display()
+                ));
+                report::help("move it, or delete it if it is not needed");
+                failed = true;
+                continue;
+            }
             if let Err(error) = std::fs::write(&destination, &rendered) {
                 report::fail(format!("cannot write `{}`: {error}", destination.display()));
                 failed = true;
                 continue;
             }
+            owned.insert(&destination);
             println!("{}", report::added(destination.display()));
         } else {
             print!("{rendered}");
         }
+    }
+    if let Err(error) = owned.save() {
+        report::fail(format!("cannot write `{}`: {error}", COMPILED));
+        failed = true;
     }
 
     if failed {
@@ -158,4 +173,63 @@ fn json_string(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+/// The record of the files that `piton compile --write` wrote, relative to the
+/// project root.
+const COMPILED: &str = ".piton/compiled.json";
+
+/// The files that earlier runs of `piton compile --write` wrote. A file that
+/// is not in this record belongs to the user.
+// piton: Compile.description
+#[derive(Default)]
+struct Compiled {
+    root: PathBuf,
+    paths: std::collections::BTreeSet<String>,
+    changed: bool,
+}
+
+impl Compiled {
+    fn load(root: &Path) -> Compiled {
+        let paths = std::fs::read_to_string(root.join(COMPILED))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|value| value.get("written").and_then(|list| list.as_array()).cloned())
+            .map(|list| list.iter().filter_map(|item| item.as_str().map(str::to_string)).collect())
+            .unwrap_or_default();
+        Compiled { root: root.to_path_buf(), paths, changed: false }
+    }
+
+    fn key(&self, path: &Path) -> String {
+        let absolute = project::canonical_target(path);
+        piton_compile::module::relative_path(&self.root, &absolute)
+            .to_string_lossy()
+            .replace('\\', "/")
+    }
+
+    /// Tells if a write can replace the file at `path`. That is true when no
+    /// file is there, when the file has the same contents, or when an earlier
+    /// compile wrote it.
+    fn may_replace(&self, path: &Path, contents: &str) -> bool {
+        if !path.exists() || self.paths.contains(&self.key(path)) {
+            return true;
+        }
+        std::fs::read(path).is_ok_and(|existing| existing == contents.as_bytes())
+    }
+
+    fn insert(&mut self, path: &Path) {
+        self.changed |= self.paths.insert(self.key(path));
+    }
+
+    fn save(&self) -> std::io::Result<()> {
+        if !self.changed {
+            return Ok(());
+        }
+        let path = self.root.join(COMPILED);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let document = serde_json::json!({ "written": self.paths });
+        std::fs::write(path, format!("{}\n", serde_json::to_string_pretty(&document).unwrap_or_default()))
+    }
 }

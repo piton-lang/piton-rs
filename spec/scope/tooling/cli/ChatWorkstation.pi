@@ -1,9 +1,11 @@
 from ./BuildHandoff import BuildHandoff
 from ./ChatGuidance import ContextInspector
+from ./ChatLimits import ChatLimits
 from ./ChatSettings import SettingsWindow
 from ./ChatSpecification import SpecificationTools
 from ./ChatTesting import ChatTesting
 from ./ChatThemes import WorkstationGlyphs, WorkstationThemes
+from ./CodeComparison import CodeComparison
 from ./CodebaseImport import CodebaseImport
 from ./DecisionModel import DecisionModel
 from ./RequestBrief import RequestBrief
@@ -50,7 +52,8 @@ export anchor Workstation:
         it and Esc closes the menu. In an open menu, the marked letter of an
         item runs it. Each item has a fixed letter, and one action has the same
         letter in each menu, such as B for build. The mouse opens a menu and
-        runs an item.
+        runs an item. A narrow terminal shows the menus whose titles fit, and
+        only those open. A menu taller than the screen scrolls with its focus.
         menus:
             Session:
                 new (Ctrl-N), resume (Ctrl-R) and rename; choose model,
@@ -71,7 +74,8 @@ export anchor Workstation:
                 @{RequestBrief.choice}.
             Implementation:
                 build (Ctrl-F5), which sends the specification to an agent, as
-                @{BuildHandoff} says.
+                @{BuildHandoff} says; and compare against spec, as
+                @{CodeComparison} says.
             Test:
                 add (Ctrl-F7), list, run (F7), run again and fix tests, stop a
                 run, and the results (F8), as @{ChatTesting} says.
@@ -79,7 +83,7 @@ export anchor Workstation:
                 settings (Ctrl-comma), and the decision model of
                 @{DecisionModel.interface}.
             Help:
-                keyboard shortcuts (F2), the command palette (Ctrl-P) and about.
+                keyboard shortcuts (F2), the command palette (Alt-X) and about.
         letters:
             Session:
                 N, Project: P, Edit: E, Spec: S, Implementation: I, Test: T,
@@ -132,8 +136,8 @@ export anchor Workstation:
         - A user message has a mark in the accent colour. The work of the
             implementer and of the reviewer is indented under a quiet rule.
         - A tool call is one compact line: its state, its action, its subject
-            and its time. Enter or a click expands it. An error and a
-            verification outcome keep their marks.
+            and its time. Enter expands it; a click neither selects nor expands
+            it. An error and a verification outcome keep their marks.
         - The text streams without frames. Focus never moves because of output.
     commandArea:
         The composer is at the bottom and has the focus at the start. Its prompt
@@ -143,7 +147,8 @@ export anchor Workstation:
         A permission question takes the place of the composer. It leads with the
         decision and its target, then the consequence, then a few labelled
         actions. The rarer actions and the reason of auto mode are on a second
-        line. No action is the default, and a denial needs n or Esc.
+        line. No action is the default, and a denial needs n or Esc. On a short
+        screen the actions stay visible, and the other lines go first.
     status:
         - One status line. At its right, at rest and during a turn, it always
             shows in this order: the model; the size of the context and the
@@ -151,7 +156,8 @@ export anchor Workstation:
             output; the price of the session; the access mode; and last the mode
             of the session, such as Spec writing.
         - The values follow each request of a turn. A context that is more than
-            80% full has the warning style.
+            {ChatLimits.workstation.contextWarningPercent}% full has the warning
+            style.
         - At rest it also shows the end of the last turn when it failed or was
             interrupted.
         - During a turn it shows the state (authoring, implementing, checking,
@@ -170,6 +176,8 @@ export anchor Workstation:
             completion or the selection. Only with none of them does it stop a
             turn, and then it asks first: y stops the turn, and n or Esc keeps
             it running. Ctrl-C stops at once. Esc never clears a draft.
+        - Quit asks first during a turn, while the tests run or with a draft in
+            the composer: y quits, and n or Esc stays. Else it quits at once.
         - A dialog leaves a running turn as it is.
         - The keys follow @{Workstation.keys}. Each key that works is in the
             keyboard shortcuts dialog, also the keys of a question and of a
@@ -221,6 +229,7 @@ export anchor Workstation:
         gets the nearest colours of its 256. Without a UTF-8 locale the frames
         use the ascii marks.
     implementation:
+        - crates/piton-chat-core/src/palette.rs
         - crates/piton-chat/src/tui/palette.rs
         - crates/piton-chat/src/tui/registry.rs
         - crates/piton-chat/src/tui/widgets.rs

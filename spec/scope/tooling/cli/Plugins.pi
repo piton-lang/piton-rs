@@ -24,3 +24,4 @@ export cli-command PluginsCli:
 
     exitCode:
         success: 0
+        errors: 1

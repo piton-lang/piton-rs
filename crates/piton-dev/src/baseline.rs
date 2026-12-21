@@ -123,7 +123,7 @@ pub struct Baseline {
     pub declarations: BTreeMap<String, Entry>,
 }
 
-const NOTE: &str = "The Piton implementation baseline. Each entry is the specification content that a developer or an agent reported as implemented. `piton acknowledge` changes it; `piton status` compares it with the current specification.";
+const NOTE: &str = "The Piton implementation baseline. Each entry is the specification content that a developer or an agent reported as implemented. `piton baseline acknowledge` changes it; `piton baseline status` compares it with the current specification.";
 
 /// One item of outstanding work.
 #[derive(Debug, Clone, Serialize)]

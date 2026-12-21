@@ -32,4 +32,4 @@ export anchor VisualSpecification:
         The technique of drawing, the calls of a toolkit and the measure of a
         single control stay with the implementer, unless the look depends on
         them.
-    implementation: crates/piton-chat/guidance/packages/interface/lib/specify.pi
+    implementation: crates/piton-chat-core/guidance/packages/interface/lib/specify.pi

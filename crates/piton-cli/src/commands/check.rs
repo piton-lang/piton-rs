@@ -11,24 +11,42 @@ use piton_core::DiagnosticSink;
 
 use crate::{project, report, EXIT_ERRORS, EXIT_SUCCESS};
 
-pub fn run(paths: &[PathBuf]) -> u8 {
+/// Checks the project or `paths`. With `json`, the diagnostics print as one
+/// JSON object on stdout, and the text summary does not print.
+pub fn run(paths: &[PathBuf], json: bool) -> u8 {
     if !paths.is_empty() {
-        return check_files(paths);
+        return check_files(paths, json);
     }
     let (project, diagnostics) = project::current();
     if project.config_path.is_none() {
         // Without a project, there is no entry. Thus the check examines each
         // file below the current directory separately. `piton loc` and
         // `piton format` use the same set of files.
-        return check_files(&[]);
+        return check_files(&[], json);
     }
-    check_project(project, diagnostics)
+    check_project(project, diagnostics, json)
 }
 
-fn check_project(project: piton_compile::Project, mut diagnostics: DiagnosticSink) -> u8 {
+/// Prints the diagnostics in the selected form. Returns true if one or more
+/// are errors.
+fn print(diagnostics: &DiagnosticSink, sources: &dyn Fn(&std::path::Path) -> Option<String>, root: &std::path::Path, json: bool) -> bool {
+    if json {
+        return report::diagnostics_json(diagnostics, sources, root);
+    }
+    let had_errors = report::diagnostics(diagnostics, sources, root);
+    report::summary(diagnostics);
+    had_errors
+}
+
+fn check_project(project: piton_compile::Project, mut diagnostics: DiagnosticSink, json: bool) -> u8 {
     let root = project.root.clone();
     let compilation = project::compile_project(project);
     diagnostics.extend(compilation.diagnostics.iter().cloned());
+
+    // A landmark of the code that names no declaration is a warning.
+    // piton: Associations.landmarks
+    let model = piton_query::Model::new(&compilation);
+    diagnostics.extend(piton_dev::landmarks::diagnostics(&model, &root, &compilation.project.source_root));
 
     // Plugins with a build make their plan. Thus the check also examines their
     // diagnostics. It writes no files.
@@ -42,12 +60,12 @@ fn check_project(project: piton_compile::Project, mut diagnostics: DiagnosticSin
     }
     diagnostics.sort();
 
-    let had_errors = report::diagnostics(
+    let had_errors = print(
         &diagnostics,
-        &|path| compilation.source_of(path).map(str::to_string),
+        &|path| compilation.source_of(path).map(str::to_string).or_else(|| std::fs::read_to_string(path).ok()),
         &root,
+        json,
     );
-    report::summary(&diagnostics);
     if had_errors || !failures.is_empty() {
         EXIT_ERRORS
     } else {
@@ -57,7 +75,7 @@ fn check_project(project: piton_compile::Project, mut diagnostics: DiagnosticSin
 
 /// Checks specific files. Each file compiles as its own entry point. Thus the
 /// check can examine a file without its project.
-fn check_files(paths: &[PathBuf]) -> u8 {
+fn check_files(paths: &[PathBuf], json: bool) -> u8 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let sources = match project::collect_sources(paths, &cwd) {
         Ok(sources) => sources,
@@ -93,12 +111,12 @@ fn check_files(paths: &[PathBuf]) -> u8 {
 
     combined.sort();
     let cwd_clone = cwd.clone();
-    report::diagnostics(
+    print(
         &combined,
         &|path| std::fs::read_to_string(path).ok(),
         &cwd_clone,
+        json,
     );
-    report::summary(&combined);
     if had_errors {
         EXIT_ERRORS
     } else {

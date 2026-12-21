@@ -5,8 +5,7 @@ from ./Package import Package
 from ../tooling/cli/package-management import
     Remove,
     Tether,
-    Untether,
-    Update
+    Untether
 
 export anchor PackageManagement:
     description:
@@ -29,7 +28,6 @@ export anchor PackageManagement:
         - @{Remove}
         - @{Tether}
         - @{Untether}
-        - @{Update}
     locations:
         Tethered packages are stored in the same directory as the
         piton.config.pi file inside a tethers/ directory.
@@ -44,14 +42,14 @@ export anchor PackageManagement:
     lockFile:
         .piton/tether.lock lives next to piton.config.pi. For each tethered
         package it keeps the URL, the commit, and a hash of the files. tether
-        and update write it, and it gets committed with the project.
+        writes it, and it gets committed with the project.
 
     conflictResolution:
         When a package is updated (or tethered or anything else), it should
         check the current status of the files against the lock file, and only if
         there are no differences can it update. If it appears that the package
         has been modified, the user should be informed of the problem and asked
-        to untether, or to update with --force, which discards the edits and
+        to untether, or to reinstall with --force, which discards the edits and
         says so.
 
         Everything is checked before anything is written. A command that

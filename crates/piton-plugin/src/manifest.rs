@@ -48,7 +48,7 @@ impl Source {
                 })
                 .collect(),
             Source::Directory(root) => {
-                if prefix.split('/').any(|part| part == "..") {
+                if !prefix.is_empty() && plugin_file(root, prefix).is_none() {
                     return Vec::new();
                 }
                 let base = root.join(prefix);
@@ -88,18 +88,27 @@ impl Source {
                 .iter()
                 .find(|(name, _)| *name == path)
                 .map(|(_, text)| text.to_string()),
-            Source::Directory(directory) => {
-                if path.split('/').any(|part| part == "..") {
-                    return None;
-                }
-                std::fs::read_to_string(directory.join(path)).ok()
-            }
+            Source::Directory(directory) => std::fs::read_to_string(plugin_file(directory, path)?).ok(),
         }
     }
 }
 
+/// The file at `path` in the directory of a plugin, after the system resolves
+/// its symbolic links. The path must be relative and have only names. The
+/// file must be in the directory. Else the function gives None.
+fn plugin_file(directory: &Path, path: &str) -> Option<PathBuf> {
+    let relative = Path::new(path);
+    if path.is_empty() || !relative.components().all(|part| matches!(part, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let base = directory.canonicalize().ok()?;
+    let file = directory.join(relative).canonicalize().ok()?;
+    file.starts_with(&base).then_some(file)
+}
+
 /// The permissions of a plugin on the machine. The host refuses all actions
 /// that this list does not give.
+// piton: PluginCapabilities
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Capabilities {
     /// The programs that it can run, by name. The host finds them on PATH.
@@ -126,11 +135,13 @@ pub struct Capabilities {
 impl Capabilities {
     /// The outputs as a matcher. `*` stays in one directory. `**` can include
     /// more than one directory. A plugin with no outputs can write nothing.
+    // piton: PluginCapabilities.outputs
     pub fn output_globs(&self) -> globset::GlobSet {
         globs(&self.outputs)
     }
 
     /// The files that it can propose to change, as a matcher.
+    // piton: PluginCapabilities.edits
     pub fn edit_globs(&self) -> globset::GlobSet {
         globs(&self.edits)
     }
@@ -231,6 +242,7 @@ pub struct Manifest {
 
 /// The marker that a placeholder evaluates to. It is the name between
 /// private-use brackets. No prose contains these brackets.
+// piton: PluginRendering.placeholders
 pub fn placeholder_marker(name: &str) -> String {
     format!("\u{e000}{name}\u{e001}")
 }
@@ -245,6 +257,8 @@ pub struct Problem {
 /// All plugins of a project. First come the bundled plugins. Then come the
 /// plugins that its configuration declares, in the order of the list. This
 /// function omits and reports a declaration that is not well-formed.
+// piton: PluginDeclaration.errors
+// piton: PluginDeclaration.name
 pub fn discover(project: &Project) -> (Vec<Manifest>, Vec<Problem>) {
     bundled::register();
     let mut manifests = Vec::new();
@@ -284,6 +298,7 @@ pub fn discover(project: &Project) -> (Vec<Manifest>, Vec<Problem>) {
     // Two plugins cannot add the same command. If they can, the order of the
     // list decides which command runs. Thus this function reports and omits
     // the command of the later plugin.
+    // piton: PluginDeclaration.commands
     let mut seen: Vec<(String, String)> = Vec::new();
     for manifest in &mut manifests {
         let mut kept = Vec::new();
@@ -334,6 +349,7 @@ pub fn discover(project: &Project) -> (Vec<Manifest>, Vec<Problem>) {
 /// Entries under `plugins` that are not a plugin declaration. They are also
 /// not the settings of a plugin of the project. Such an entry is almost
 /// always a mistake, because nothing will read it.
+// piton: PluginSources.listing
 pub fn unclaimed<'a>(project: &'a Project, manifests: &[Manifest]) -> Vec<&'a PluginEntry> {
     project
         .plugins
@@ -374,6 +390,7 @@ fn requires_itself(manifests: &[Manifest], name: &str) -> bool {
 
 /// The plugins that `main` must load. The requirements come first and
 /// `main` comes last.
+// piton: PluginDependencies.loading
 pub fn load_order<'a>(manifests: &'a [Manifest], main: &str) -> Result<Vec<&'a Manifest>, String> {
     fn visit<'a>(
         manifests: &'a [Manifest],
@@ -408,6 +425,7 @@ pub fn load_order<'a>(manifests: &'a [Manifest], main: &str) -> Result<Vec<&'a M
 /// selects it. The project selects each plugin that it declares. It selects a
 /// bundled plugin when it lists the settings of that plugin. Thus a project
 /// that does not name a bundled plugin has none of its output.
+// piton: PluginSources.bundled
 pub fn builders<'a>(project: &Project, manifests: &'a [Manifest]) -> Vec<&'a Manifest> {
     manifests
         .iter()
@@ -496,6 +514,7 @@ fn strings(value: Option<&Json>, what: &str) -> Result<Vec<String>, String> {
 
 /// The name of a plugin. It is lowercase words with hyphens between them.
 /// The name is also part of a package path.
+// piton: PluginDeclaration.name
 fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.split('-').all(|part| {
@@ -504,6 +523,7 @@ fn valid_name(name: &str) -> bool {
 }
 
 /// Reads the properties of a declaration.
+// piton: PluginDeclaration
 fn read(
     properties: &Map<String, Json>,
     source: Source,
@@ -515,6 +535,7 @@ fn read(
     if !valid_name(&name) {
         return Err(format!("`{name}` is not a plugin name; use lowercase words joined by hyphens"));
     }
+    // piton: PluginDeclaration.entry
     let entry = text(properties, "entry").ok_or("it has no entry")?;
     let entry = entry.trim_start_matches("./").to_string();
     if entry.starts_with('/') || entry.split('/').any(|part| part == "..") {
@@ -550,6 +571,7 @@ fn read(
                         capabilities.scaffold =
                             value.as_bool().ok_or("capabilities.scaffold is true or false")?
                     }
+                    // piton: PluginCapabilities.outputs
                     "outputs" | "edits" => {
                         let patterns = strings(Some(value), &format!("capabilities.{key}"))?;
                         for pattern in &patterns {
@@ -561,7 +583,11 @@ fn read(
                             if pattern.starts_with('/') || pattern.split('/').any(|part| part == "..") {
                                 return Err(format!("capabilities.{key} `{pattern}` has to stay inside the project"));
                             }
-                            globset::Glob::new(pattern)
+                            // The same builder as `globs`, so a pattern that
+                            // reads here also matches there.
+                            globset::GlobBuilder::new(pattern)
+                                .literal_separator(true)
+                                .build()
                                 .map_err(|error| format!("capabilities.{key} `{pattern}` is not a glob: {error}"))?;
                         }
                         if key == "outputs" {
@@ -570,6 +596,7 @@ fn read(
                             capabilities.edits = patterns;
                         }
                     }
+                    // piton: PluginCapabilities.unknown
                     other => {
                         return Err(format!(
                             "`{other}` is not a capability; they are process, files, temporaryFiles, outputs, edits, interactive and scaffold"
@@ -593,6 +620,7 @@ fn read(
         Some(_) => return Err("commands has to be a dictionary of commands".to_string()),
     }
 
+    // piton: PluginDeclaration.requires
     let requires = strings(properties.get("requires"), "requires")?;
     if requires.contains(&name) {
         return Err("it requires itself".to_string());
@@ -608,6 +636,7 @@ fn read(
     let build = flag("build")?;
     let inspect = flag("inspect")?;
     let reach = flag("reach")?;
+    // piton: PluginDeclaration.modules
     let modules = strings(properties.get("modules"), "modules")?;
     for extension in &modules {
         if extension == "pi" || extension.is_empty() || !extension.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) {
@@ -637,6 +666,7 @@ fn read(
     })
 }
 
+// piton: PluginDeclaration.commands
 fn read_command(name: &str, spec: &Json) -> Result<CommandSpec, String> {
     if !valid_name(name) {
         return Err(format!("`{name}` is not a command name; use lowercase words joined by hyphens"));
@@ -685,6 +715,7 @@ fn read_command(name: &str, spec: &Json) -> Result<CommandSpec, String> {
     })
 }
 
+// piton: PluginDeclaration.arguments
 fn read_argument(command: &str, name: &str, value: &Json) -> Result<ArgSpec, String> {
     let what = format!("command `{command}`, argument `{name}`");
     let Some(spec) = value.as_object() else {
@@ -778,5 +809,43 @@ mod tests {
         assert_eq!(serial.conflicts, ["jobs"]);
         let targets = &command.arguments[0];
         assert!(targets.positional && targets.multiple);
+    }
+
+    #[test]
+    fn an_invalid_output_glob_is_reported_when_the_declaration_is_read() {
+        let directory = std::env::temp_dir().join(format!("piton-manifest-glob-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("directory");
+        std::fs::write(directory.join("index.ts"), "export default {};\n").expect("entry");
+        let properties: Map<String, Json> = serde_json::from_value(serde_json::json!({
+            "name": "globs",
+            "entry": "./index.ts",
+            "capabilities": { "outputs": ["docs/[a"] },
+        }))
+        .expect("properties");
+        let read = read(&properties, Source::Directory(directory.clone()), None, Path::new("x.pi"), false);
+        let _ = std::fs::remove_dir_all(&directory);
+        let message = read.expect_err("an invalid glob is an error");
+        assert!(message.contains("capabilities.outputs `docs/[a` is not a glob"), "{message}");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_plugin_reads_only_its_own_files() {
+        let base = std::env::temp_dir().join(format!("piton-manifest-source-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("plugin/src")).expect("directory");
+        std::fs::write(base.join("plugin/src/index.ts"), "own").expect("own");
+        std::fs::write(base.join("secret.txt"), "secret").expect("secret");
+        std::os::unix::fs::symlink(base.join("secret.txt"), base.join("plugin/link.txt")).expect("link");
+        std::os::unix::fs::symlink(&base, base.join("plugin/up")).expect("link");
+        let source = Source::Directory(base.join("plugin"));
+        assert_eq!(source.read("src/index.ts").as_deref(), Some("own"));
+        let absolute = base.join("secret.txt").to_string_lossy().to_string();
+        for path in [absolute.as_str(), "../secret.txt", "link.txt", "up/secret.txt", "./src/index.ts", ""] {
+            assert_eq!(source.read(path), None, "{path}");
+        }
+        assert!(source.list("up").is_empty());
+        assert!(source.list(&base.to_string_lossy()).is_empty());
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

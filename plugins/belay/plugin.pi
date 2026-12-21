@@ -20,7 +20,7 @@ export piton-plugin BelayPlugin:
 
     capabilities:
         files: read
-        process: [claude, codex, opencode, muse]
+        process: [claude, codex, opencode, muse, agy]
         temporaryFiles: true
         interactive: true
         outputs:
@@ -40,7 +40,7 @@ export piton-plugin BelayPlugin:
                 agent:
                     help: Which agent to run
                     positional: true
-                    choices: [claude, codex, opencode, muse]
+                    choices: [claude, codex, opencode, muse, agy]
                     default: claude
 
                 model:

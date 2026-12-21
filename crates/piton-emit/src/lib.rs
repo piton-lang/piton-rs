@@ -16,6 +16,7 @@ use std::str::FromStr;
 use piton_core::{title_case, AnchorId, AnchorView, Properties, Ref};
 
 /// The output formats that `piton compile` can select.
+// piton: Compile.namedArguments.renderer
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Adapter {
     Json,
@@ -157,6 +158,7 @@ impl AnchorView for Located<'_> {
 
 /// The location of the file that holds the target of a reference. The path is
 /// relative to the output file and has the output extension: `./Button.json`.
+// piton: ReferenceExpression.compilation
 pub fn reference_file(anchors: &dyn AnchorView, target: &Ref, extension: &str) -> String {
     let source = anchors
         .output_path(anchors.source_path(target.anchor))
@@ -176,6 +178,8 @@ pub fn reference_file(anchors: &dyn AnchorView, target: &Ref, extension: &str) -
 /// The form that JSON and YAML use for a reference. It has the path to the
 /// other file, a colon and the dot path to the value. An example is
 /// `../file.json:Anchor.property`.
+// piton: Reference.renderers.json
+// piton: Reference.renderers.yaml
 pub fn reference_location(anchors: &dyn AnchorView, target: &Ref, extension: &str) -> String {
     format!(
         "{}:{}",
@@ -200,6 +204,7 @@ pub fn heading_slug(title: &str) -> String {
 
 /// The header fragment that a reference links to. It is the header of the
 /// property, or the header of the anchor.
+// piton: Reference.renderers.markdown
 pub fn reference_fragment(anchors: &dyn AnchorView, target: &Ref) -> String {
     let name = target
         .path
@@ -230,6 +235,7 @@ pub fn relative_file(from_directory: &Path, target: &Path) -> String {
 ///
 /// A link has a `./` or `../` prefix only when it is necessary. A link to
 /// a file in the same directory is a bare name. The reference tree uses this form.
+// piton: PluginRendering.paths
 pub fn relative_link(from_directory: &Path, target: &Path) -> String {
     let from: Vec<_> = from_directory
         .components()

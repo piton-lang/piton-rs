@@ -39,14 +39,12 @@ The provider conversation is a detail of the harness. One Piton session can run 
 - Each operation has a compact memory, apart from the conversation. It records the objective, the governing declarations with their fingerprints, progress, discoveries, failed approaches and the next step. Its other parts come from the records of the harness when it
 - renders: changed files with their revisions, the latest run of
 - each check, recent failures with their diagnostics, unresolved review findings and the patterns of the progress monitor.
-- The note tool records an engineering conclusion: a discovery, a failed approach with its cause, or the next step. A note with the same subject replaces the earlier one. The memory keeps at most twelve discoveries, eight failed approaches and one next step; the oldest leaves first.
+- The note tool records an engineering conclusion: a discovery, a failed approach with its cause, or the next step. A note with the same subject replaces the earlier one. The memory keeps at most 12 discoveries, 8 failed approaches and one next step; the oldest leaves first.
 - A note is the agent's account, and the memory marks it so; only harness records are facts. A claim of the model never makes work complete.
 - A note names the files and declarations that it rests on, with their revisions. When one changes, the note shows as out of date, and it leaves at the next renewal.
 - The memory never holds requirements. A change of durable intent goes through the specification. It never holds reasoning.
 - The session records each change of the memory, and a resume restores it.
-- The memory keeps the operational state of the implementation too, so that an interruption, a restart or a resume does not lose it: the objective and the declarations still open, the last useful action, the unresolved build failures with their diagnostics, the patterns of the progress monitor in words, the launch and capture commands that worked, the last capture, and the environment facts that they rest on. Drafts are kept on their own. The state is
-- bounded: three failures, six patterns, three other commands, and
-- short texts.
+- The memory keeps the operational state of the implementation too, so that an interruption, a restart or a resume does not lose it: the objective and the declarations still open, the last useful action, the unresolved build failures with their diagnostics, the patterns of the progress monitor in words, the launch and capture commands that worked, the last capture, and the environment facts that they rest on. Drafts are kept on their own. The state keeps at most 3 failures, 6 patterns and 3 other commands, with short texts.
 - Each part names what it rests on: the files with their revisions, the declarations with their fingerprints, the dependency lock file and the display facts. A part whose basis changed shows as out of date with the cause, or leaves: a failure stays marked until a check runs again, a pattern of earlier work leaves when its declarations changed, and commands leave when the environment changed. The level of the monitor is never kept: new work starts at the first level.
 - A command is kept without values that look secret: an assignment of a variable whose name suggests a key, a token, a password or a secret, and long opaque values, become `<hidden>`. The environment facts name the display and the tools, never values of other variables. The harness never runs a kept command; it shows it.
 - The next handoff after a resume gets the state that still holds as facts, apart from its task.
@@ -115,5 +113,5 @@ The provider conversation is a detail of the harness. One Piton session can run 
 
 ## Implementation
 
-- crates/piton-chat/src/memory.rs
-- crates/piton-chat/src/renewal.rs
+- crates/piton-chat-core/src/memory.rs
+- crates/piton-chat-core/src/renewal.rs

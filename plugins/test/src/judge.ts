@@ -22,6 +22,7 @@ export const VERDICT = "PITON-VERDICT:";
  * Simplified Technical English. It is a controlled language. Readers can
  * understand it quickly, also when English is not their first language. This
  * text gives the most important rules of ASD-STE100. */
+// piton: TestExplanation
 const STE =
   "When pass is false, also give an explanation of why the statement is not true, " +
   "written in ASD-STE100 Simplified Technical English. Keep it short: at most four sentences, on " +
@@ -49,6 +50,7 @@ function target(project: Project, against: string): { what: string; only: string
 /** This text tells the tool how to write the fix for a failure. The fix goes
  * into a prompt for an agent that will change the project. Thus, it is also
  * in ASD-STE100. The fix changes only what the test examines. */
+// piton: TestFix
 function fixRequest(project: Project, against: string): string {
   const { what, keep } = target(project, against);
   const both =
@@ -67,6 +69,7 @@ function fixRequest(project: Project, against: string): string {
 
 /** An agent writes these directories for itself. They are not part of the
  * code of the project. */
+// piton: TestReading.code
 const GENERATED = [".claude", ".codex", ".agents", ".opencode", ".muse", ".piton"];
 
 /** The statements of a test as text: one statement as it is, or a list
@@ -117,6 +120,7 @@ export function relative(path: string, root: string): string {
 }
 
 /** Makes the request for one test. */
+// piton: TestRunning
 export function request(project: Project, test: TestCase): string {
   const root = project.root;
   const spec = relative(project.sourceRoot, root);
@@ -183,6 +187,7 @@ export interface Launcher {
 /** Gives the arguments and the environment variables for one request. The
  * tool operates in headless mode. Where the tool can prevent changes, it
  * operates in read-only mode. */
+// piton: TestLaunch
 export function launch(launcher: Launcher, request: string): { args: string[]; env: Record<string, string> } {
   switch (launcher.agent) {
     case "claude":
@@ -253,6 +258,7 @@ export interface Read {
 /** Reads one line of output. A Claude event comes from `--output-format
  * stream-json`. Its tool calls give the activity. Its messages go into the
  * transcript. Another line gives the activity and the transcript. */
+// piton: TestProgress
 export function readLine(line: string, root: string): Read {
   const plain: Read = { activity: line.trim() || null, text: `${line}\n` };
   let event: any;
@@ -322,6 +328,7 @@ export interface Verdict {
  * with the marker and a JSON object. The object must have a boolean `pass`.
  * Other lines with the marker do not count. An example is the request that
  * the tool shows again. */
+// piton: TestVerdict
 export function verdict(output: string, both = false): Verdict | null {
   const lines = output.split("\n");
   for (let i = lines.length - 1; i >= 0; i -= 1) {
@@ -368,6 +375,7 @@ function lastLines(text: string, count: number): string | null {
 
 /** Runs one test and gives its result. While the test runs, it tells what
  * the tool does. */
+// piton: TestVerdict
 export async function judge(
   ctx: Context,
   project: Project,
@@ -416,6 +424,7 @@ export async function judge(
  * both, it fixes the two, and they must agree. The fix from the tool tells
  * what to change. When the tool gave no fix, the prompt tells the agent to
  * find the differences. */
+// piton: TestFixPrompt
 export function fixPrompt(
   project: Project,
   test: TestCase,

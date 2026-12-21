@@ -390,12 +390,16 @@ pub enum ProseSegment {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sigil {
     /// `{...}`. It gives the value with its own type.
+    // piton: StandardExpression.syntax
     Standard,
     /// `${...}`. It converts the value to a string.
+    // piton: StringExpression.syntax
     Stringify,
     /// `#{...}`. It converts the value to a number.
+    // piton: NumericExpression.syntax
     Numeric,
     /// `@{...}`. A reference that keeps the identity of the anchor.
+    // piton: ReferenceExpression.syntax
     Reference,
 }
 

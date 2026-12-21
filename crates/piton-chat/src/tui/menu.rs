@@ -30,6 +30,10 @@ pub struct MenuState {
     /// The area of the items of the open menu, and of the submenu.
     pub list: Rect,
     pub sub_list: Rect,
+    /// The first item that shows in the menu and in the submenu, when the
+    /// screen is too short for all of them.
+    list_top: usize,
+    sub_top: usize,
 }
 
 impl MenuState {
@@ -37,11 +41,35 @@ impl MenuState {
         self.open.is_some()
     }
 
-    pub fn open_bar(&mut self, index: usize) {
-        self.open = Some(index.min(MENUS.len() - 1));
+    /// The count of menus whose titles the bar shows. Only these open.
+    fn shown(&self) -> usize {
+        self.titles.len().min(MENUS.len())
+    }
+
+    // piton: Workstation.actionBar
+    /// Opens a menu of the bar. It gives false for a menu that the bar does
+    /// not show, because a menu without its title has no place.
+    pub fn open_bar(&mut self, index: usize) -> bool {
+        if index >= self.shown() {
+            return false;
+        }
+        self.open = Some(index);
         self.item = 0;
         self.sub = None;
+        self.list_top = 0;
+        self.sub_top = 0;
         self.skip(1);
+        true
+    }
+
+    /// The next or the previous menu of the bar, round.
+    fn turn(&mut self, direction: isize) {
+        let (Some(open), count) = (self.open, self.shown() as isize) else { return };
+        if count == 0 {
+            self.open = None;
+            return;
+        }
+        self.open_bar((open as isize + direction).rem_euclid(count) as usize);
     }
 
     /// Esc: closes the submenu, else the menu.
@@ -86,6 +114,29 @@ impl MenuState {
         }
     }
 
+    /// Alt with the letter of a menu opens it. It gives true when it used
+    /// the key.
+    pub fn mnemonic(&mut self, key: &KeyEvent) -> bool {
+        if !key.modifiers.contains(KeyModifiers::ALT) {
+            return false;
+        }
+        let KeyCode::Char(c) = key.code else { return false };
+        match MENUS.iter().position(|(_, m)| *m == c.to_ascii_lowercase()) {
+            Some(index) => self.open_bar(index),
+            None => false,
+        }
+    }
+
+    /// The mouse moves over an open menu: the item under it takes the focus.
+    pub fn hover(&mut self, column: u16, row: u16) {
+        let inside = |r: Rect| column >= r.x && column < r.x + r.width && row >= r.y && row < r.y + r.height;
+        if let Some(index) = self.titles.iter().position(|r| inside(*r)) {
+            if self.open.is_some() && self.open != Some(index) {
+                let _ = self.open_bar(index);
+            }
+        }
+    }
+
     fn step(&mut self, direction: isize) {
         let count = if self.sub.is_some() { self.sub_items().len() } else { self.items().len() } as isize;
         if count == 0 {
@@ -127,68 +178,52 @@ fn mnemonics(items: &[&Command]) -> Vec<Option<usize>> {
 }
 
 impl App {
-    /// Alt with the letter of a menu opens it. It gives true when it used
-    /// the key.
-    pub fn menu_mnemonic(&mut self, key: &KeyEvent) -> bool {
-        if !key.modifiers.contains(KeyModifiers::ALT) {
-            return false;
-        }
-        let KeyCode::Char(c) = key.code else { return false };
-        match MENUS.iter().position(|(_, m)| *m == c.to_ascii_lowercase()) {
-            Some(index) => {
-                self.menu.open_bar(index);
-                true
-            }
-            None => false,
-        }
-    }
-
     /// The keys of an open menu.
     pub fn menu_key(&mut self, key: KeyEvent) {
-        let items = self.menu.items();
+        let items = self.dialogs.menu.items();
         match key.code {
-            KeyCode::Esc => self.menu.close_one(),
-            KeyCode::F(10) => self.menu.open = None,
+            KeyCode::Esc => self.dialogs.menu.close_one(),
+            KeyCode::F(10) => self.dialogs.menu.open = None,
             KeyCode::Left => {
-                if self.menu.sub.is_some() {
-                    self.menu.sub = None;
-                } else if let Some(open) = self.menu.open {
-                    self.menu.open_bar((open + MENUS.len() - 1) % MENUS.len());
+                if self.dialogs.menu.sub.is_some() {
+                    self.dialogs.menu.sub = None;
+                } else {
+                    self.dialogs.menu.turn(-1);
                 }
             }
             KeyCode::Right => {
-                let group = items.get(self.menu.item).is_some_and(|c| !c.group.is_empty());
-                if group && self.menu.sub.is_none() {
-                    self.menu.sub = Some(0);
-                    self.menu.skip(1);
-                } else if let Some(open) = self.menu.open {
-                    self.menu.open_bar((open + 1) % MENUS.len());
+                let group = items.get(self.dialogs.menu.item).is_some_and(|c| !c.group.is_empty());
+                if group && self.dialogs.menu.sub.is_none() {
+                    self.dialogs.menu.sub = Some(0);
+                    self.dialogs.menu.skip(1);
+                } else {
+                    self.dialogs.menu.turn(1);
                 }
             }
-            KeyCode::Up => self.menu.step(-1),
-            KeyCode::Down => self.menu.step(1),
+            KeyCode::Up => self.dialogs.menu.step(-1),
+            KeyCode::Down => self.dialogs.menu.step(1),
             KeyCode::Home => {
-                self.menu.item = 0;
-                self.menu.skip(1);
+                self.dialogs.menu.item = 0;
+                self.dialogs.menu.skip(1);
             }
             KeyCode::Enter | KeyCode::Char(' ') => self.menu_choose(),
             KeyCode::Char(c) if key.modifiers.contains(KeyModifiers::ALT) => {
                 if let Some(index) = MENUS.iter().position(|(_, m)| *m == c.to_ascii_lowercase()) {
-                    self.menu.open_bar(index);
+                    let _ = self.dialogs.menu.open_bar(index);
                 }
             }
             KeyCode::Char(c) => {
-                let list = if self.menu.sub.is_some() { self.menu.sub_items() } else { items };
+                let list = if self.dialogs.menu.sub.is_some() { self.dialogs.menu.sub_items() } else { items };
                 let marks = mnemonics(&list);
                 let found = list.iter().zip(marks).position(|(command, mark)| {
-                    let title = if command.group.is_empty() || self.menu.sub.is_some() { command.title } else { command.group };
+                    let title = if command.group.is_empty() || self.dialogs.menu.sub.is_some() { command.title } else { command.group };
                     mark.is_some_and(|i| title[i..].chars().next().is_some_and(|m| m.eq_ignore_ascii_case(&c)))
                 });
                 if let Some(index) = found {
-                    if self.menu.sub.is_some() {
-                        self.menu.sub = Some(index);
+                    if self.dialogs.menu.sub.is_some() {
+                        self.dialogs.menu.sub = Some(index);
                     } else {
-                        self.menu.item = index;
+                        self.dialogs.menu.item = index;
                     }
                     self.menu_choose();
                 }
@@ -199,14 +234,14 @@ impl App {
 
     /// Enter on an item: opens its submenu, or runs it and closes the menu.
     fn menu_choose(&mut self) {
-        let items = self.menu.items();
-        let command = match self.menu.sub {
-            Some(sub) => self.menu.sub_items().get(sub).copied(),
+        let items = self.dialogs.menu.items();
+        let command = match self.dialogs.menu.sub {
+            Some(sub) => self.dialogs.menu.sub_items().get(sub).copied(),
             None => {
-                let command = items.get(self.menu.item).copied();
+                let command = items.get(self.dialogs.menu.item).copied();
                 if command.is_some_and(|c| !c.group.is_empty()) {
-                    self.menu.sub = Some(0);
-                    self.menu.skip(1);
+                    self.dialogs.menu.sub = Some(0);
+                    self.dialogs.menu.skip(1);
                     return;
                 }
                 command
@@ -216,8 +251,8 @@ impl App {
         if command.action == Action::Separator || !self.command_state(command).enabled {
             return;
         }
-        self.menu.open = None;
-        self.menu.sub = None;
+        self.dialogs.menu.open = None;
+        self.dialogs.menu.sub = None;
         self.run(command.id);
     }
 
@@ -226,47 +261,37 @@ impl App {
     /// click.
     pub fn menu_click(&mut self, column: u16, row: u16) -> bool {
         let inside = |r: Rect| column >= r.x && column < r.x + r.width && row >= r.y && row < r.y + r.height;
-        if let Some(index) = self.menu.titles.iter().position(|r| inside(*r)) {
-            if self.menu.open == Some(index) {
-                self.menu.open = None;
+        if let Some(index) = self.dialogs.menu.titles.iter().position(|r| inside(*r)) {
+            if self.dialogs.menu.open == Some(index) {
+                self.dialogs.menu.open = None;
             } else {
-                self.menu.open_bar(index);
+                let _ = self.dialogs.menu.open_bar(index);
             }
             return true;
         }
-        if !self.menu.is_open() {
+        if !self.dialogs.menu.is_open() {
             return false;
         }
-        if self.menu.sub.is_some() && inside(self.menu.sub_list) {
-            let index = (row - self.menu.sub_list.y) as usize;
-            if index < self.menu.sub_items().len() {
-                self.menu.sub = Some(index);
+        if self.dialogs.menu.sub.is_some() && inside(self.dialogs.menu.sub_list) {
+            let index = (row - self.dialogs.menu.sub_list.y) as usize + self.dialogs.menu.sub_top;
+            if index < self.dialogs.menu.sub_items().len() {
+                self.dialogs.menu.sub = Some(index);
                 self.menu_choose();
             }
             return true;
         }
-        if inside(self.menu.list) {
-            let index = (row - self.menu.list.y) as usize;
-            if index < self.menu.items().len() {
-                self.menu.item = index;
-                self.menu.sub = None;
+        if inside(self.dialogs.menu.list) {
+            let index = (row - self.dialogs.menu.list.y) as usize + self.dialogs.menu.list_top;
+            if index < self.dialogs.menu.items().len() {
+                self.dialogs.menu.item = index;
+                self.dialogs.menu.sub = None;
                 self.menu_choose();
             }
             return true;
         }
-        self.menu.open = None;
-        self.menu.sub = None;
+        self.dialogs.menu.open = None;
+        self.dialogs.menu.sub = None;
         true
-    }
-
-    /// The mouse moves over an open menu: the item under it takes the focus.
-    pub fn menu_hover(&mut self, column: u16, row: u16) {
-        let inside = |r: Rect| column >= r.x && column < r.x + r.width && row >= r.y && row < r.y + r.height;
-        if let Some(index) = self.menu.titles.iter().position(|r| inside(*r)) {
-            if self.menu.open.is_some() && self.menu.open != Some(index) {
-                self.menu.open_bar(index);
-            }
-        }
     }
 }
 
@@ -281,7 +306,7 @@ pub fn draw_bar(frame: &mut Frame, area: Rect, app: &mut App) {
         if x + label_width > area.x + area.width {
             break;
         }
-        let open = app.menu.open == Some(index);
+        let open = app.dialogs.menu.open == Some(index);
         let base = if open { theme.ws.highlight } else { theme.ws.bar };
         let at = title.to_ascii_lowercase().find(*mnemonic).unwrap_or(0);
         let mark_style = if open { base.add_modifier(Modifier::UNDERLINED | Modifier::BOLD) } else { theme.ws.bar_key.add_modifier(Modifier::UNDERLINED) };
@@ -297,19 +322,37 @@ pub fn draw_bar(frame: &mut Frame, area: Rect, app: &mut App) {
     }
     // The name of the project at the right, quiet, when it fits. A
     // windowed theme shows it in the frame of the window.
-    let project = app.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let project = app.shared.root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let right = format!("{project} ");
     let w = width(&right) as u16;
     if !theme.ws.windowed && x + w + 2 < area.x + area.width {
         frame.render_widget(Paragraph::new(Span::styled(right, theme.ws.bar.patch(theme.faint))), Rect { x: area.x + area.width - w, y: area.y, width: w, height: 1 });
     }
-    app.menu.titles = titles;
+    app.dialogs.menu.titles = titles;
+}
+
+// piton: Workstation.actionBar
+/// The first row of a list of `count` rows in `visible` rows, so that the
+/// focus shows. The list moves only when the focus leaves the rows.
+fn scroll_to(top: usize, focus: Option<usize>, visible: usize, count: usize) -> usize {
+    let visible = visible.max(1);
+    let mut top = top.min(count.saturating_sub(visible));
+    if let Some(focus) = focus {
+        if focus < top {
+            top = focus;
+        } else if focus >= top + visible {
+            top = focus + 1 - visible;
+        }
+    }
+    top
 }
 
 /// The lines of a menu: each item with its check, its title, its mnemonic,
-/// its key and its submenu mark.
-fn draw_list(frame: &mut Frame, x: u16, y: u16, items: &[&'static Command], focus: Option<usize>, in_sub: bool, app: &App) -> Rect {
-    let theme = &app.theme;
+/// its key and its submenu mark. A list taller than the screen scrolls from
+/// `top`. It gives the area of the items and the first item that shows.
+#[allow(clippy::too_many_arguments)]
+fn draw_list(frame: &mut Frame, x: u16, y: u16, items: &[&'static Command], focus: Option<usize>, top: usize, in_sub: bool, app: &App) -> (Rect, usize) {
+    let theme = &app.look.theme;
     let f = &theme.ws.frame;
     let title_of = |c: &Command| if c.group.is_empty() || in_sub { c.title } else { c.group };
     let title_width = items.iter().map(|c| width(title_of(c))).max().unwrap_or(4);
@@ -321,8 +364,9 @@ fn draw_list(frame: &mut Frame, x: u16, y: u16, items: &[&'static Command], focu
     let outer = Rect { x, y, width: outer_width, height: (items.len() as u16 + 2).min(screen.height.saturating_sub(y)) };
     let content = widgets::frame_box(frame, outer, "", theme);
     let marks = mnemonics(items);
-    for (index, command) in items.iter().enumerate() {
-        let row = content.y + index as u16;
+    let top = scroll_to(top, focus, content.height as usize, items.len());
+    for (index, command) in items.iter().enumerate().skip(top) {
+        let row = content.y + (index - top) as u16;
         if row >= content.y + content.height {
             break;
         }
@@ -357,27 +401,71 @@ fn draw_list(frame: &mut Frame, x: u16, y: u16, items: &[&'static Command], focu
         let line = widgets::spread(spans, vec![right], content.width as usize);
         frame.render_widget(Paragraph::new(line).style(base), Rect { x: content.x, y: row, width: content.width, height: 1 });
     }
-    content
+    (content, top)
 }
 
 /// Draws the open menu and its submenu over the screen.
 pub fn draw_open(frame: &mut Frame, app: &mut App) {
-    let Some(open) = app.menu.open else {
-        app.menu.list = Rect::default();
-        app.menu.sub_list = Rect::default();
+    let Some(open) = app.dialogs.menu.open else {
+        app.dialogs.menu.list = Rect::default();
+        app.dialogs.menu.sub_list = Rect::default();
         return;
     };
-    let Some(title) = app.menu.titles.get(open).copied() else { return };
-    let items = app.menu.items();
-    let list = draw_list(frame, title.x, title.y + 1, &items, if app.menu.sub.is_none() { Some(app.menu.item) } else { None }, false, app);
-    app.menu.list = list;
-    if app.menu.sub.is_some() {
+    let Some(title) = app.dialogs.menu.titles.get(open).copied() else {
+        // The title of the menu no longer fits: the menu closes.
+        app.dialogs.menu.open = None;
+        return;
+    };
+    let items = app.dialogs.menu.items();
+    // While the submenu has the focus, the list stays where it was, with
+    // its open group in view.
+    let focus = if app.dialogs.menu.sub.is_none() { Some(app.dialogs.menu.item) } else { None };
+    let (list, top) = draw_list(frame, title.x, title.y + 1, &items, focus, app.dialogs.menu.list_top, false, app);
+    app.dialogs.menu.list = list;
+    app.dialogs.menu.list_top = top;
+    if app.dialogs.menu.sub.is_some() {
         // The open group keeps a quiet mark while its submenu has the focus.
-        let row = list.y + app.menu.item as u16;
-        let sub_items = app.menu.sub_items();
-        let content = draw_list(frame, list.x + list.width, row.saturating_sub(1), &sub_items, app.menu.sub, true, app);
-        app.menu.sub_list = content;
+        let row = list.y + app.dialogs.menu.item.saturating_sub(top) as u16;
+        let sub_items = app.dialogs.menu.sub_items();
+        let (content, sub_top) = draw_list(frame, list.x + list.width, row.saturating_sub(1), &sub_items, app.dialogs.menu.sub, app.dialogs.menu.sub_top, true, app);
+        app.dialogs.menu.sub_list = content;
+        app.dialogs.menu.sub_top = sub_top;
     } else {
-        app.menu.sub_list = Rect::default();
+        app.dialogs.menu.sub_list = Rect::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bar(shown: usize) -> MenuState {
+        MenuState { titles: vec![Rect::default(); shown], ..Default::default() }
+    }
+
+    // piton: Workstation.actionBar
+    #[test]
+    fn only_the_menus_of_the_bar_open() {
+        let mut menu = bar(2);
+        assert!(!menu.open_bar(5));
+        assert!(!menu.is_open());
+        assert!(menu.open_bar(1));
+        menu.turn(1);
+        assert_eq!(menu.open, Some(0));
+        menu.turn(-1);
+        assert_eq!(menu.open, Some(1));
+        // Without a bar, no menu opens.
+        assert!(!bar(0).open_bar(0));
+    }
+
+    // piton: Workstation.actionBar
+    #[test]
+    fn a_long_menu_scrolls_with_its_focus() {
+        assert_eq!(scroll_to(0, Some(3), 5, 20), 0);
+        assert_eq!(scroll_to(0, Some(7), 5, 20), 3);
+        assert_eq!(scroll_to(3, Some(5), 5, 20), 3);
+        assert_eq!(scroll_to(3, Some(1), 5, 20), 1);
+        assert_eq!(scroll_to(10, None, 5, 8), 3);
+        assert_eq!(scroll_to(0, Some(19), 0, 20), 19);
     }
 }

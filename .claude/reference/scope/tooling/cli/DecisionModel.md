@@ -34,4 +34,4 @@ It only advises. It changes no declaration, grants nothing and decides no outcom
 
 ## Implementation
 
-crates/piton-chat/src/import/judge.rs
+crates/piton-chat-core/src/import/judge.rs

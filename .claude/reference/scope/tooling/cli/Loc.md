@@ -48,4 +48,5 @@ warnings: false
 
 ```
 success: 0
+errors: 1
 ```

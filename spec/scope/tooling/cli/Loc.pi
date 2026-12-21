@@ -28,3 +28,4 @@ export cli-command Loc:
 
     exitCode:
         success: 0
+        errors: 1

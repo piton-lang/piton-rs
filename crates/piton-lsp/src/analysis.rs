@@ -18,9 +18,9 @@ use piton_core::{
 };
 use piton_emit::markdown;
 use piton_syntax::ast::{self, BinaryOp, BlockItem, Expr, ExprKind, FromKind, Item, MergeOp};
-use piton_syntax::format::{INDENT, WRAP_COLUMN};
 
-use crate::index::{Index, Role, Target};
+use piton_query::imports::{keywords_from, name_referenced, resolve_written, use_is_referenced};
+use piton_query::index::{Index, Role, Target};
 use crate::world::{is_config_file, OutputSettings};
 
 /// One correspondence between a source construct and a slice of compiled output.
@@ -249,6 +249,7 @@ fn sort(diagnostics: &mut [Diagnostic]) {
 /// share a start and an end. A span in the shared start stays, and a span
 /// in the shared end moves with the end. The new text has no place for a
 /// span that touches the changed part, so it goes.
+// piton: Lsp.features.incrementalAnalysis
 pub fn carry_over(diagnostics: &[Diagnostic], old: &str, new: &str) -> Vec<Diagnostic> {
     if old == new {
         return diagnostics.to_vec();
@@ -286,73 +287,12 @@ pub fn carry_over(diagnostics: &[Diagnostic], old: &str, new: &str) -> Vec<Diagn
         .collect()
 }
 
-/// Rewrites the imports of a file. Only the names that the file references
-/// stay, in canonical order. `None` when the file has that shape.
-///
-/// This does not change star re-exports. `from ./Child export *` is how a
-/// directory publishes its surface. If the rewrite limits it to the names that
-/// some other file imports, a public module becomes a private module.
-pub fn organize_imports(
-    compilation: &Compilation,
-    index: &Index,
-    module: ModuleId,
-    text: &str,
-) -> Option<Vec<(Span, String)>> {
-    let ast = compilation.graph().get(module).ast();
-    let mut edits = Vec::new();
-    let mut seen_use: HashSet<String> = HashSet::new();
-
-    for item in &ast.items {
-        match item {
-            Item::Use(decl) => {
-                let duplicate = !seen_use.insert(decl.path.text.clone());
-                let unused = !use_is_referenced(compilation, index, module, &decl.path.text);
-                if duplicate || unused {
-                    edits.push((line_span(text, decl.span), String::new()));
-                }
-            }
-            Item::From(decl) if decl.kind == FromKind::Import && !decl.star => {
-                let kept = kept_import_names(compilation, index, module, decl);
-                let current = decl
-                    .items
-                    .iter()
-                    .map(|entry| render_import_entry(entry))
-                    .collect::<Vec<_>>();
-                // When a path still has `.pi`, the rewrite removes it. This is
-                // the same as `piton format`.
-                if kept == current && !decl.path.text.ends_with(".pi") {
-                    continue;
-                }
-                if kept.is_empty() {
-                    edits.push((line_span(text, decl.span), String::new()));
-                } else {
-                    let rewritten = render_from(&decl.path.text, "import", &kept, false);
-                    let span = line_span(text, decl.span);
-                    let newline = text.as_bytes().get(span.end.saturating_sub(1)) == Some(&b'\n');
-                    let replacement = if newline {
-                        format!("{rewritten}\n")
-                    } else {
-                        rewritten
-                    };
-                    edits.push((span, replacement));
-                }
-            }
-            _ => {}
-        }
-    }
-
-    let changed = edits.iter().any(|(span, replacement)| {
-        text.get(span.start..span.end)
-            .is_some_and(|original| original != replacement)
-    });
-    changed.then_some(edits)
-}
-
 // ---------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------
 
 /// The problems with the imports of one module.
+// piton: Lsp.features.importOrganization
 fn module_imports(
     compilation: &Compilation,
     index: &Index,
@@ -477,135 +417,6 @@ fn module_imports(
     }
 }
 
-fn use_is_referenced(
-    compilation: &Compilation,
-    index: &Index,
-    module: ModuleId,
-    path_text: &str,
-) -> bool {
-    let Some(resolved) = resolve_written(compilation, module, path_text) else {
-        return true;
-    };
-    let keywords = keywords_of(compilation, resolved);
-    if keywords.is_empty() {
-        return false;
-    }
-    let module_index = index.get(module);
-    keywords.iter().any(|keyword| {
-        module_index.is_some_and(|module_index| {
-            module_index.occurrences.iter().any(|occurrence| {
-                occurrence.role == Role::Reference
-                    && matches!(&occurrence.target, Target::Keyword(name, _) if name == keyword)
-            })
-        })
-    })
-}
-
-fn keywords_from(compilation: &Compilation, module: ModuleId, path_text: &str) -> Vec<String> {
-    resolve_written(compilation, module, path_text)
-        .map(|resolved| keywords_of(compilation, resolved))
-        .unwrap_or_default()
-}
-
-fn keywords_of(compilation: &Compilation, module: ModuleId) -> Vec<String> {
-    let mut out = Vec::new();
-    for name in compilation.resolution.exported_names(module) {
-        let Some(Symbol::Anchor(anchor)) =
-            compilation
-                .resolution
-                .lookup_export(module, &name, &mut HashSet::new())
-        else {
-            continue;
-        };
-        if let Some(alias) = &compilation.store().anchor(anchor).alias {
-            out.push(alias.clone());
-        }
-    }
-    out
-}
-
-fn resolve_written(compilation: &Compilation, module: ModuleId, written: &str) -> Option<ModuleId> {
-    let from = compilation.graph().get(module);
-    let directory = from.directory();
-    let context =
-        piton_compile::module::ResolutionContext::new(&directory, compilation.project.roots());
-    // The graph remembers the answers of the compilation, so the analysis
-    // does not look for files on the disk again.
-    let path = compilation.graph().resolve_path(written, &context).ok()?;
-    compilation.graph().id_for(&path)
-}
-
-fn name_referenced(index: &Index, module: ModuleId, name: &str, import_span: Span) -> bool {
-    index.get(module).is_some_and(|module_index| {
-        module_index.occurrences.iter().any(|occurrence| {
-            occurrence.role == Role::Reference
-                && occurrence.text == name
-                && !import_span.contains(occurrence.span.start)
-        })
-    })
-}
-
-fn kept_import_names(
-    compilation: &Compilation,
-    index: &Index,
-    module: ModuleId,
-    decl: &ast::FromDecl,
-) -> Vec<String> {
-    let mut kept = Vec::new();
-    let mut seen = HashSet::new();
-    for entry in &decl.items {
-        let local = entry.local_name();
-        if !seen.insert(local.to_string()) {
-            continue;
-        }
-        if compilation.resolution.lookup(module, local).is_none() {
-            continue;
-        }
-        if !name_referenced(index, module, local, decl.span) {
-            continue;
-        }
-        kept.push(render_import_entry(entry));
-    }
-    kept.sort();
-    kept
-}
-
-fn render_import_entry(entry: &ast::ImportItem) -> String {
-    match &entry.alias {
-        Some(alias) => format!("{} {}", entry.name, alias.value),
-        None => entry.name.clone(),
-    }
-}
-
-fn render_from(path: &str, keyword: &str, names: &[String], star: bool) -> String {
-    // The extension is optional in an import path. The formatter removes it.
-    let path = path.strip_suffix(".pi").unwrap_or(path);
-    let head = format!("from {path} {keyword}");
-    if star {
-        return format!("{head} *");
-    }
-    if names.is_empty() {
-        return head;
-    }
-    let single = format!("{head} {}", names.join(", "));
-    if names.len() > 2 || single.chars().count() > WRAP_COLUMN {
-        let mut wrapped = head;
-        wrapped.push('\n');
-        for (index, entry) in names.iter().enumerate() {
-            wrapped.push_str(&" ".repeat(INDENT));
-            wrapped.push_str(entry);
-            if index + 1 < names.len() {
-                wrapped.push(',');
-            }
-            wrapped.push('\n');
-        }
-        wrapped.pop();
-        wrapped
-    } else {
-        single
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Ambiguous references
 // ---------------------------------------------------------------------------
@@ -618,6 +429,7 @@ fn render_from(path: &str, keyword: &str, names: &[String], star: bool) -> Strin
 /// import, and the last import wins over earlier imports. Thus a reference can
 /// mean an item that its author did not intend. The editor shows this.
 /// The names that one module binds to more than one item.
+// piton: Lsp.features.referenceResolution
 fn module_ambiguities(
     compilation: &Compilation,
     index: &Index,
@@ -850,6 +662,7 @@ fn is_config_module(compilation: &Compilation, module: ModuleId) -> bool {
     is_config_file(&compilation.graph().get(module).path)
 }
 
+// piton: Lsp.features.unusedSymbolDetection
 fn unused(
     compilation: &Compilation,
     index: &Index,
@@ -1005,6 +818,7 @@ fn target_of(symbol: Symbol) -> Target {
 ///
 /// A child cannot declare an inherited constraint again (the compiler gives
 /// an error). Thus a constraint on the declaration is no reason to keep it.
+// piton: Lsp.features.duplicateRedundantDefinitionDetection
 fn redundant(compilation: &Compilation, out: &mut Vec<Diagnostic>) {
     for def in &compilation.store().anchors {
         let path = compilation.graph().get(def.module).path.clone();
@@ -1125,6 +939,7 @@ struct Composer<'a, 'b> {
     path: PathBuf,
 }
 
+// piton: Lsp.features.compositionResolution
 fn compositions(compilation: &Compilation, analysis: &mut Analysis) {
     let mut composer = Composer {
         compilation,
@@ -1679,6 +1494,7 @@ fn composition_edges(compilation: &Compilation, analysis: &mut Analysis) {
 /// keystroke. Thus it does not render all modules. A request renders only the
 /// modules whose output holds a declaration of its file. The maps stay for
 /// the life of the compilation.
+// piton: Lsp.features.sourceToOutputMapping
 #[derive(Debug, Default)]
 struct RendererMaps {
     /// The output settings. `None` when the build writes no renderer output.
@@ -2198,6 +2014,7 @@ impl OutputOrigins {
 
 /// Plan diagnostics go on the configuration. The editor does not examine that
 /// construct. When the plan names an origin, the diagnostic goes on that anchor.
+// piton: Lsp.features.diagnostics
 fn place_belay(compilation: &Compilation, mut diagnostic: Diagnostic) -> Diagnostic {
     let Some(origin) = diagnostic.origin.clone() else {
         return diagnostic;
@@ -2244,18 +2061,6 @@ fn file_name(path: &Path) -> String {
         .and_then(|name| name.to_str())
         .unwrap_or("output")
         .to_string()
-}
-
-fn line_span(text: &str, span: Span) -> Span {
-    let start = text[..span.start.min(text.len())]
-        .rfind('\n')
-        .map(|index| index + 1)
-        .unwrap_or(0);
-    let end = text[span.end.min(text.len())..]
-        .find('\n')
-        .map(|index| span.end + index + 1)
-        .unwrap_or(text.len());
-    Span::new(start, end)
 }
 
 fn paths_match(left: &Path, right: &Path) -> bool {

@@ -233,7 +233,7 @@ pub fn acknowledge(targets: &[String], expect: Option<&str>, all: bool) -> u8 {
 }
 
 pub fn mcp(allow_writes: bool) -> u8 {
-    let server = piton_dev::mcp::Server::new(&here(), allow_writes);
+    let server = piton_dev::mcp::Server::new(&here(), allow_writes, crate::VERSION);
     let stdin = std::io::stdin();
     match server.serve(stdin.lock(), std::io::stdout()) {
         Ok(()) => EXIT_SUCCESS,
@@ -269,9 +269,9 @@ pub fn source(action: &str, arguments: &[String], limit: usize) -> u8 {
             }
             out
         }),
-        ("symbol", [file, name]) => index
-            .symbol_source(&path(file), name)
-            .map(|(symbol, text)| piton_source::index::numbered(&text, symbol.line, symbol.end_line)),
+        // piton: Source.description
+        // The index gives the source of the symbol with its line numbers.
+        ("symbol", [file, name]) => index.symbol_source(&path(file), name).map(|(_, text)| text),
         ("find", [name]) => {
             let found = index.find(name, None, limit);
             Ok(found

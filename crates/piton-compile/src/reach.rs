@@ -15,6 +15,7 @@ use crate::store::{Symbol, VariableId};
 use crate::Compilation;
 
 /// The kinds of edge the traversal follows.
+// piton: Reach.traverse
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EdgeKind {
     Import,
@@ -35,6 +36,7 @@ impl EdgeKind {
 }
 
 /// One reachable anchor and the path that found it.
+// piton: Reach.report
 #[derive(Debug, Clone)]
 pub struct Reached {
     pub anchor: AnchorId,
@@ -85,6 +87,7 @@ impl Reachability {
 
     /// All unreachable anchors. These are the loaded anchors that the walk did
     /// not reach, and the anchors in files that no module imports.
+    // piton: Reach.summary
     pub fn unreachable_anchors(&self) -> usize {
         self.unreachable.len() + self.unloaded_anchors()
     }
@@ -92,6 +95,7 @@ impl Reachability {
     /// Removes each item below `tethers/` from the result. The anchors, the
     /// modules and the counts then describe only the source of the project.
     /// `piton reach` does this when the user does not give `--include-tethers`.
+    // piton: Reach.tethers
     pub fn without_tethers(mut self, compilation: &Compilation) -> Self {
         let tethers = Tethers::of(compilation);
         let graph = &compilation.resolution.graph;
@@ -113,6 +117,7 @@ impl Reachability {
     /// Adds the files below `tethers/` that no module imports. The usual walk
     /// of the source root skips `tethers/`. `piton reach --include-tethers`
     /// calls this.
+    // piton: Reach.tethers
     pub fn with_unloaded_tethers(mut self, compilation: &Compilation) -> Self {
         let directory = compilation.project.root.join(crate::packages::TETHERS);
         for path in crate::module::sources(&directory) {
@@ -184,6 +189,7 @@ pub fn from_entry_with_imports(compilation: &Compilation) -> Reachability {
 
 /// The same as [`from_entry_with_imports`], but with `extra` roots in addition
 /// to the exports of the entry. These are the anchors that plugins reach.
+// piton: Reach.plugins
 pub fn from_entry_with_imports_and(compilation: &Compilation, extra: &[AnchorId]) -> Reachability {
     let mut roots = compilation.entry_exports();
     add_roots(&mut roots, extra);
@@ -305,6 +311,7 @@ fn walk(
 /// that declares `PURPOSE`. A read of a variable is also composition. Its
 /// module holds a reached item. The walk then reaches all that the variable
 /// embeds or reads. A read of a property of another anchor composes that anchor.
+// piton: Reach.composition
 fn read_targets(
     compilation: &Compilation,
     anchor: AnchorId,
@@ -532,6 +539,7 @@ pub fn unloaded_sources(compilation: &Compilation) -> Vec<PathBuf> {
     crate::module::sources(&compilation.project.source_root)
         .into_iter()
         .filter(|path| compilation.graph().id_for(path).is_none())
+        // piton: Reach.configuration
         // The compiler reads the configuration, but no module imports it. It is
         // never part of the graph of the specbase, and it is never unused.
         .filter(|path| {

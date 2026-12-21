@@ -212,6 +212,7 @@ pub fn find_config(start: &Path) -> Option<PathBuf> {
 
 /// Loads a project from a given configuration path. Without such a path,
 /// it loads the configuration in `start`.
+// piton: ProjectConfig.description
 pub fn load(start: &Path, explicit: Option<&Path>) -> (Project, DiagnosticSink) {
     let mut diagnostics = DiagnosticSink::new();
     let config_path = match explicit {
@@ -368,6 +369,7 @@ pub fn load(start: &Path, explicit: Option<&Path>) -> (Project, DiagnosticSink) 
         }
     }
 
+    // piton: ProjectConfig.plugins
     let mut plugins = Vec::new();
     if let Some(list) = properties.get("plugins").filter(|list| !matches!(list, Value::Null)) {
         for item in list.as_list_items() {
@@ -534,6 +536,7 @@ impl piton_core::AnchorView for OutcomeView<'_> {
 /// is its `name`, if it has one. If not, the install name is its anchor name.
 /// Thus a package can have a name that an anchor cannot have, like
 /// `my-package`.
+// piton: Package.description
 fn read_package(
     resolution: &resolve::Resolution,
     outcome: &eval::Outcome,

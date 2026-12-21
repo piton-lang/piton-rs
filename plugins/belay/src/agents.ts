@@ -1,5 +1,5 @@
-// This module knows the agentic tools: Claude Code, Codex, OpenCode and Muse
-// Code.
+// This module knows the agentic tools: Claude Code, Codex, OpenCode, Muse
+// Code and the Antigravity CLI.
 //
 // Each tool gets a fluency prompt. The prompt is a short primer about the
 // project, then the Piton fluency reference. The reference is the
@@ -43,6 +43,15 @@ function codexModels(output: string): string[] {
   }
 }
 
+/** The first column of each line that has a tab, like `id\tName`. */
+function modelColumns(output: string): string[] {
+  return output
+    .split("\n")
+    .filter((line) => line.includes("\t"))
+    .map((line) => line.split("\t")[0].trim())
+    .filter((id) => id !== "");
+}
+
 /** One model on each line, like `provider/model`. */
 function modelLines(output: string): string[] {
   return output
@@ -51,6 +60,7 @@ function modelLines(output: string): string[] {
     .filter((line) => /^[^\s]+\/[^\s]+$/.test(line));
 }
 
+// piton: AgentCli.models.sources
 export const TOOLS: Tool[] = [
   {
     name: "claude",
@@ -94,6 +104,18 @@ export const TOOLS: Tool[] = [
     // Muse has no command that lists its catalog. Its help names this one.
     models: { fixed: ["muse-spark-1.3"] },
   },
+  {
+    name: "agy",
+    program: "agy",
+    target: "antigravity",
+    plainSubcommands: [
+      "acp", "agent", "agents", "agentview", "changelog", "conversations", "help", "install", "login",
+      "logout", "mic-serve", "mcp", "models", "plugin", "plugins", "remote-control", "server", "update",
+      "usage",
+    ],
+    promptedSubcommand: null,
+    models: { command: ["models"], parse: modelColumns },
+  },
 ];
 
 /** The tool with this name, or null. */
@@ -124,6 +146,7 @@ export const DEFAULT_MODEL = "Default model";
  * with the tool's default first. Elsewhere they are listed in a note, and the
  * tool uses its default. Gives null for the default, or undefined when the
  * user cancelled the menu. */
+// piton: AgentCli.models.listing
 export async function pickModel(ctx: Context, chosen: Tool): Promise<string | null | undefined> {
   const offered = await models(ctx, chosen);
   if (ctx.terminal.stdin && ctx.terminal.stdout && offered.length > 0) {
@@ -145,6 +168,7 @@ export function noteModels(ctx: Context, chosen: Tool, offered: string[]): void 
 }
 
 /** The models of `offered` that contain `search`, ignoring case. */
+// piton: AgentCli.models.search
 export function searchModels(offered: string[], search: string): string[] {
   const needle = search.toLowerCase();
   return offered.filter((model) => model.toLowerCase().includes(needle));
@@ -156,6 +180,7 @@ export function searchModels(offered: string[], search: string): string[] {
  * printed, one on each line, or every model when none contain it, and
  * nothing starts. An empty value prints every model. A tool that lists no
  * models when a list was asked for is an error. */
+// piton: AgentCli.models.listOnly
 export async function modelFlag(ctx: Context, chosen: Tool, value: Json | undefined): Promise<{ model: string | null } | { exit: number }> {
   if (typeof value !== "string") return { model: null };
   const search = value.trim();
@@ -217,6 +242,7 @@ function configured(ctx: Context): Adapter[] {
  * the tool. The reference root is the root of the tool when a build wrote it.
  * In a shared project only the first adapter writes a reference tree, and
  * all tools link into that tree. */
+// piton: AgentCli.prompt
 export function layout(ctx: Context, chosen: Tool): { referenceRoot: string; instructionFile: string } {
   const own = adapterFor(chosen.target) ?? ADAPTERS[0];
   const adapters = configured(ctx);
@@ -241,6 +267,7 @@ function projectPrimer(ctx: Context, chosen: Tool): string {
 }
 
 /** The full fluency prompt for a tool: the primer, then the reference. */
+// piton: AgentCli.prompt
 export function fluency(ctx: Context, chosen: Tool): string {
   return `${projectPrimer(ctx, chosen)}\n\n${reference(ctx).trimEnd()}`;
 }
@@ -251,6 +278,7 @@ export function fluency(ctx: Context, chosen: Tool): string {
  * The pointer names the `piton-fluency` skill that the build wrote. When no
  * build wrote the skill, the pointer names a temporary file that holds the
  * reference. */
+// piton: AgentCli.shortPrompt
 export function pointer(ctx: Context, chosen: Tool): string {
   const skill = builtSkill(ctx, adapterFor(chosen.target));
   const path = skill ?? ctx.temporaryFile(reference(ctx), ".md");
@@ -265,9 +293,10 @@ export function pointer(ctx: Context, chosen: Tool): string {
 /** The text that a tool gets as its prompt, and the file that holds it when
  * the tool reads its prompt from a file.
  *
- * Claude and OpenCode read the full prompt from a temporary file. Codex and
- * Muse take the prompt as an argument, and the operating system limits the
+ * Claude and OpenCode read the full prompt from a temporary file. Codex, Muse
+ * and agy take the prompt as an argument, and the operating system limits the
  * size of one argument. Thus they get the short prompt. */
+// piton: AgentCli.shortPrompt
 export function prompt(ctx: Context, chosen: Tool): { text: string; file: string | null } {
   switch (chosen.name) {
     case "claude":
@@ -287,7 +316,10 @@ export function prompt(ctx: Context, chosen: Tool): { text: string; file: string
  * them. Claude appends the prompt file to the system prompt. Codex and Muse
  * take the short prompt as developer instructions. OpenCode reads the prompt
  * file as an instructions file. It runs a private server, because its server
- * reads the configuration from the environment. */
+ * reads the configuration from the environment. agy has no option that adds
+ * instructions, so the short prompt is its first message, before the message
+ * of the user. */
+// piton: AgentCli.launch
 export function launch(
   ctx: Context,
   chosen: Tool,
@@ -312,10 +344,22 @@ export function launch(
     case "muse":
       options = ["-c", `run.developer_prompt=${JSON.stringify(prompt)}`];
       break;
+    case "agy": {
+      const given = args.indexOf("-i");
+      if (given >= 0 && given + 1 < args.length) {
+        args = [...args];
+        args[given + 1] = `${prompt}\n\n${args[given + 1]}`;
+        options = [];
+      } else {
+        options = ["-i", prompt];
+      }
+      break;
+    }
     default:
       throw new Error(`no launcher for \`${chosen.name}\``);
   }
   if (model !== null) options = [...options, ...modelOptions(ctx, chosen, model)];
+  // piton: AgentCli.launch.subcommands
   const first = args[0];
   if (first !== undefined && chosen.plainSubcommands.includes(first)) return { args, env };
   if (first !== undefined && first === chosen.promptedSubcommand) {
@@ -326,16 +370,20 @@ export function launch(
 
 /** The options that select a model. Codex takes it as a configuration value,
  * which every Codex subcommand reads; the others take --model. */
+// piton: AgentCli.models
 export function modelOptions(ctx: Context, chosen: Tool, model: string): string[] {
   return chosen.name === "codex" ? ["-c", `model=${ctx.encode("tomlString", model)}`] : ["--model", model];
 }
 
 /** The arguments that give a tool its first message from the user. */
 function firstMessageArgs(chosen: Tool, message: string): string[] {
-  return chosen.name === "opencode" ? ["--prompt", message] : [message];
+  if (chosen.name === "opencode") return ["--prompt", message];
+  if (chosen.name === "agy") return ["-i", message];
+  return [message];
 }
 
 /** `piton agent`: starts a tool with Piton fluency. */
+// piton: AgentCli
 export async function agentCommand(ctx: Context, args: Record<string, Json>): Promise<number> {
   const name = typeof args.agent === "string" ? args.agent : "claude";
   const chosen = tool(name);
@@ -353,6 +401,7 @@ export async function agentCommand(ctx: Context, args: Record<string, Json>): Pr
     ctx.stdout(`${fluency(ctx, chosen)}\n`);
     return 0;
   }
+  // piton: AgentCli.errors
   if (!ctx.onPath(chosen.program)) {
     ctx.report.error(
       `\`${chosen.program}\` is not on PATH; install it or print the prompt with \`piton agent ${name} --print-fluency\``,
@@ -378,6 +427,7 @@ export async function agentCommand(ctx: Context, args: Record<string, Json>): Pr
 
 /** What other plugins use: the tools, and the fluency prompt of each. Each
  * function runs with the capabilities of this plugin. */
+// piton: BelayPlugin.exports
 export function agentsExport(ctx: Context) {
   return {
     list: () => TOOLS.map(({ name, program, target }) => ({ name, program, target })),
@@ -387,7 +437,7 @@ export function agentsExport(ctx: Context) {
       return fluency(ctx, chosen);
     },
     /** The prompt of a tool: the text, and the file that holds it when the
-     * tool reads its prompt from a file. Codex and Muse get the short prompt
+     * tool reads its prompt from a file. Codex, Muse and agy get the short prompt
      * that points to the reference. */
     prompt: (name: string): { text: string; file: string | null } => {
       const chosen = tool(name);

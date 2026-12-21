@@ -27,4 +27,4 @@ The comparison of the requests of the user with the specification that the autho
 
 ## Implementation
 
-crates/piton-chat/src/coverage.rs
+crates/piton-chat-core/src/coverage.rs

@@ -9,6 +9,7 @@ What an import does with a behaviour that only the user can decide: the code, th
 - The declaration has the behaviour in its property `undecided` and not in its rules. The item says what is open, and what the software does until the decision. It stands without the state of the import.
 - The question names these declarations. The harness does not adopt a declaration of an open question that has no such item. A question about a document or a test alone names none.
 - An implementer builds what the item says for now, does not extend it, and names it as open in its report.
+- A difference of [CodeComparison](./CodeComparison.md#code-comparison) has no such item: the declaration keeps what it says, and the question names it.
 - The answer of the user removes the item. The declaration then says the decision as any other requirement.
 
 ## Weight
@@ -19,5 +20,5 @@ What an import does with a behaviour that only the user can decide: the code, th
 
 ## Implementation
 
-- crates/piton-chat/src/import/state.rs
-- crates/piton-chat/src/import/turn.rs
+- crates/piton-chat-core/src/import/state.rs
+- crates/piton-chat-core/src/import/turn.rs

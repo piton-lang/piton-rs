@@ -2186,28 +2186,77 @@ version = "0.3.0"
 dependencies = [
  "crossterm 0.28.1",
  "futures",
- "globset",
- "htmd",
  "libc",
+ "piton-chat-core",
  "piton-compile",
  "piton-dev",
- "piton-lsp",
+ "piton-query",
+ "piton-source",
+ "pulldown-cmark",
+ "ratatui",
+ "serde",
+ "serde_json",
+ "syntect",
+ "tokio",
+ "toml 1.2.3+spec-1.1.0",
+ "unicode-segmentation",
+ "unicode-width 0.2.0",
+ "url",
+]
+
+[[package]]
+name = "piton-chat-core"
+version = "0.3.0"
+dependencies = [
+ "futures",
+ "globset",
+ "libc",
+ "piton-build",
+ "piton-chat-provider",
+ "piton-chat-web",
+ "piton-compile",
+ "piton-dev",
  "piton-query",
  "piton-source",
  "piton-syntax",
- "pulldown-cmark",
- "ratatui",
  "regex",
  "reqwest",
  "serde",
  "serde_json",
  "similar",
- "syntect",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
  "toml_edit 0.25.19+spec-1.1.0",
  "unicode-segmentation",
  "unicode-width 0.2.0",
+ "url",
+]
+
+[[package]]
+name = "piton-chat-provider"
+version = "0.3.0"
+dependencies = [
+ "futures",
+ "piton-source",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "piton-chat-web"
+version = "0.3.0"
+dependencies = [
+ "htmd",
+ "piton-chat-provider",
+ "piton-source",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
  "url",
 ]
 
@@ -2221,6 +2270,7 @@ dependencies = [
  "globset",
  "inquire",
  "piton-chat",
+ "piton-chat-core",
  "piton-compile",
  "piton-core",
  "piton-dev",
@@ -2251,6 +2301,7 @@ version = "0.3.0"
 dependencies = [
  "indexmap",
  "serde",
+ "unicode-width 0.2.0",
 ]
 
 [[package]]

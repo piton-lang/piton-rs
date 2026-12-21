@@ -17,6 +17,8 @@ capabilities:
 ## Process
 
 The programs the plugin may run, by name, looked up on PATH. Only these can be started, and only these can be looked for on PATH. A program is named as it is run, so `claude` allows `claude` and nothing else.
+The host looks the program up on its own PATH, so the environment a plugin gives the program can't change which program runs. It refuses to set PATH, or a variable that loads code into a program, LD_* and DYLD_*, and an argument or a value that isn't text.
+Only a command the user ran starts a program. A hook runs while checking a project and in the editor, so it can't.
 
 ## Files
 

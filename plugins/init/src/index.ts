@@ -31,6 +31,7 @@ class Cancelled extends Error {}
 /** Thrown once an error is reported; init then writes nothing. */
 class Stopped extends Error {}
 
+// piton: Init.types
 const KINDS: { kind: Kind; description: string }[] = [
   { kind: "basic", description: "Plain Piton, compiled to JSON, YAML or Markdown" },
   { kind: "application", description: "An application's specification, with Belay to guide agents in its code" },
@@ -43,6 +44,7 @@ const DEFAULT_ADAPTER = "claude-code";
 const DEFAULT_CODE_ROOT = "src";
 const DEFAULT_INSTRUCTION_ROOT = `${SPEC_ROOT}/instructions`;
 
+// piton: Init
 function init(ctx: Context, args: Record<string, Json>): number {
   try {
     return start(ctx, args);
@@ -56,6 +58,7 @@ function init(ctx: Context, args: Record<string, Json>): number {
   }
 }
 
+// piton: Init.questions
 function start(ctx: Context, args: Record<string, Json>): number {
   const asking = ctx.terminal.stdin && ctx.terminal.stdout;
   const text = (key: string) => (typeof args[key] === "string" ? (args[key] as string) : null);
@@ -66,6 +69,7 @@ function start(ctx: Context, args: Record<string, Json>): number {
   };
 
   const directory = text("name") ?? (asking ? askName(ctx) : ".");
+  // piton: Init.name
   const name = ctx.directoryName(directory);
 
   // The type.
@@ -115,6 +119,7 @@ function start(ctx: Context, args: Record<string, Json>): number {
     }
   }
 
+  // piton: Init.testing
   // Tests.
   let testing = false;
   if (kind !== "basic") {
@@ -122,6 +127,7 @@ function start(ctx: Context, args: Record<string, Json>): number {
     testing = flag("testing") || (!flag("no-testing") && (!asking || confirm(ctx, `Set up piton test, judged against ${against}?`, true)));
   }
 
+  // piton: Init.crux
   // The crux skills.
   let crux = false;
   if (belay !== null) {
@@ -141,6 +147,7 @@ function start(ctx: Context, args: Record<string, Json>): number {
     }),
   ];
 
+  // piton: Init.safety
   const { existing } = ctx.scaffold(directory, written);
   if (existing.length > 0) {
     ctx.report.error(
@@ -150,6 +157,7 @@ function start(ctx: Context, args: Record<string, Json>): number {
     return 1;
   }
 
+  // piton: Init.tethering
   // A project that depends on packages has them tethered, so it builds
   // without another step.
   let untethered = false;
@@ -171,6 +179,7 @@ function start(ctx: Context, args: Record<string, Json>): number {
 }
 
 /** What the project was given, for the line saying it was created. */
+// piton: Init.output
 function described(answers: Answers): string {
   if (answers.renderer !== null) return `, compiled to ${answers.renderer}`;
   const extras: string[] = [];
@@ -216,6 +225,7 @@ function askBelay(ctx: Context, args: Record<string, Json>, asking: boolean, sto
 }
 
 /** A root from its argument, or asked for until it is one, or its default. */
+// piton: Init.roots
 function root(
   ctx: Context,
   given: Json | undefined,
@@ -255,6 +265,7 @@ function normalized(path: string): string | null {
 
 /** Asks for the project's name, which is the directory it is created in. An
  * empty answer creates it in the current directory. */
+// piton: Init.name
 function askName(ctx: Context): string {
   const answer = ctx.ask("Project name:", {
     help: "also the directory to create it in; leave empty for the current one",

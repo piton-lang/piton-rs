@@ -55,4 +55,4 @@ specificationOnly of the [ExecutionBrief](./ChatGuidance.md#execution-brief) cov
 
 ## Implementation
 
-crates/piton-chat/src/agent.rs
+crates/piton-chat-core/src/agent.rs

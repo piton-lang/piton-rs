@@ -23,7 +23,6 @@ The strategy for packages is managed vendored dependencies.  What that means is 
 - [Remove](../tooling/cli/package-management/Remove.md#remove)
 - [Tether](../tooling/cli/package-management/Tether.md#tether)
 - [Untether](../tooling/cli/package-management/Untether.md#untether)
-- [Update](../tooling/cli/package-management/Update.md#update)
 
 ## Locations
 
@@ -36,9 +35,9 @@ Cloning with git (tethering) should remove any traces of git; these are just pla
 
 ## Lock File
 
-.piton/tether.lock lives next to piton.config.pi. For each tethered package it keeps the URL, the commit, and a hash of the files. tether and update write it, and it gets committed with the project.
+.piton/tether.lock lives next to piton.config.pi. For each tethered package it keeps the URL, the commit, and a hash of the files. tether writes it, and it gets committed with the project.
 
 ## Conflict Resolution
 
-When a package is updated (or tethered or anything else), it should check the current status of the files against the lock file, and only if there are no differences can it update. If it appears that the package has been modified, the user should be informed of the problem and asked to untether, or to update with --force, which discards the edits and says so.
+When a package is updated (or tethered or anything else), it should check the current status of the files against the lock file, and only if there are no differences can it update. If it appears that the package has been modified, the user should be informed of the problem and asked to untether, or to reinstall with --force, which discards the edits and says so.
 Everything is checked before anything is written. A command that installs several packages resolves all of them first, and if any one fails or conflicts, none of them are placed. Two packages can't share a name: a second source publishing a name another package already has is an error, never a replacement.

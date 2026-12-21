@@ -51,3 +51,4 @@ anchor ChildAnchor extends OtherBase, MyAnchor:
 ```
 Note that the user-defined keyword will be the last anchor in the inheritance chain, and so it wins any collisions with what's in extends. So here ChildAnchor's description starts with “This is a description of my anchor”.
 You can't use a reserved word as a keyword.
+A keyword has one meaning in a file. Two anchors of one file can't declare the same keyword; that is a compiler error. A keyword that the file declares itself wins over one that `use` brings in, and of two `use` lines that bring in the same keyword, the later one wins.

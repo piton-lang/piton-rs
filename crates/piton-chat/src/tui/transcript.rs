@@ -13,7 +13,9 @@ use std::time::Instant;
 use ratatui::text::Line;
 use serde_json::Value;
 
-use crate::agent::{HandoffResult, HandoffScope};
+use piton_chat_core::agent::{HandoffResult, HandoffScope};
+use piton_chat_core::tools::ToolOutput;
+use piton_source::edit::FileChange;
 
 use super::entries::{self, Context};
 use super::text::plain;
@@ -50,6 +52,24 @@ pub struct Tool {
     /// The result that the model got.
     pub content: String,
     pub changes: Vec<piton_source::edit::FileChange>,
+}
+
+impl Tool {
+    pub fn new(id: String, name: String, input: Value, state: ToolState) -> Tool {
+        Tool {
+            id,
+            name,
+            input,
+            summary: String::new(),
+            state,
+            started: Instant::now(),
+            elapsed_ms: None,
+            output: Vec::new(),
+            output_total: 0,
+            content: String::new(),
+            changes: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -226,7 +246,15 @@ impl Transcript {
         *self = Transcript { follow: true, expand_all: self.expand_all, ..Default::default() };
     }
 
-    pub fn push(&mut self, body: Body, implementer: bool) -> usize {
+    pub fn push(&mut self, mut body: Body, implementer: bool) -> usize {
+        // piton: Chat.interface.composer
+        // A tab or a control character in a message or a notice must not
+        // break the screen.
+        if let Body::User { text, .. } | Body::Notice { text, .. } | Body::Markdown(text) | Body::Summary(text) = &mut body {
+            if let std::borrow::Cow::Owned(clean) = super::text::clean(text) {
+                *text = clean;
+            }
+        }
         // Related lines stay together: calls in a row, notices after calls,
         // and the work of the implementer under its handoff.
         let gap = match (self.entries.last(), &body) {
@@ -327,8 +355,9 @@ impl Transcript {
         }
     }
 
-    /// The lines of an entry, rendered when needed.
-    fn render(&mut self, index: usize, ctx: &Context) {
+    /// The lines of an entry, rendered when needed. It gives true when it
+    /// rendered them.
+    fn render(&mut self, index: usize, ctx: &Context) -> bool {
         let width = ctx.width;
         let expand_all = self.expand_all;
         let entry = &mut self.entries[index];
@@ -336,7 +365,7 @@ impl Transcript {
         if !entry.live() {
             if let Some((version, w, e, _)) = &entry.cache {
                 if *version == entry.version && *w == width && *e == expanded {
-                    return;
+                    return false;
                 }
             }
         }
@@ -354,6 +383,180 @@ impl Transcript {
             entries::render(entry, expanded, ctx, None)
         };
         entry.cache = Some((entry.version, width, expanded, lines));
+        true
+    }
+
+    /// The index of the last entry when it is an answer that streams.
+    fn streaming_assistant(&self) -> Option<usize> {
+        let index = self.entries.len().checked_sub(1)?;
+        match &self.entries[index].body {
+            Body::Assistant { streaming: true, .. } => Some(index),
+            _ => None,
+        }
+    }
+
+    /// Ends the answer that streams, and keeps its time of thought.
+    pub fn close_assistant(&mut self) {
+        if let Some(index) = self.streaming_assistant() {
+            if let Body::Assistant { streaming, think_started, think_ms, .. } = &mut self.entries[index].body {
+                *streaming = false;
+                if let (Some(start), None) = (think_started, &think_ms) {
+                    *think_ms = Some(start.elapsed().as_millis() as u64);
+                }
+            }
+            self.touch(index);
+        }
+    }
+
+    /// Adds a piece of the answer, in a new entry when none streams.
+    pub fn add_text(&mut self, piece: &str, implementer: bool) {
+        let index = match self.streaming_assistant() {
+            Some(index) => index,
+            None => self.push(Body::Assistant { text: String::new(), thinking: String::new(), streaming: true, think_started: None, think_ms: None }, implementer),
+        };
+        if let Body::Assistant { text, think_started, think_ms, .. } = &mut self.entries[index].body {
+            if let (Some(start), None) = (think_started, &think_ms) {
+                *think_ms = Some(start.elapsed().as_millis() as u64);
+            }
+            text.push_str(piece);
+        }
+        self.touch(index);
+    }
+
+    /// Adds a piece of the thought, in a new entry when none streams.
+    pub fn add_thinking(&mut self, piece: &str, implementer: bool) {
+        let index = match self.streaming_assistant() {
+            Some(index) => index,
+            None => self.push(Body::Assistant { text: String::new(), thinking: String::new(), streaming: true, think_started: Some(Instant::now()), think_ms: None }, implementer),
+        };
+        if let Body::Assistant { thinking, think_started, .. } = &mut self.entries[index].body {
+            think_started.get_or_insert_with(Instant::now);
+            thinking.push_str(piece);
+        }
+        self.touch(index);
+    }
+
+    /// Counts the bytes of the input of a call that streams.
+    pub fn tool_bytes(&mut self, id: &str, bytes: usize) {
+        if let Some((index, tool)) = self.tool_mut(id) {
+            if let ToolState::Streaming { bytes: total } = &mut tool.state {
+                *total += bytes;
+            }
+            self.touch(index);
+        }
+    }
+
+    /// A call starts with its whole input.
+    pub fn tool_running(&mut self, id: String, name: String, input: Value, implementer: bool) {
+        if self.tool_mut(&id).is_none() {
+            self.add_tool(Tool::new(id.clone(), name, input.clone(), ToolState::Running), implementer);
+        }
+        if let Some((index, tool)) = self.tool_mut(&id) {
+            tool.input = input;
+            tool.state = ToolState::Running;
+            tool.started = Instant::now();
+            self.touch(index);
+        }
+    }
+
+    /// Adds a line of output to the command that runs.
+    pub fn command_line(&mut self, line: String) {
+        if let Some((index, tool)) = self.running_command() {
+            tool.output.push(line);
+            tool.output_total += 1;
+            if tool.output.len() > 600 {
+                tool.output.drain(..200);
+            }
+            self.touch(index);
+        }
+    }
+
+    /// A call ends with its result.
+    pub fn tool_done(&mut self, id: &str, output: ToolOutput) {
+        if let Some((index, tool)) = self.tool_mut(id) {
+            tool.summary = output.summary.clone();
+            let denied = output.is_error && (output.content.starts_with("The user did not permit") || output.content.starts_with("Not permitted"));
+            tool.state = if denied {
+                ToolState::Denied
+            } else if output.is_error {
+                ToolState::Failed
+            } else {
+                ToolState::Done
+            };
+            tool.elapsed_ms = Some(tool.started.elapsed().as_millis() as u64);
+            let command = matches!(tool.name.as_str(), "run" | "process");
+            if !command || tool.output.is_empty() {
+                let lines: Vec<String> = output.content.lines().map(str::to_string).collect();
+                tool.output_total = lines.len();
+                let skip = lines.len().saturating_sub(600);
+                tool.output = lines[skip..].to_vec();
+            }
+            tool.content = output.content;
+            tool.changes = output.changes;
+            self.touch(index);
+        }
+    }
+
+    // piton: Chat.specificationFirst.formatting
+    /// The last edit of each file gets the formatted text, so that /undo
+    /// accepts it.
+    pub fn formatted(&mut self, files: Vec<FileChange>) {
+        for file in files {
+            let edits = self.entries.iter_mut().rev().filter_map(|e| if let Body::Tools(tools) = &mut e.body { Some(tools) } else { None });
+            let last = edits.flat_map(|tools| tools.iter_mut().rev()).flat_map(|t| t.changes.iter_mut()).find(|c| c.path == file.path);
+            if let Some(change) = last.filter(|c| c.after_revision == file.before_revision) {
+                change.after_revision = file.after_revision;
+            }
+        }
+    }
+
+    /// The open handoff ends with its result and its time.
+    pub fn end_handoff(&mut self, result: &HandoffResult) {
+        if let Some(index) = self.entries.iter().rposition(|e| matches!(e.body, Body::Handoff { result: None, .. })) {
+            if let Body::Handoff { result: slot, started, ms, .. } = &mut self.entries[index].body {
+                *ms = Some(started.elapsed().as_millis() as u64);
+                *slot = Some(result.clone());
+            }
+            self.touch(index);
+        }
+    }
+
+    /// The places of the applied edits of the conversation, in their order.
+    pub fn applied_edits(&self) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        for (index, entry) in self.entries.iter().enumerate() {
+            if let Body::Tools(tools) = &entry.body {
+                out.extend(tools.iter().enumerate().filter(|(_, t)| t.state == ToolState::Done && !t.changes.is_empty()).map(|(place, _)| (index, place)));
+            }
+        }
+        out
+    }
+
+    /// The changes of the calls at the places.
+    pub fn changes_of(&self, calls: &[(usize, usize)]) -> Vec<FileChange> {
+        let mut out = Vec::new();
+        for (index, place) in calls {
+            if let Some(Body::Tools(tools)) = self.entries.get(*index).map(|e| &e.body) {
+                out.extend(tools.get(*place).into_iter().flat_map(|t| t.changes.iter().cloned()));
+            }
+        }
+        out
+    }
+
+    /// Removes the last message of the user that the model did not get.
+    /// It gives true when there was one.
+    pub fn withdraw_message(&mut self) -> bool {
+        let Some(index) = self.entries.iter().rposition(|e| matches!(e.body, Body::User { steered: false, .. })) else { return false };
+        self.entries.remove(index);
+        let entries = std::mem::take(&mut self.entries);
+        let expand = self.expand_all;
+        self.clear();
+        self.expand_all = expand;
+        for entry in entries {
+            let index = self.push(entry.body, entry.implementer);
+            self.entries[index].expanded = entry.expanded;
+        }
+        true
     }
 
     /// Renders what changed and computes the offsets for a width.
@@ -363,12 +566,16 @@ impl Transcript {
         }
         self.offsets.clear();
         let mut total = 0;
+        let mut changed = Vec::new();
         for index in 0..self.entries.len() {
-            self.render(index, ctx);
+            if self.render(index, ctx) {
+                changed.push(index);
+            }
             self.offsets.push(total);
             total += self.entries[index].cache.as_ref().map(|c| c.3.len()).unwrap_or(0);
         }
         self.total = total;
+        self.refind(&changed);
     }
 
     pub fn total(&self) -> usize {
@@ -460,6 +667,32 @@ impl Transcript {
         (below, new.min(below))
     }
 
+    // piton: Chat.interface.conversation
+    /// Finds the query again in the entries that rendered again, such as
+    /// after a resize, an expansion or new output. The current match stays.
+    fn refind(&mut self, changed: &[usize]) {
+        let Some(search) = &mut self.search else { return };
+        if changed.is_empty() || search.query.is_empty() {
+            return;
+        }
+        let current = search.matches.get(search.current).copied();
+        let query = search.query.to_lowercase();
+        search.matches.retain(|(entry, _)| changed.binary_search(entry).is_err() && *entry < self.entries.len());
+        for &index in changed {
+            let Some(cache) = &self.entries[index].cache else { continue };
+            for (line_index, line) in cache.3.iter().enumerate() {
+                if plain(line).to_lowercase().contains(&query) {
+                    search.matches.push((index, line_index));
+                }
+            }
+        }
+        search.matches.sort_unstable();
+        search.current = match current {
+            Some(current) => search.matches.iter().position(|m| *m >= current).unwrap_or(search.matches.len()).min(search.matches.len().saturating_sub(1)),
+            None => search.matches.len().saturating_sub(1),
+        };
+    }
+
     /// Finds the query in the rendered text.
     pub fn find(&mut self) {
         let Some(search) = &mut self.search else { return };
@@ -492,26 +725,26 @@ impl Transcript {
         for line in start.0..=end.0 {
             let Some((entry, at)) = self.locate(line) else { break };
             let text = plain(&self.lines(entry)[at]);
-            let chars: Vec<char> = text.chars().collect();
             let a = if line == start.0 { column_index(&text, start.1) } else { 0 };
-            let b = if line == end.0 { column_index(&text, end.1 + 1) } else { chars.len() };
-            out.push(chars[a.min(chars.len())..b.min(chars.len()).max(a.min(chars.len()))].iter().collect::<String>().trim_end().to_string());
+            let b = if line == end.0 { column_index(&text, end.1 + 1) } else { text.len() };
+            out.push(text[a..b.max(a)].trim_end().to_string());
         }
         out.join("\n")
     }
 }
 
-/// The index of the character at a display column.
+/// The byte offset of the grapheme at a display column. Columns count
+/// graphemes, as the wrap of the lines does.
 pub fn column_index(text: &str, column: usize) -> usize {
     let mut used = 0;
-    for (index, c) in text.chars().enumerate() {
-        let w = unicode_width::UnicodeWidthChar::width(c).unwrap_or(0);
+    for (index, g) in unicode_segmentation::UnicodeSegmentation::grapheme_indices(text, true) {
+        let w = super::text::width(g);
         if used + w > column {
             return index;
         }
         used += w;
     }
-    text.chars().count()
+    text.len()
 }
 
 #[cfg(test)]
@@ -520,7 +753,7 @@ mod tests {
     use crate::tui::theme::Theme;
 
     fn ctx(theme: &Theme, width: usize) -> Context<'_> {
-        Context { theme, width, appearance: crate::config::Appearance::default() }
+        Context { theme, width, appearance: piton_chat_core::config::Appearance::default() }
     }
 
     fn filled(n: usize) -> Transcript {
@@ -565,6 +798,32 @@ mod tests {
         t.layout(&ctx(&theme, 30));
         let (after, _) = t.locate(t.top(10)).unwrap();
         assert_eq!(entry, after);
+    }
+
+    // piton: Chat.interface.conversation
+    #[test]
+    fn search_matches_follow_new_output_and_expansion() {
+        let theme = Theme::plain();
+        let mut t = filled(3);
+        t.layout(&ctx(&theme, 40));
+        t.search = Some(Search { query: "line".into(), ..Default::default() });
+        t.find();
+        assert_eq!(t.search.as_ref().unwrap().matches.len(), 3);
+        t.search.as_mut().unwrap().current = 1;
+        let current = t.search.as_ref().unwrap().matches[1];
+        // New output after the search shows as a match without a new query.
+        t.push(Body::Notice { text: "line 3".into(), level: Level::Info }, false);
+        t.layout(&ctx(&theme, 40));
+        let search = t.search.as_ref().unwrap();
+        assert_eq!(search.matches.len(), 4);
+        assert_eq!(search.matches[search.current], current, "the current match stays");
+        // A change of an entry finds it again too.
+        if let Body::Notice { text, .. } = &mut t.entries[0].body {
+            *text = "gone".into();
+        }
+        t.touch(0);
+        t.layout(&ctx(&theme, 40));
+        assert_eq!(t.search.as_ref().unwrap().matches.len(), 3);
     }
 
     #[test]

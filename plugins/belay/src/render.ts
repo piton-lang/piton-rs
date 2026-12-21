@@ -22,12 +22,14 @@ export function body(primary: string, remainder: string): string {
 
 /** The introduction of an agent: `You are a`, then the role, as the
  * specification words it. */
+// piton: AgentBehavior
 export function roleIntroduction(role: string): string {
   return `You are a ${trim(role)}`;
 }
 
 /** The discovery description of a skill: the description, then `Use when`
  * and the `useWhen` text, with single spaces between them. */
+// piton: SkillBehavior
 export function discoveryDescription(description: string, useWhen: string): string {
   const parts = [trim(description), isBlank(useWhen) ? "" : `Use when ${trim(useWhen)}`];
   return parts.filter((part) => part !== "").join(" ");

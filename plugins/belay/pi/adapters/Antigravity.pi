@@ -1,0 +1,97 @@
+from ./Adapter import Adapter
+
+// Native format sources, checked 2026-12-21 against Antigravity CLI 1.6.1:
+// https://antigravity.google/docs/rules/
+// https://antigravity.google/docs/skills/
+// https://antigravity.google/docs/subagents/
+// https://antigravity.google/docs/customization-discovery/
+// https://antigravity.google/docs/migration/workflows-to-skills/
+export anchor AntigravityAdapter extends Adapter:
+    description:
+        Compile Belay constructs into project-local Google Antigravity
+        artifacts, which its CLI, agy, reads.
+    targetId: antigravity
+    instructionFile: AGENTS.md
+    referenceRoot: .agents/reference
+    documentationChecked: 2026-12-21
+
+    instruction:
+        output:
+            AGENTS.md at the project root for a project instruction or the root
+            scope; a glob rule for any other scope
+        format: Markdown
+        loading:
+            Antigravity reads AGENTS.md in the workspace folder and its parents
+            up to the repository root, never in a subfolder below the workspace.
+        scopedRule:
+            output:
+                .agents/rules/<scope>.md, the scope path with each hyphen
+                doubled and each slash as one hyphen, so no two scopes share a
+                rule
+            metadata:
+                trigger: glob
+                globs: The scope path followed by /**
+            description:
+                Antigravity applies a glob rule when the agent works on a
+                matching file, so the scope holds without nested loading.
+        ruleByteLimit:
+            Antigravity reads at most 24,000 bytes of one rule file, so a larger
+            rule is an error.
+
+    skill:
+        output: .agents/skills/<name>/SKILL.md
+        format: Markdown with YAML frontmatter
+        metadata:
+            name: Normalized construct name
+            description: Description followed by Use when and useWhen
+        body: Prompt followed by serialized additional content
+        rules:
+            - Always write a description; Antigravity requires one.
+        discovery:
+            Antigravity discovers the project skills in .agents/skills, where
+            Codex and Muse write theirs. Of tools that discover each other's
+            skill directory, the adapter listed first writes the skills, and the
+            other links to them.
+
+    command:
+        support: unsupported
+        description:
+            Antigravity offers every skill as a slash command that the model can
+            also select, and its workflows are deprecated. A command keeps its
+            activation nowhere, so Antigravity gets no file for it and the build
+            warns with unsupported-construct. A reference to a command links to
+            the command of another enabled adapter, or else to its reference
+            document.
+        discoveredCommands:
+            Antigravity does not honour disable-model-invocation or the Codex
+            policy file. The command skills Codex and Muse write in
+            .agents/skills are an error with Antigravity enabled beside them,
+            unless crossDiscovery is set.
+
+    agent:
+        output: .agents/agents/<name>.md
+        format: Markdown with YAML frontmatter
+        metadata:
+            name: Normalized construct name
+            description: Agent description
+            model: Explicit inherit, flash or pro when configured
+            tools: Explicit tool list when configured
+            commandExecutionPolicy:
+                Explicit off, auto, eager or sandbox when configured
+        body:
+            Role introduction followed by prompt and serialized additional
+            content
+
+    permissions:
+        description:
+            An agent's commandExecutionPolicy and tools are the native controls.
+            Generated guidance cannot change the mode the CLI runs in.
+
+    checks:
+        - A scoped instruction is a glob rule over its scope, not a nested
+            AGENTS.md.
+        - A rule over 24,000 bytes is an error.
+        - Every command is reported as unsupported, and no command file is
+            written.
+        - Command skills of other adapters in .agents/skills are an error unless
+            crossDiscovery is set.

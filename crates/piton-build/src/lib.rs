@@ -60,6 +60,33 @@ impl Export {
         load(source.as_ref(), Some(snapshot.as_ref()))
     }
 
+    /// Reads the snapshot first, and runs Piton only when it must.
+    ///
+    /// Piton runs when the PITON environment variable names it, or when the snapshot is missing
+    /// or stale. A refresh without PITON gives a Cargo warning with the cause and the program.
+    /// A fresh snapshot runs no program. A project that builds Piton itself uses this, because
+    /// the Piton on the path can be older than its specification.
+    // piton: CargoBuild.snapshot
+    pub fn load_snapshot_first(source: impl AsRef<Path>, snapshot: impl AsRef<Path>) -> Result<Export, Error> {
+        let (source, snapshot) = (source.as_ref(), snapshot.as_ref());
+        cargo("rerun-if-env-changed=PITON");
+        if std::env::var_os("PITON").is_some() {
+            return load(source, Some(snapshot));
+        }
+        let cause = match read_snapshot(source, &absolute(snapshot)) {
+            Ok(export) => return Ok(export),
+            Err(cause) => cause,
+        };
+        let export = load(source, Some(snapshot)).map_err(|error| {
+            // Without a program, the error already holds the cause.
+            if error.0.contains(&cause) { error } else { Error(format!("{cause}. The refresh with `piton` from the PATH failed: {error}")) }
+        })?;
+        cargo(&format!(
+            "warning={cause}. piton-build ran `piton` from the PATH and wrote the snapshot again. Commit it, or set PITON to choose the program."
+        ));
+        Ok(export)
+    }
+
     /// Loads the resolved exports of a Piton file without a snapshot. The build then needs Piton.
     pub fn load_without_snapshot(source: impl AsRef<Path>) -> Result<Export, Error> {
         load(source.as_ref(), None)
@@ -235,13 +262,12 @@ fn load(source: &Path, snapshot: Option<&Path>) -> Result<Export, Error> {
 /// The snapshot: the values, and each dependency with a fingerprint of its content.
 /// Paths are relative to the manifest directory, so that the file is the same in each checkout.
 fn snapshot_text(export: &Export) -> Result<String, Error> {
-    let root = base().canonicalize().unwrap_or_else(|_| base());
+    let root = real(&base());
     let mut dependencies = Vec::new();
     for path in &export.dependencies {
         let bytes = std::fs::read(path).map_err(|e| Error(format!("cannot read {}: {e}", path.display())))?;
-        let shown = path.strip_prefix(&root).unwrap_or(path);
         let mut entry = Map::new();
-        entry.insert("path".into(), Value::String(slashes(shown)));
+        entry.insert("path".into(), Value::String(slashes(&relative(&root, &real(path)))));
         entry.insert("fingerprint".into(), Value::String(fingerprint(&bytes)));
         dependencies.push(Value::Object(entry));
     }
@@ -255,30 +281,70 @@ fn snapshot_text(export: &Export) -> Result<String, Error> {
     Ok(text)
 }
 
+/// The path with symbolic links resolved, without the Windows verbatim prefix `\\?\`.
+/// The manifest directory and each dependency get the same form, so that one is a prefix of the other.
+fn real(path: &Path) -> PathBuf {
+    let Ok(resolved) = path.canonicalize() else {
+        return path.to_path_buf();
+    };
+    let text = resolved.to_string_lossy();
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{share}"))
+    } else if let Some(local) = text.strip_prefix(r"\\?\") {
+        PathBuf::from(local)
+    } else {
+        resolved
+    }
+}
+
+/// The path of `to` from the directory `from`, with `..` where `to` is outside it.
+/// Two paths without a shared root, such as two Windows drives, give `to` as it is.
+fn relative(from: &Path, to: &Path) -> PathBuf {
+    let from: Vec<_> = from.components().collect();
+    let to_parts: Vec<_> = to.components().collect();
+    let shared = from.iter().zip(&to_parts).take_while(|(a, b)| a == b).count();
+    if shared == 0 {
+        return to.to_path_buf();
+    }
+    let mut out = PathBuf::new();
+    for _ in shared..from.len() {
+        out.push("..");
+    }
+    for part in &to_parts[shared..] {
+        out.push(part.as_os_str());
+    }
+    out
+}
+
 fn from_snapshot(source: &Path, snapshot: &Path) -> Result<Export, Error> {
+    read_snapshot(source, snapshot).map_err(|cause| {
+        if cause.contains("cannot be read") && !snapshot.exists() {
+            Error(format!("Piton is not installed, and {cause}. Install Piton, or name the program in the PITON environment variable."))
+        } else {
+            Error(format!("{cause}. Install Piton and build again to refresh the snapshot, or name the program in the PITON environment variable."))
+        }
+    })
+}
+
+/// Reads a snapshot and checks the fingerprint of each dependency. The error is the cause, without a remedy.
+fn read_snapshot(source: &Path, snapshot: &Path) -> Result<Export, String> {
     cargo(&format!("rerun-if-changed={}", snapshot.display()));
-    let text = std::fs::read_to_string(snapshot).map_err(|e| {
-        Error(format!(
-            "Piton is not installed, and the snapshot {} cannot be read: {e}. Install Piton, or name the program in the PITON environment variable.",
-            snapshot.display()
-        ))
-    })?;
-    let stored: Value = serde_json::from_str(&text).map_err(|e| Error(format!("the snapshot {} is not valid: {e}", snapshot.display())))?;
-    let refresh = "Install Piton and build again to refresh the snapshot, or name the program in the PITON environment variable.";
+    let text = std::fs::read_to_string(snapshot).map_err(|e| format!("the snapshot {} cannot be read: {e}", snapshot.display()))?;
+    let stored: Value = serde_json::from_str(&text).map_err(|e| format!("the snapshot {} is not valid: {e}", snapshot.display()))?;
     let mut dependencies = Vec::new();
     for entry in stored.get("dependencies").and_then(Value::as_array).into_iter().flatten() {
         let (Some(path), Some(expected)) = (entry.get("path").and_then(Value::as_str), entry.get("fingerprint").and_then(Value::as_str)) else {
-            return Err(Error(format!("the snapshot {} has a dependency without a path or fingerprint", snapshot.display())));
+            return Err(format!("the snapshot {} has a dependency without a path or fingerprint", snapshot.display()));
         };
         let file = absolute(Path::new(path));
         cargo(&format!("rerun-if-changed={}", file.display()));
-        let bytes = std::fs::read(&file).map_err(|e| Error(format!("{path}, a dependency of the snapshot, cannot be read: {e}. {refresh}")))?;
+        let bytes = std::fs::read(&file).map_err(|e| format!("{path}, a dependency of the snapshot, cannot be read: {e}"))?;
         if fingerprint(&bytes) != expected {
-            return Err(Error(format!("{path} changed after the snapshot {} was made, so its values are stale. {refresh}", snapshot.display())));
+            return Err(format!("{path} changed after the snapshot {} was made, so its values are stale", snapshot.display()));
         }
         dependencies.push(file);
     }
-    let value = stored.get("value").cloned().ok_or_else(|| Error(format!("the snapshot {} has no value", snapshot.display())))?;
+    let value = stored.get("value").cloned().ok_or_else(|| format!("the snapshot {} has no value", snapshot.display()))?;
     Ok(Export { source: source.to_path_buf(), value, dependencies })
 }
 
@@ -287,9 +353,16 @@ fn slashes(path: &Path) -> String {
 }
 
 /// The 64-bit FNV-1a hash of the bytes, in hex. It finds a change, and it is not a security check.
+///
+/// The hash skips each carriage return before a line feed. Thus a checkout with CRLF line ends
+/// gives the same fingerprint as a checkout with LF line ends.
+// piton: CargoBuild.snapshot
 fn fingerprint(bytes: &[u8]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in bytes {
+    for (index, byte) in bytes.iter().enumerate() {
+        if *byte == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+            continue;
+        }
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
@@ -328,5 +401,53 @@ mod tests {
     fn fingerprints_differ_for_different_content() {
         assert_ne!(fingerprint(b"blue: #2F6BFF"), fingerprint(b"blue: #2F6BFE"));
         assert_eq!(fingerprint(b""), "fnv1a64:cbf29ce484222325");
+    }
+
+    #[test]
+    fn line_ends_do_not_change_a_fingerprint() {
+        assert_eq!(fingerprint(b"a: 1\r\nb: 2\r\n"), fingerprint(b"a: 1\nb: 2\n"));
+        assert_ne!(fingerprint(b"a: 1\r"), fingerprint(b"a: 1"));
+    }
+
+    #[test]
+    fn a_dependency_outside_the_manifest_directory_gets_a_relative_path() {
+        let workspace = Path::new("/work/space");
+        assert_eq!(relative(&workspace.join("app"), &workspace.join("spec/design.pi")), PathBuf::from("../spec/design.pi"));
+        assert_eq!(relative(&workspace.join("app"), &workspace.join("app/spec/a.pi")), PathBuf::from("spec/a.pi"));
+    }
+
+    #[test]
+    fn a_fresh_snapshot_runs_no_program_and_a_changed_dependency_is_stale() {
+        let dir = std::env::temp_dir().join(format!("piton-build-first-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // The source is not valid Piton, so a run of a program would fail.
+        let source = dir.join("limits.pi");
+        std::fs::write(&source, "export anchor Limits:\n    count:: number: {\n").unwrap();
+        let snapshot = dir.join("limits.json");
+        let data = Export { source: source.clone(), value: serde_json::json!({"Limits": {"count": 8}}), dependencies: vec![source.clone()] };
+        std::fs::write(&snapshot, snapshot_text(&data).unwrap()).unwrap();
+        assert_eq!(read_snapshot(&source, &snapshot).unwrap().number("Limits.count").unwrap(), 8.0);
+        if std::env::var_os("PITON").is_none() {
+            assert_eq!(Export::load_snapshot_first(&source, &snapshot).unwrap().number("Limits.count").unwrap(), 8.0);
+        }
+        std::fs::write(&source, "export anchor Limits:\n    count:: number: 9\n").unwrap();
+        let stale = read_snapshot(&source, &snapshot).err().unwrap();
+        assert!(stale.contains("stale") && !stale.contains("Install"), "{stale}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_snapshot_keeps_no_absolute_path() {
+        // The manifest directory of this crate is in a workspace. The dependency is outside it.
+        let outside = std::env::temp_dir().join(format!("piton-build-outside-{}.pi", std::process::id()));
+        std::fs::write(&outside, "export anchor A:\n    b: 1\n").unwrap();
+        let data = Export { source: "spec/design.pi".into(), value: Value::Null, dependencies: vec![outside.clone()] };
+        let text = snapshot_text(&data).unwrap();
+        let stored: Value = serde_json::from_str(&text).unwrap();
+        let path = stored["dependencies"][0]["path"].as_str().unwrap();
+        assert!(path.starts_with("../"), "{path}");
+        assert!(!Path::new(path).is_absolute(), "{path}");
+        assert_eq!(real(&absolute(Path::new(path))), real(&outside));
+        let _ = std::fs::remove_file(&outside);
     }
 }

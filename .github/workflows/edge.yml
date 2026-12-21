@@ -2,26 +2,28 @@
 # something is pushed to `main`.
 #
 # Versions: every build gets the next patch number. The major and minor come
-# from `Cargo.toml` (0.2 today) and the patch is the number of commits on
-# `main` since the commit that last changed that version. The commit that
-# changes it is X.Y.0, so builds go 0.2.0, 0.2.1, 0.2.2, ... It is worked out
-# here rather than committed back, so the same commit always gets the same
-# version and a failed build leaves no gap. To move to 0.3, change the
-# version in `Cargo.toml` to 0.3.0; that commit publishes 0.3.0 and the patch
+# from `Cargo.toml` (X.Y) and the patch is the number of commits on `main`
+# since the commit that last changed that version. The commit that changes it
+# is X.Y.0, so builds go X.Y.0, X.Y.1, X.Y.2, ... It is worked out here rather
+# than committed back, so the same commit always gets the same version and a
+# failed build leaves no gap. To move to the next minor version, change the
+# version in `Cargo.toml` to X.(Y+1).0; that commit publishes it and the patch
 # starts again from zero.
 #
-# Each build is its own release, `v0.2.N`, marked latest. It carries one
+# Each build is its own release, `vX.Y.N`, marked latest. It carries one
 # archive per platform, named with the version, holding a binary called
 # `piton` (`piton.exe` on Windows):
 #
-#   piton-edge-linux-x86_64-0.2.N.tar.gz
-#   piton-edge-macos-aarch64-0.2.N.zip
-#   piton-edge-macos-x86_64-0.2.N.zip
-#   piton-edge-windows-x86_64-0.2.N.zip
-#   piton-edge-vscode-0.2.N.vsix          (the VS Code extension)
+#   piton-edge-linux-x86_64-X.Y.N.tar.gz
+#   piton-edge-macos-aarch64-X.Y.N.zip
+#   piton-edge-macos-x86_64-X.Y.N.zip
+#   piton-edge-windows-x86_64-X.Y.N.zip
+#   piton-edge-vscode-X.Y.N.vsix          (the VS Code extension)
 #
 # `piton --version` prints the version it was released as. The tests run
-# first; nothing is published unless they pass.
+# first, on Linux and macOS, with a check of the project's own specification
+# and of the plugins' TypeScript. Each platform's binary checks the
+# specification before it is packaged. Nothing is published unless all pass.
 #
 # The macOS binaries are not signed or notarized yet. Clear the quarantine
 # flag after unzipping: `xattr -d com.apple.quarantine piton`.
@@ -67,7 +69,14 @@ jobs:
           echo "Building ${major_minor}.${patch}"
 
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # The macOS tests have not run in CI before. They report, but do not stop a
+    # release, until they pass once; then remove this line.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -84,6 +93,23 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --locked
+
+      # The project's own specification must check clean.
+      - name: Check the specification
+        run: cargo run --quiet --locked --package piton-cli -- check
+
+      - uses: denoland/setup-deno@v2
+        if: runner.os == 'Linux'
+        with:
+          deno-version: v2.x
+
+      # Piton transpiles the plugins without type checks, so CI checks them.
+      - name: Check the plugins
+        if: runner.os == 'Linux'
+        run: |
+          for plugin in plugins/*/; do
+            deno check --config "${plugin}tsconfig.json" "${plugin}src/index.ts"
+          done
 
   build:
     needs: [version, test]
@@ -132,6 +158,19 @@ jobs:
       - name: Build
         shell: bash
         run: cargo build --release --locked --package piton-cli --target "${{ matrix.target }}"
+
+      # Each binary must run on its platform and check the specification. The
+      # x86_64 macOS binary runs on the arm64 runner through Rosetta.
+      - name: Smoke test
+        shell: bash
+        run: |
+          if [[ "${{ matrix.target }}" == *windows* ]]; then
+            bin="target/${{ matrix.target }}/release/piton.exe"
+          else
+            bin="target/${{ matrix.target }}/release/piton"
+          fi
+          "$bin" --version
+          "$bin" check
 
       - name: Package
         shell: bash

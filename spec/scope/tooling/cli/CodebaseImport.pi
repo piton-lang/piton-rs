@@ -1,6 +1,7 @@
 use @piton/test
 
 from ./ChatGuidance import InstructionLibrary
+from ./CodeComparison import CodeComparison
 from ./ImportAdoption import ImportAdoption
 from ./ImportAnalysis import ImportAnalysis
 from ./ImportQuestions import ImportQuestions
@@ -30,6 +31,8 @@ export anchor CodebaseImport:
         - @{ImportAdoption} says what the specification keeps and how an import
             ends.
         - @{ImportQuestions} says what happens with a doubtful behaviour.
+        - @{CodeComparison} runs the same engine on a project that has a
+            specification, and checks the code that it covers.
     representations:
         - Source facts are reproducible observations, each with its place and
             the revision of its file.
@@ -74,7 +77,7 @@ export anchor CodebaseImport:
         Synchronization of code and specification, an import without a request,
         and a command outside Piton Chat.
     implementation:
-        - crates/piton-chat/src/import/mod.rs
+        - crates/piton-chat-core/src/import/mod.rs
 
 export test RunningImportExistingProjectAlreadyHead:
     expects:

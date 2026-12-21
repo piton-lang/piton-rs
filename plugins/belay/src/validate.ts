@@ -1,6 +1,6 @@
 // This module checks the complete plan before the host writes it.
 
-import { adapterFor, discovers, type Target } from "./adapters";
+import { adapterFor, discovers, needsConfiguredInstructions, type Target } from "./adapters";
 import { primaryProperties, type Construct } from "./constructs";
 import { type Diagnostic, error, warning } from "./diagnostics";
 import { data, type Draft, type Planned } from "./draft";
@@ -34,6 +34,7 @@ function fileSite(source: Source, options: Options, file: Planned): Site {
 }
 
 /** Runs the checks of the whole plan. */
+// piton: Adapter.multipleAdapters.requirements
 export function validate(source: Source, options: Options, draft: Draft): void {
   collisions(source, options, draft);
   names(source, options, draft);
@@ -41,6 +42,7 @@ export function validate(source: Source, options: Options, draft: Draft): void {
   descriptions(source, options, draft);
   crossDiscovery(source, options, draft);
 
+  // piton: BuildGuarantees
   // No file may leave the project root.
   for (const file of draft.files) {
     if (isAbsolute(file.path) || leavesUpward(file.path)) {
@@ -58,6 +60,7 @@ export function validate(source: Source, options: Options, draft: Draft): void {
  * acceptable when the artifacts are the same, and Belay writes the file one
  * time. In a shared project, the first target writes an instruction file
  * that several targets place, and the other tools read that file. */
+// piton: Adapter.paths.collisionPolicy
 function collisions(source: Source, options: Options, draft: Draft): void {
   const byPath = new Map<string, Planned[]>();
   for (const file of draft.files) {
@@ -102,6 +105,7 @@ function collisions(source: Source, options: Options, draft: Draft): void {
       );
     }
   }
+  // piton: Adapter.multipleAdapters.sharedInstructions
   // Belay writes shared guidance one time. The files are in the order of the
   // targets, so the copy of the first target stays.
   const seen = new Set<string>();
@@ -131,6 +135,7 @@ export function artifactName(file: Planned): string | null {
 }
 
 /** Generated names must obey the identity rules that all targets share. */
+// piton: Adapter.validation
 function names(source: Source, options: Options, draft: Draft): void {
   for (const file of draft.files) {
     const name = artifactName(file);
@@ -158,6 +163,7 @@ function names(source: Source, options: Options, draft: Draft): void {
 
 /** Each relative link that Belay wrote must point at a file of the plan, and
  * a fragment must name a heading of that file. */
+// piton: Adapter.validation
 function links(source: Source, options: Options, draft: Draft): void {
   const planned = new Set(draft.files.map((file) => file.path));
   const fragments = new Map<string, Set<string>>();
@@ -209,6 +215,7 @@ function links(source: Source, options: Options, draft: Draft): void {
 }
 
 /** A discovery description must fit the range that each target accepts. */
+// piton: OpenCodeAdapter.skill.rules
 function descriptions(source: Source, options: Options, draft: Draft): void {
   for (const file of draft.files) {
     if (file.kind !== "skill" && file.kind !== "command") continue;
@@ -234,6 +241,7 @@ function descriptions(source: Source, options: Options, draft: Draft): void {
 /** The skill permissions of OpenCode, from `opencode.json` or
  * `opencode.jsonc`, in order: each name pattern with `allow`, `ask` or
  * `deny`. One action for each skill is the pattern `*`. */
+// piton: OpenCodeAdapter.skill.discoveredCommands
 function opencodeSkillPermissions(source: Source): [string, string][] {
   for (const name of ["opencode.json", "opencode.jsonc"]) {
     const text = source.readText(join(source.project.root, name));
@@ -277,6 +285,7 @@ function denied(permissions: [string, string][], name: string): boolean {
 
 /** Separate files do not isolate the targets: OpenCode and Muse also
  * discover the skill directories of other adapters. */
+// piton: Adapter.multipleAdapters.discoveredCommands
 function crossDiscovery(source: Source, options: Options, draft: Draft): void {
   const configSite = options.crossDiscoverySite;
   const permissions = opencodeSkillPermissions(source);
@@ -300,7 +309,11 @@ function crossDiscovery(source: Source, options: Options, draft: Draft): void {
             `${discoverer.anchorName} also discovers \`${file.path}\`, which ${file.target} generates for the command \`${file.origin}\`; it would be offered there as an ordinary skill, changing when \`${name}\` activates`,
             configSite,
             {
-              help: 'hide the command skills from OpenCode with `"permission": {"skill": {"x-*": "deny"}}` in opencode.json; or set `crossDiscovery: separate` in the belay-config if each tool gets only its own tree, or `crossDiscovery: allow` to accept the change',
+              help:
+                (discoverer.id === "opencode"
+                  ? 'hide the command skills from OpenCode with `"permission": {"skill": {"x-*": "deny"}}` in opencode.json; or set'
+                  : `${discoverer.anchorName} cannot hide a skill; set`) +
+                " `crossDiscovery: separate` in the belay-config if each tool gets only its own tree, or `crossDiscovery: allow` to accept the change",
             },
           ),
         );
@@ -338,6 +351,7 @@ function crossDiscovery(source: Source, options: Options, draft: Draft): void {
 
 /** A file at a planned path that the last build did not record belongs to
  * someone else. Belay does not overwrite it. */
+// piton: BuildGuarantees
 export function ownership(source: Source, options: Options, draft: Draft): void {
   const root = source.project.root;
   const previous = new Set(stringArray(source.readText(join(root, MANIFEST)) ?? "", "generated"));
@@ -361,7 +375,7 @@ export function instructionFiles(source: Source, target: Target, files: Planned[
   const planned = new Map<string, number>();
   for (const file of instructions) planned.set(clean(directory(file.path)), byteLength(file.contents));
   const opencodeInstructions: string[] = [];
-  if (!target.base.loadsNestedInstructions) {
+  if (needsConfiguredInstructions(target)) {
     for (const name of ["opencode.json", "opencode.jsonc"]) {
       const text = source.readText(join(root, name));
       if (text !== null) opencodeInstructions.push(...stringArray(text, "instructions"));
@@ -372,6 +386,7 @@ export function instructionFiles(source: Source, target: Target, files: Planned[
     const scope = directory(file.path);
     const site: Site = file.anchors.length > 0 ? source.anchorSite(file.anchors[0]) : { file: file.path, start: 0, end: 0 };
 
+    // piton: CodexAdapter.instruction.rules
     const override = target.base.instructionOverride;
     if (override !== null) {
       const shadow = join(scope, override);
@@ -385,6 +400,20 @@ export function instructionFiles(source: Source, target: Target, files: Planned[
           ),
         );
       }
+    }
+
+    // piton: AntigravityAdapter.instruction.ruleByteLimit
+    const ruleLimit = target.ruleByteLimit;
+    const size = byteLength(file.contents);
+    if (ruleLimit !== null && target.ruleRoot !== null && file.path.startsWith(`${target.ruleRoot}/`) && size > ruleLimit) {
+      diagnostics.push(
+        error(
+          "rule-over-budget",
+          `\`${file.path}\` is ${size} bytes, and ${target.id} reads at most ${ruleLimit} bytes of one rule, so the guidance past the limit would be dropped`,
+          site,
+          { help: "shorten the guidance for this scope" },
+        ),
+      );
     }
 
     const limit = target.instructionByteLimit;
@@ -415,7 +444,8 @@ export function instructionFiles(source: Source, target: Target, files: Planned[
       }
     }
 
-    if (!target.base.loadsNestedInstructions && scope !== "") {
+    // piton: OpenCodeAdapter.instruction.nestedActivation
+    if (needsConfiguredInstructions(target) && scope !== "") {
       if (!opencodeInstructions.some((pattern) => globMatches(pattern, file.path))) {
         diagnostics.push(
           error(
@@ -435,6 +465,7 @@ export function instructionFiles(source: Source, target: Target, files: Planned[
 /** Checks that discovery metadata and the primary body appear one time
  * each: each metadata key, each primary text, and no primary property again
  * as a section of the remainder. */
+// piton: BuildGuarantees
 export function emittedOnce(
   source: Source,
   item: Construct,

@@ -11,6 +11,7 @@ import { build } from "./build";
 import { rootsExport } from "./source";
 import { sliceCommand } from "./slice";
 
+// piton: BelayPlugin
 export default definePlugin({
   build,
   commands: { agent: agentCommand, slice: sliceCommand },

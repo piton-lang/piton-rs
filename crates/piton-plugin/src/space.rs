@@ -30,6 +30,7 @@ struct Part {
 
 /// The location of each anchor in the documents of a plugin, and the
 /// headings of each document.
+// piton: PluginRendering.markdown
 pub struct Space {
     /// The handle of the compilation that it renders.
     pub compilation: usize,
@@ -215,6 +216,7 @@ impl Space {
 /// project. Each location is a file. When the file is a document, the
 /// location also has the header of the reference. A command uses this to
 /// cite compiled output and not the source.
+// piton: PluginApi.slicing
 pub struct Located<'a> {
     pub space: &'a Space,
     pub compilation: &'a Compilation,
@@ -273,6 +275,7 @@ fn fields_of(value: &Json) -> Result<Fields, String> {
 /// `{format, value}`. Encodes with the encoders of the compiler.
 /// `frontmatter`, `yaml` and `toml` take a dictionary of fields.
 /// `tomlString`, `yamlScalar` and `jsonString` take text.
+// piton: PluginRendering.encoders
 pub fn encode(payload: &Json) -> Result<Json, String> {
     let value = payload.get("value").unwrap_or(&Json::Null);
     let text = || value.as_str().map(str::to_string).ok_or("this format encodes text");

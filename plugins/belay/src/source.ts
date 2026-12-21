@@ -23,6 +23,7 @@ export interface BelayProject extends Project {
 
 /** What other plugins use: the code root and the instruction root of the
  * Belay settings, or null when the project does not configure Belay. */
+// piton: BelayPlugin.exports
 export function rootsExport(ctx: Context): { codeRoot: string | null; instructionRoot: string | null } {
   if (ctx.settings() === null) return { codeRoot: null, instructionRoot: null };
   const { codeRoot, instructionRoot } = roots(ctx, ctx.project());
@@ -31,6 +32,7 @@ export function rootsExport(ctx: Context): { codeRoot: string | null; instructio
 
 /** Reads the roots from the Belay settings. Each root is relative to the
  * configuration file, like the other paths in the configuration. */
+// piton: ProjectConfiguration
 function roots(ctx: Context, project: Project): BelayProject {
   const settings = ctx.settings();
   const base = project.configPath === null ? project.root : (parent(project.configPath) ?? project.root);

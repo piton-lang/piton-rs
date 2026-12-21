@@ -24,7 +24,8 @@ A Rust build-script library that turns resolved Piton values into native constan
 
 ## Snapshot
 
-A clean checkout must build without Piton installed. With a snapshot path, each build that has Piton writes the resolved values, the dependencies and a fingerprint of each dependency to that file, when they changed. The project commits the file. A build without Piton reads the snapshot and checks each fingerprint against the files. A difference fails the build with the file that changed and the command that refreshes the snapshot, so a changed value never leaves stale constants.
+A clean checkout must build without Piton installed. With a snapshot path, each build that has Piton writes the resolved values, the dependencies and a fingerprint of each dependency to that file, when they changed. The project commits the file. A build without Piton reads the snapshot and checks each fingerprint against the files. A difference fails the build with the file that changed and the command that refreshes the snapshot, so a changed value never leaves stale constants. The snapshot is the same in each checkout: its paths are relative to the package, also for a dependency outside it, and a fingerprint does not see the difference between CRLF and LF line ends.
+A build script can also read the snapshot first. Then Piton runs only when the PITON environment variable names it, or when the snapshot is missing or stale, and that refresh gives a warning that names the cause and the program. A project that builds Piton itself uses this: the Piton on the path can be older than its specification.
 
 ## Errors
 

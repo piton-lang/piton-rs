@@ -1,0 +1,78 @@
+{
+  "generated": "by piton-build. Commit this file. Do not edit it.",
+  "source": "../../spec/scope/tooling/cli/ChatLimits.pi",
+  "dependencies": [
+    {
+      "path": "../../spec/scope/tooling/cli/ChatLimits.pi",
+      "fingerprint": "fnv1a64:f010546c8bdc65ab"
+    }
+  ],
+  "value": {
+    "ChatLimits": {
+      "description": "The numbers that bound Piton Chat, in a group for each declaration that states them. The file imports nothing, so the build of Piton Chat reads it alone, and a change of prose elsewhere leaves the snapshot of the build current.",
+      "context": {
+        "compactAt": 0.75,
+        "shareTokens": 64000,
+        "unknownWindowTokens": 128000,
+        "discoveries": 12,
+        "failedApproaches": 8,
+        "savedFailures": 3,
+        "savedPatterns": 6,
+        "savedCommands": 3
+      },
+      "waits": {
+        "streamIdleSeconds": 90,
+        "requestTimeoutSeconds": 1200
+      },
+      "retries": {
+        "attempts": 4,
+        "firstWaitSeconds": 2
+      },
+      "drafts": {
+        "count": 8,
+        "megabytes": 1
+      },
+      "monitor": {
+        "repeats": 3,
+        "stallCalls": 60
+      },
+      "loop": {
+        "parallelReads": 8
+      },
+      "permissions": {
+        "reviewerTimeoutSeconds": 45
+      },
+      "prompt": {
+        "skills": 12
+      },
+      "specification": {
+        "invalidRounds": 3
+      },
+      "guidance": {
+        "questionTokens": 500,
+        "smallTokens": 2000,
+        "ordinaryTokens": 5000,
+        "substantialTokens": 12000,
+        "complexTokens": 20000
+      },
+      "review": {
+        "rounds": 2,
+        "autoFiles": 4,
+        "autoLines": 200,
+        "autoDeclarations": 3
+      },
+      "research": {
+        "searchResults": 20,
+        "pageCharacters": 12000,
+        "findMatches": 20,
+        "queryCharacters": 400
+      },
+      "workstation": {
+        "contextWarningPercent": 80
+      },
+      "implementation": [
+        "crates/piton-chat-core/build.rs"
+      ]
+    }
+  }
+}

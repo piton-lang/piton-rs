@@ -8,3 +8,4 @@ repository.workspace = true
 [dependencies]
 indexmap.workspace = true
 serde.workspace = true
+unicode-width = "0.2"

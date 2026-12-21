@@ -72,4 +72,4 @@ export anchor SpecificationOnlyMode:
         specificationOnly of the @{ExecutionBrief} covers one operation and
         comes from the author. This mode covers the session and comes from the
         user.
-    implementation: crates/piton-chat/src/agent.rs
+    implementation: crates/piton-chat-core/src/agent.rs

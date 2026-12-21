@@ -34,6 +34,7 @@ pub struct Finding {
 
 /// Reads the edits that a plugin proposed, `[{path, contents}]`, and checks
 /// each edit. This function removes an edit that changes nothing.
+// piton: PluginCapabilities.edits
 pub fn read_edits(manifest: &Manifest, edits: &Json, root: &Path) -> Result<Vec<Edit>, String> {
     let globs = manifest.capabilities.edit_globs();
     let mut out = Vec::new();
@@ -57,6 +58,12 @@ pub fn read_edits(manifest: &Manifest, edits: &Json, root: &Path) -> Result<Vec<
         if !is_safe(&path) {
             return Err(format!("plugin `{}` proposes to edit `{path}`, which is outside the project", manifest.name));
         }
+        if let Some(link) = crate::output::symbolic_link_on(root, &path) {
+            return Err(format!(
+                "plugin `{}` proposes to edit `{path}`, which goes through the symbolic link `{link}`",
+                manifest.name
+            ));
+        }
         if !globs.is_match(&path) {
             return Err(format!(
                 "plugin `{}` proposes to edit `{path}`, which is not among the edits its declaration lists under capabilities.edits",
@@ -73,6 +80,7 @@ pub fn read_edits(manifest: &Manifest, edits: &Json, root: &Path) -> Result<Vec<
 }
 
 /// Reads the result of an inspect hook, `{findings: [{message, edits}]}`.
+// piton: PluginInspection.findings
 pub fn read(manifest: &Manifest, inspection: &Json, root: &Path) -> Result<Vec<Finding>, String> {
     let mut findings = Vec::new();
     for finding in inspection.get("findings").and_then(Json::as_array).into_iter().flatten() {
@@ -90,6 +98,7 @@ pub fn read(manifest: &Manifest, inspection: &Json, root: &Path) -> Result<Vec<F
 /// Writes edits. It writes each full file through a temporary file next to it.
 /// Thus a write that stops never leaves half a file. Returns the paths that
 /// it changed.
+// piton: PluginInspection.asking
 pub fn apply(edits: &[Edit], root: &Path) -> std::io::Result<Vec<PathBuf>> {
     let plan = crate::output::BuildPlan {
         files: edits

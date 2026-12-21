@@ -6,7 +6,7 @@ use piton_source::flow::{Certainty, Project};
 use piton_source::scip::Semantic;
 
 fn fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../piton-chat/fixtures/takeaway")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../piton-chat-core/fixtures/takeaway")
 }
 
 fn files() -> Vec<String> {

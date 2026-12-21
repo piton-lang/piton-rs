@@ -46,23 +46,23 @@ const BUILDING: &str = "Build spec";
 impl App {
     /// Whether the project has a specification for the tools.
     pub(super) fn specified(&self) -> bool {
-        self.ctx.piton.is_some() && self.root.join("piton.config.pi").is_file()
+        self.shared.ctx.piton.is_some() && self.shared.root.join("piton.config.pi").is_file()
     }
 
     /// Runs a tool in the background, behind a dialog that says so.
     fn work(&mut self, title: &str, doing: &str, work: impl FnOnce(&Path) -> Report + Send + 'static) {
-        self.overlay = Some(Overlay::Busy(overlay::Busy { title: title.into(), text: doing.into(), since: Instant::now() }));
-        let (root, sender) = (self.root.clone(), self.background.clone());
+        self.dialogs.overlay = Some(Overlay::Busy(overlay::Busy { title: title.into(), text: doing.into(), since: Instant::now() }));
+        let (root, sender) = (self.shared.root.clone(), self.channels.background.clone());
         tokio::task::spawn_blocking(move || {
             let _ = sender.send(Background::Specification(work(&root)));
         });
     }
 
     fn author_works(&mut self) -> bool {
-        if self.busy.is_some() {
+        if self.turn.busy.is_some() {
             self.info("The author still works on the specification. Do this when the turn ends, or press Esc to interrupt it.");
         }
-        self.busy.is_some()
+        self.turn.busy.is_some()
     }
 
     /// The tools of `/spec`. False when the argument names none of them.
@@ -71,7 +71,7 @@ impl App {
         if !matches!(name, "browse" | "check" | "unused" | "format" | "build") {
             return false;
         }
-        let Some(tools) = self.ctx.piton.clone().filter(|_| self.specified()) else {
+        let Some(tools) = self.shared.ctx.piton.clone().filter(|_| self.specified()) else {
             self.info("This project has no Piton specification yet. Describe what you want first.");
             return true;
         };
@@ -96,9 +96,9 @@ impl App {
     pub(super) fn spec_report(&mut self, report: Report) {
         // The user can close the dialog before the end. A list then stays
         // away, but the result of a change still shows.
-        let waited = matches!(&self.overlay, Some(Overlay::Busy(b)) if [CHECKING, REACHING, FORMATTING, BUILDING].contains(&b.title.as_str()));
+        let waited = matches!(&self.dialogs.overlay, Some(Overlay::Busy(b)) if [CHECKING, REACHING, FORMATTING, BUILDING].contains(&b.title.as_str()));
         if waited {
-            self.overlay = None;
+            self.dialogs.overlay = None;
         }
         match report {
             Report::Found(kind, Ok(found)) if waited => self.show_findings(kind, found),
@@ -115,12 +115,12 @@ impl App {
             }
             Report::Built(Ok(said)) => self.info(said),
             Report::Built(Err(why)) => self.error(format!("The specification was not built. {why}")),
-            Report::Read(name, Ok(full)) if self.overlay.is_none() => {
-                let width = (self.areas.transcript.width as usize).clamp(60, 120).saturating_sub(6);
-                let mut viewer = overlay::Viewer::new(format!("Specification › {name}"), markdown::render(&full, width, &self.theme));
+            Report::Read(name, Ok(full)) if self.dialogs.overlay.is_none() => {
+                let width = (self.layout.areas.transcript.width as usize).clamp(60, 120).saturating_sub(6);
+                let mut viewer = overlay::Viewer::new(format!("Specification › {name}"), markdown::render(&full, width, &self.look.theme));
                 viewer.back = self.sheet_open();
                 viewer.wide = true;
-                self.overlay = Some(Overlay::Viewer(viewer));
+                self.dialogs.overlay = Some(Overlay::Viewer(viewer));
             }
             Report::Read(_, Ok(_)) => {}
             Report::Copied(name, Ok(slice)) => {
@@ -152,21 +152,21 @@ impl App {
         let mut picker = Picker::new(format!("{title} · {}", found.len()), Purpose::SpecFindings(kind), entries);
         picker.hint = hint.into();
         picker.extras = vec![Extra { key: 'f', name: give }];
-        self.spec_findings = found;
-        self.overlay = Some(Overlay::Picker(picker));
+        self.screens.spec_findings = found;
+        self.dialogs.overlay = Some(Overlay::Picker(picker));
     }
 
     pub(super) fn spec_outcome(&mut self, outcome: Outcome) -> Option<Outcome> {
         match outcome {
             Outcome::Chosen(Purpose::SpecFindings(_), key) => {
-                self.overlay = None;
-                let finding = key.parse().ok().and_then(|n: usize| self.spec_findings.get(n).cloned())?;
+                self.dialogs.overlay = None;
+                let finding = key.parse().ok().and_then(|n: usize| self.screens.spec_findings.get(n).cloned())?;
                 self.open_at(&finding.file, finding.line);
             }
             Outcome::Extra(Purpose::SpecFindings(kind), _, _) => {
-                self.overlay = None;
+                self.dialogs.overlay = None;
                 if !self.author_works() {
-                    self.start_turn(request(kind, &self.spec_findings));
+                    self.start_turn(request(kind, &self.screens.spec_findings));
                 }
             }
             other => return Some(other),
@@ -175,17 +175,17 @@ impl App {
     }
 
     fn open_at(&mut self, file: &str, line: Option<usize>) {
-        self.edit_request = Some(self.root.join(file));
-        self.edit_line = line;
+        self.requests.edit = Some(self.shared.root.join(file));
+        self.requests.edit_line = line;
     }
 
     /// The keys of the browser on a declaration. False for another key.
     // piton: SpecificationTools.browser
     pub(super) fn declaration_key(&mut self, pressed: char, key: &str) -> bool {
-        let Some(tools) = self.ctx.piton.clone() else { return false };
+        let Some(tools) = self.shared.ctx.piton.clone() else { return false };
         let (file, name) = key.split_once('#').unwrap_or((key, key));
         let (target, name) = (key.to_string(), name.to_string());
-        let (root, sender) = (self.root.clone(), self.background.clone());
+        let (root, sender) = (self.shared.root.clone(), self.channels.background.clone());
         match pressed {
             'e' => {
                 let line = line_of(&root, file, &name);
@@ -271,7 +271,7 @@ fn format(root: &Path) -> Vec<FileChange> {
     let (project, _) = piton_dev::Workspace::open(root).project();
     let files = piton_compile::module::sources(&project.source_root);
     let files = files.iter().filter_map(|f| f.strip_prefix(root).ok()).map(|f| f.to_string_lossy().into_owned()).collect();
-    crate::workflow::format_files(root, &files)
+    piton_chat_core::workflow::format_files(root, &files)
 }
 
 fn build(root: &Path) -> Result<String, String> {

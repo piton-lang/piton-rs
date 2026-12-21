@@ -10,6 +10,7 @@ use crate::kind::SyntaxKind;
 /// Parses a Piton number literal. A number literal has an optional minus and
 /// digits. A `_` can be between two digits. A maximum of one `.` can be in it,
 /// with a digit on each side of it. `.5`, `5.`, `1e3` and `1__0` are not numbers.
+// piton: Numbers.description
 pub fn parse_number_literal(text: &str) -> Option<f64> {
     let text = text.trim();
     let digits = text.strip_prefix('-').unwrap_or(text);
@@ -35,6 +36,9 @@ pub fn parse_number_literal(text: &str) -> Option<f64> {
 }
 
 /// The token kind of a value with exactly the text `text`, when the value is not prose.
+// piton: Inference.description
+// piton: Booleans.description
+// piton: Null.description
 pub fn whole_value_kind(text: &str) -> Option<SyntaxKind> {
     match text {
         "true" => Some(SyntaxKind::KW_TRUE),

@@ -29,6 +29,7 @@ pub struct Root {
 
 /// Reads the result of a reach hook, `{anchors: [{file, name}]}`. This
 /// function reads a relative file from the project root.
+// piton: PluginReach.anchors
 pub fn read(manifest: &Manifest, reached: &Json, root: &Path) -> Result<Vec<Root>, String> {
     let mut out = Vec::new();
     for anchor in reached.get("anchors").and_then(Json::as_array).into_iter().flatten() {
@@ -51,6 +52,7 @@ pub fn read(manifest: &Manifest, reached: &Json, root: &Path) -> Result<Vec<Root
 /// Runs the reach hook of each plugin that declares one. It collects the
 /// anchors that the hooks reach, and sorts them. The returned messages name
 /// each plugin that fails. The other plugins still count.
+// piton: PluginReach.failures
 pub fn roots(
     project: &Project,
     manifests: &[Manifest],

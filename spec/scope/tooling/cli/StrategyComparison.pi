@@ -61,4 +61,4 @@ export anchor StrategyComparison:
             shows each of them apart.
         - The value strategies of the profile turns it off with false. It is on
             without a value.
-    implementation: crates/piton-chat/src/strategy.rs
+    implementation: crates/piton-chat-core/src/strategy.rs

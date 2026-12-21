@@ -27,3 +27,4 @@ piton-query.workspace = true
 piton-dev.workspace = true
 piton-source.workspace = true
 piton-chat.workspace = true
+piton-chat-core.workspace = true

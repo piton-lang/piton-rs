@@ -10,7 +10,7 @@ The author learns specification design as [SpecificationAuthoring](./Specificati
 
 ## Location
 
-crates/piton-chat/guidance/lib is its own Piton project. Its declarations use the keywords of the bundled package @piton/guidance, whose abstract guidance anchor holds the selection metadata. The other properties are the text, rendered in order: prose as paragraphs, lists as items, nested blocks as headings. A reference to another guidance declaration renders as its name.
+crates/piton-chat-core/guidance/lib is its own Piton project. Its declarations use the keywords of the bundled package @piton/guidance, whose abstract guidance anchor holds the selection metadata. The other properties are the text, rendered in order: prose as paragraphs, lists as items, nested blocks as headings. A reference to another guidance declaration renders as its name.
 
 ## Sources
 
@@ -104,16 +104,15 @@ Each step lowers the rank of an entry within its importance. A walk takes at mos
 
 - The budget of an assembly follows the task, not a fixed count of entries. The harness rates the task by the count of recognized disciplines, the length of the task and, for the implementer, the size of the governing specification. The targets are: a question about 500 tokens; a small local change about 2000; an ordinary feature about 5000; a feature of several disciplines about 12000; an application or architectural work about 20000. The reviewer gets half of the target of its scale: it examines the work, and the rest of the knowledge is a query away. Entries that the discovery chose can raise the target of a smaller task to that of a feature of several disciplines.
 - The budget never takes the room that the work needs. The harness subtracts from the context window of the model the request as it stands (core, role, tool definitions, the specification of the work and the conversation), the output limit and a reserve for the tool results to come, and the guidance gets at most half of what remains. The guidance also takes at most a sixth of the working size of [ContextRenewal](./ChatContext.md#context-renewal), so that it never dominates the request. guidance_budget of the profile is the upper limit when it is set. The inspector shows the guidance budget, the size of the request and the room that remains, and marks estimates.
-- The budget covers the guidance as rendered: the frame, the index, the headings, the bodies, the retrieval hints of concise entries, the separators and the catalogue, measured with the same estimate at selection and at assembly. A concise form that costs more than the full text is not used. When the rendered text exceeds the budget, the harness shortens the catalogue, then turns full entries into concise ones, from the lowest importance and rank, then leaves out the entries of the lowest importance and rank; a prerequisite leaves with the entry that includes it, and the only entry of a discipline of the task leaves last. Required entries stay, and an excess that remains is reported as overflow. The inspector reports the guidance apart from the rest of the request, with exact bytes beside the estimates.
+- The budget covers the guidance as rendered: the frame, the index, the headings, the bodies, the retrieval hints of concise entries, the separators and the catalogue, measured with the same estimate at selection and at assembly. A concise form that costs more than the full text is not used. Duplicates and entries that the context already has never come in. When the rendered text exceeds the budget, the harness shortens the catalogue, then turns full entries into concise ones, from the lowest importance and relevance, then leaves out the entries of the lowest importance and relevance; a prerequisite leaves with the entry that includes it, and the only entry of a discipline of the task leaves last. The position of an entry in the selection never decides what leaves. Required and core guidance, a security boundary, an instruction of the user and the execution brief always stay, and an excess that remains is reported as overflow. The inspector reports the guidance apart from the rest of the request, with exact bytes beside the estimates.
 - The harness never fills a budget for its own sake: only matched, implied and start-point entries come in.
-- When the matched knowledge exceeds the budget, the harness removes, in this order: duplicates and entries that the context already has; the catalogue beyond its first names; related entries of low relevance; the full text of an entry, kept as its concise form. It never removes required or core guidance, a security boundary, an instruction of the user or the execution brief. The position of an entry in the selection never decides what leaves.
 - Each entry that the budget leaves out goes into the catalogue with the reason, and the inspector shows it.
 
 ## Placement
 
 - The system prompt of each role holds the core and the guidance that the project alone selects: its languages, its dependencies and the always guidance. It stays the same within its context, so the provider can cache it.
 - Guidance for the task comes at a boundary of the operation, after the stable prefix:
-  - For the author, the harness selects from each user message, the declarations that it names, the specification of the project and the technologies that it names, before the author writes the specification. The guidance goes into that user message as a block of the harness. A new project without Cargo.toml still gets the Rust and egui knowledge that a request for an egui application needs.
+  - For the author, the harness selects from each user message, the declarations that it names, the specification of the project and the technologies that it names, before the author writes the specification. The guidance goes into that user message as a block of the harness. A new project without a manifest, such as Cargo.toml, still gets the knowledge of the language and the technologies that the request names.
   - The author also gets the knowledge of the existing project in proportion to the request: the declarations of the specification that the request concerns, their implementation targets, and the languages and dependencies of the project count for a feature or larger work, and not for a small local change.
   - A follow-up message, such as "now add undo", "make it more polished" or "build it", continues the earlier task of the
   - conversation: the last substantial request and the
@@ -179,9 +178,9 @@ The binary embeds each file of the library and of the guidance packages at build
 
 ## Implementation
 
-- crates/piton-chat/guidance
-- crates/piton-chat/src/guidance.rs
-- crates/piton-chat/build.rs
+- crates/piton-chat-core/guidance
+- crates/piton-chat-core/src/guidance.rs
+- crates/piton-chat-core/build.rs
 
 # Guidance Packages
 
@@ -201,7 +200,7 @@ Piton ships packages for interface design and interaction (interface), the inter
 
 ## Sources
 
-- The source guidance:<name> names a package that the binary embeds. piton tether guidance:rust installs it and adds it to the dependencies of the project. Its version is the version of Piton that bundled it, and the lock file records it. piton update brings the guidance of the installed Piton, with the protection of local edits that each package has.
+- The source guidance:<name> names a package that the binary embeds. piton tether guidance:rust installs it and adds it to the dependencies of the project. Its version is the version of Piton that bundled it, and the lock file records it. piton tether --reinstall brings the guidance of the installed Piton, with the protection of local edits that each package has.
 - Any local directory or repository with Piton guidance is a package as well, with no registry.
 - piton remove guidance-<name> removes one.
 
@@ -230,7 +229,7 @@ For each piece of knowledge the harness knows where it stops: in the bundled col
 
 ## Implementation
 
-- crates/piton-chat/guidance/packages
+- crates/piton-chat-core/guidance/packages
 - crates/piton-cli/src/packages.rs
 
 # Project Guidance
@@ -251,7 +250,7 @@ Guidance declarations are not requirements. Status, outstanding, acknowledge and
 ## Implementation
 
 - crates/piton-query/src/snapshot.rs
-- crates/piton-chat/src/guidance.rs
+- crates/piton-chat-core/src/guidance.rs
 
 # Context Inspector
 
@@ -329,7 +328,7 @@ It updates when a request is built and when its response returns: a new task, se
 
 ## Implementation
 
-- crates/piton-chat/src/inspect.rs
+- crates/piton-chat-core/src/inspect.rs
 - crates/piton-chat/src/tui/inspector.rs
 
 # Execution Brief
@@ -377,7 +376,7 @@ The instructions of the user for the current operation, apart from the specifica
 
 ## Implementation
 
-crates/piton-chat/src/brief.rs
+crates/piton-chat-core/src/brief.rs
 
 # Independent Review
 
@@ -431,5 +430,5 @@ The report to the author keeps these apart: the implementation status, the check
 
 ## Implementation
 
-- crates/piton-chat/src/review.rs
-- crates/piton-chat/src/agent.rs
+- crates/piton-chat-core/src/review.rs
+- crates/piton-chat-core/src/agent.rs

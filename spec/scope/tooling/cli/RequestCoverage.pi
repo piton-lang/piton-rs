@@ -35,4 +35,4 @@ export anchor RequestCoverage:
         - When the model fails, a notice says that nothing compared the request,
             and the work goes on. Esc ends the comparison with the turn.
         - The session records each comparison.
-    implementation: crates/piton-chat/src/coverage.rs
+    implementation: crates/piton-chat-core/src/coverage.rs

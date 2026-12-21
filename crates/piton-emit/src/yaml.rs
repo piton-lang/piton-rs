@@ -161,6 +161,7 @@ fn push_block(out: &mut String, pad: &str, block: &str) {
 }
 
 /// The same as JSON, with the YAML output file.
+// piton: Reference.renderers.yaml
 fn reference_text(id: AnchorId, anchors: &dyn AnchorView) -> String {
     crate::reference_location(anchors, &Ref::anchor(id), "yaml")
 }

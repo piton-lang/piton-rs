@@ -273,7 +273,7 @@ fn the_adapters_are_served_from_the_specification_files() {
     let entry = sandbox.dir.join("main.pi");
     std::fs::write(
         &entry,
-        "from @piton/belay import ClaudeCodeAdapter, CodexAdapter, OpenCodeAdapter\n",
+        "from @piton/belay import ClaudeCodeAdapter, CodexAdapter, OpenCodeAdapter, MuseAdapter, AntigravityAdapter\n",
     )
     .expect("write");
     let mut project = Project::for_file(&entry);
@@ -291,6 +291,8 @@ fn the_adapters_are_served_from_the_specification_files() {
         ("ClaudeCodeAdapter", "ClaudeCode"),
         ("CodexAdapter", "Codex"),
         ("OpenCodeAdapter", "OpenCode"),
+        ("MuseAdapter", "Muse"),
+        ("AntigravityAdapter", "Antigravity"),
     ] {
         let anchor = find(&bundled, name);
         let module = bundled.anchor_module_path(anchor);
@@ -320,11 +322,16 @@ struct Facts {
     agent_format: String,
     default_mode: Option<String>,
     documentation_checked: String,
+    supports_commands: bool,
+    supports_agents: bool,
+    rule_root: Option<String>,
+    rule_byte_limit: Option<u64>,
 }
 
 /// The built-in adapters of the plugin, by export name. This function reads
 /// them from the object literals in `adapters.ts`. It keeps each field that
-/// the literal gives as a string.
+/// the literal gives as a string without its quotes, and each field that the
+/// literal gives as `true`, `false`, `null` or a number as it is written.
 fn builtin_adapters() -> Vec<std::collections::BTreeMap<String, String>> {
     let source = std::fs::read_to_string(repo_root().join("plugins/belay/src/adapters.ts")).expect("adapters.ts");
     let mut adapters = Vec::new();
@@ -339,8 +346,16 @@ fn builtin_adapters() -> Vec<std::collections::BTreeMap<String, String>> {
         } else if let Some(adapter) = current.as_mut() {
             let field = line.strip_prefix("  ").filter(|rest| !rest.starts_with(' '));
             if let Some((key, value)) = field.and_then(|rest| rest.split_once(": ")) {
-                if let Some(text) = value.strip_suffix(',').and_then(|v| v.strip_prefix('"')).and_then(|v| v.strip_suffix('"')) {
-                    adapter.insert(key.to_string(), text.to_string());
+                if let Some(value) = value.strip_suffix(',') {
+                    if let Some(text) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
+                        adapter.insert(key.to_string(), text.to_string());
+                    } else if value == "true"
+                        || value == "false"
+                        || value == "null"
+                        || value.chars().all(|c| c.is_ascii_digit() || c == '_')
+                    {
+                        adapter.insert(key.to_string(), value.to_string());
+                    }
                 }
             }
         }
@@ -374,6 +389,10 @@ fn builtin_facts(adapter: &std::collections::BTreeMap<String, String>) -> Facts 
         command_support: support,
         agent_format: format,
         documentation_checked: field("documentationChecked"),
+        supports_commands: field("supportsCommands") == "true",
+        supports_agents: field("supportsAgents") == "true",
+        rule_root: Some(field("ruleRoot")).filter(|root| root != "null"),
+        rule_byte_limit: field("ruleByteLimit").replace('_', "").parse().ok(),
     }
 }
 
@@ -424,7 +443,26 @@ fn anchor_facts(builtin: Facts, properties: &piton_core::Properties) -> Facts {
     if let Some(output) = template(&["agent", "output"]) {
         facts.agent_output = output;
     }
+    if let Some(support) = text(&["agent", "support"]) {
+        facts.supports_agents = support != "unsupported";
+    }
+    if let Some(output) = text(&["instruction", "scopedRule", "output"]) {
+        if let Some(at) = output.find("/<scope>.md") {
+            let start = output[..at].rfind(char::is_whitespace).map_or(0, |space| space + 1);
+            facts.rule_root = Some(output[start..at].to_string());
+        }
+    }
+    if let Some(limit) = text(&["instruction", "ruleByteLimit"]) {
+        // The first number before `bytes`, like "at most 24,000 bytes".
+        let words: Vec<&str> = limit.split_whitespace().collect();
+        if let Some(at) = words.iter().position(|word| word.starts_with("bytes")) {
+            if let Some(number) = at.checked_sub(1).and_then(|before| words[before].replace(',', "").parse().ok()) {
+                facts.rule_byte_limit = Some(number);
+            }
+        }
+    }
     if let Some(support) = text(&["command", "support"]) {
+        facts.supports_commands = support != "unsupported";
         facts.command_support = if support == "native" {
             "native"
         } else if facts.policy_output.is_some() {
@@ -457,7 +495,7 @@ fn the_adapter_anchors_agree_with_the_built_in_targets() {
     // built-in tables in adapters.ts. The two must agree. If not, the build of
     // a project changes when the plugin cannot read its configuration.
     let adapters = builtin_adapters();
-    assert_eq!(adapters.len(), 4, "{adapters:#?}");
+    assert_eq!(adapters.len(), 5, "{adapters:#?}");
     let names: Vec<&str> = adapters.iter().map(|a| a["exportName"].as_str()).collect();
 
     let sandbox = Sandbox::new();
@@ -474,6 +512,14 @@ fn the_adapter_anchors_agree_with_the_built_in_targets() {
         let builtin = builtin_facts(adapter);
         let read = anchor_facts(builtin_facts(adapter), properties);
         assert_eq!(read, builtin, "{}", adapter["targetId"]);
+        // The anchor states which constructs the tool lacks and where its
+        // rules go. The table must not be the only source of these facts.
+        let mut blank = builtin_facts(adapter);
+        blank.supports_commands = true;
+        blank.supports_agents = true;
+        blank.rule_root = None;
+        blank.rule_byte_limit = None;
+        assert_eq!(anchor_facts(blank, properties), builtin, "{} states its facts", adapter["targetId"]);
         let target_id = properties.get("targetId").and_then(|v| match v {
             piton_core::Value::Str(t) => t.as_plain().map(str::to_string),
             _ => None,

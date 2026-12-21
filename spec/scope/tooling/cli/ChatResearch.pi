@@ -1,3 +1,5 @@
+from ./ChatLimits import ChatLimits
+
 // Web research in Piton Chat: search, retrieval, search within a page and
 // local documentation.
 export anchor WebResearch:
@@ -17,13 +19,14 @@ export anchor WebResearch:
     tools:
         webSearch:
             web_search sends a natural-language query to a search provider. Its
-            arguments are the query, a count of results (1 to 20, default
-            web.results), domains that restrict the results, and a freshness of
-            day, week, month or year. A provider that cannot restrict by domain
-            or freshness gets site: operators, or the result says that the
-            constraint did not apply. The result is a ranked list: title, URL,
-            date when known, and an excerpt of at most 300 characters each. It
-            names the provider, and a change of provider with its reason.
+            arguments are the query, a count of results (1 to
+            {ChatLimits.research.searchResults}, default web.results), domains
+            that restrict the results, and a freshness of day, week, month or
+            year. A provider that cannot restrict by domain or freshness
+            gets site: operators, or the result says that the constraint did not
+            apply. The result is a ranked list: title, URL, date when known, and
+            an excerpt of at most 300 characters each. It names the provider,
+            and a change of provider with its reason.
         webFetch:
             web_fetch retrieves a public URL and gives its useful content as
             Markdown. It keeps headings, code blocks with their language,
@@ -32,16 +35,17 @@ export anchor WebResearch:
             other chrome; it prefers the main or article element when the page
             has one. Plain text, Markdown, JSON (pretty printed) and HTML are
             supported; another type, such as PDF, is refused with its type. The
-            result is one page of the document, default 12000 characters, with
-            the title, the final URL, the total size, the age of a cached copy
-            and the offset of the next page. When the document has more pages,
-            the first page lists its headings. No search provider or key is
-            necessary.
+            result is one page of the document, default
+            {ChatLimits.research.pageCharacters} characters, with the title, the
+            final URL, the total size, the age of a cached copy and the offset
+            of the next page. When the document has more pages, the first page
+            lists its headings. No search provider or key is necessary.
         webFind:
             web_find searches one retrieved document: literal text or a regular
             expression, with configurable lines of context, or the whole section
             under a heading. It retrieves the document when it is not in the
-            cache. Matches beyond 20 are counted, not shown.
+            cache. Matches beyond {ChatLimits.research.findMatches} are counted,
+            not shown.
         docs:
             docs finds the documentation and source of the dependencies of the
             project on this computer, for the versions in the project. Without a
@@ -108,8 +112,9 @@ export anchor WebResearch:
         - At most 5 redirects, 5 MB of body and 30 seconds for each retrieval.
             Downloaded content is never run or written to the project.
         - A query that holds a credential value of the session, has more than
-            one line or is longer than 400 characters is refused, so that
-            secrets and source code do not go to a search provider.
+            one line or is longer than {ChatLimits.research.queryCharacters}
+            characters is refused, so that secrets and source code do not go to
+            a search provider.
         - An interrupt cancels each network request at once.
         - A search provider gets its key from the credential store of the
             harness, bound to the endpoint of the provider, and in a header,
@@ -203,5 +208,5 @@ export anchor WebResearch:
         locator.
 
     implementation:
-        crates/piton-chat/src/web, crates/piton-chat/src/tools/web.rs,
-        crates/piton-chat/src/tools/docs.rs
+        crates/piton-chat-web/src, crates/piton-chat-core/src/tools/web.rs,
+        crates/piton-chat-core/src/tools/docs.rs

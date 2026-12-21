@@ -81,6 +81,7 @@ export function remainder(item: Construct, consumed: string[]): string[] {
 }
 
 /** The anchors that extend each construct of Belay. */
+// piton: ConstructComposition
 export class Constructs {
   private readonly kinds = new Map<number, ConstructKind>();
   private readonly vendored = new Set<number>();

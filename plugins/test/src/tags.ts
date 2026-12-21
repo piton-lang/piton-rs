@@ -19,6 +19,7 @@ export type Expr =
   | { kind: "or"; left: Expr; right: Expr };
 
 /** Gives true if the expression selects a test with these `tags`. */
+// piton: TestTagExpressions
 export function matches(expr: Expr, tags: string[]): boolean {
   switch (expr.kind) {
     case "tag":
@@ -132,6 +133,7 @@ class Parser {
 
 /** Parses a `--tags` expression. If the expression is not correct, it throws
  * an error. The error tells the problem. */
+// piton: TestTagExpressions
 export function parse(text: string): Expr {
   const tokens = tokenize(text);
   if (tokens.length === 0) throw new Error("the expression is empty");

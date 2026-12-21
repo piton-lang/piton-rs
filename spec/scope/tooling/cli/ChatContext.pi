@@ -1,3 +1,5 @@
+from ./ChatLimits import ChatLimits
+
 // The working context of Piton Chat: renewal of model conversations,
 // operation memory and focused specification context.
 export anchor ContextRenewal:
@@ -24,16 +26,16 @@ export anchor ContextRenewal:
         - The window of the model is a hard limit, not the operating size. The
             hard limit is the window less the output reserve and a margin.
         - The compaction threshold follows the model that runs: it is
-            limits.compact_at of its window, 0.75 by default. Another model
-            changes it at once. limits.compact_tokens can put a lower limit in
-            tokens on it, and has none by default.
+            limits.compact_at of its window, {ChatLimits.context.compactAt} by
+            default. Another model changes it at once. limits.compact_tokens can
+            put a lower limit in tokens on it, and has none by default.
         - The working size is the desired size of a request, half of the
             threshold by default. limits.working_tokens can set it in tokens.
             Compaction works down to it, or to half of the threshold where that
             is lower, and renewal builds a context well below it.
         - Selected guidance and the specification of a task do not grow with a
             large window: their shares count from a working size of at most
-            64000 tokens, unless the user sets one.
+            {ChatLimits.context.shareTokens} tokens, unless the user sets one.
         - A small task stays small: nothing here adds a model call, a memory
             step or a summary to a request that stays below the working size.
     window:
@@ -47,7 +49,8 @@ export anchor ContextRenewal:
             the loaded model in Ollama, LM Studio and llama.cpp. A model that is
             not loaded yet is asked about again with the next message.
         - A window that the user wrote for the model wins, and is not asked for.
-            An unknown one counts as 128000 tokens.
+            An unknown one counts as {ChatLimits.context.unknownWindowTokens}
+            tokens.
         - The output reserve is at most a quarter of the window.
         - When the window is too small for the work, the user reads its size and
             what can enlarge it.
@@ -74,9 +77,10 @@ export anchor ContextRenewal:
             review findings and the patterns of the progress monitor.
         - The note tool records an engineering conclusion: a discovery, a failed
             approach with its cause, or the next step. A note with the same
-            subject replaces the earlier one. The memory keeps at most twelve
-            discoveries, eight failed approaches and one next step; the oldest
-            leaves first.
+            subject replaces the earlier one. The memory keeps at most
+            {ChatLimits.context.discoveries} discoveries,
+            {ChatLimits.context.failedApproaches} failed approaches and one next
+            step; the oldest leaves first.
         - A note is the agent's account, and the memory marks it so; only
             harness records are facts. A claim of the model never makes work
             complete.
@@ -93,9 +97,10 @@ export anchor ContextRenewal:
             the unresolved build failures with their diagnostics, the patterns
             of the progress monitor in words, the launch and capture commands
             that worked, the last capture, and the environment facts that they
-            rest on. Drafts are kept on their own. The state is
-            bounded: three failures, six patterns, three other commands, and
-            short texts.
+            rest on. Drafts are kept on their own. The state keeps at most
+            {ChatLimits.context.savedFailures} failures,
+            {ChatLimits.context.savedPatterns} patterns and
+            {ChatLimits.context.savedCommands} other commands, with short texts.
         - Each part names what it rests on: the files with their revisions, the
             declarations with their fingerprints, the dependency lock file and
             the display facts. A part whose basis changed shows as out of date
@@ -239,5 +244,5 @@ export anchor ContextRenewal:
             savings; the provider's reported and cached input are the measured
             ones.
     implementation:
-        - crates/piton-chat/src/memory.rs
-        - crates/piton-chat/src/renewal.rs
+        - crates/piton-chat-core/src/memory.rs
+        - crates/piton-chat-core/src/renewal.rs

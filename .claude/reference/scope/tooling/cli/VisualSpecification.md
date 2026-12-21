@@ -28,4 +28,4 @@ The technique of drawing, the calls of a toolkit and the measure of a single con
 
 ## Implementation
 
-crates/piton-chat/guidance/packages/interface/lib/specify.pi
+crates/piton-chat-core/guidance/packages/interface/lib/specify.pi

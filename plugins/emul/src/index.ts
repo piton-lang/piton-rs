@@ -9,6 +9,7 @@ import { definePlugin, type Context, type ModuleFile } from "@piton/plugin";
 import { synthesize } from "./designs";
 
 /** Gives the Piton module of an Emul file. */
+// piton: EmulPlugin.declarations
 function module(ctx: Context, file: ModuleFile): string {
   const isFile = (path: string): boolean => {
     try {
@@ -20,6 +21,7 @@ function module(ctx: Context, file: ModuleFile): string {
   return synthesize(file.text, file.path, isFile);
 }
 
+// piton: EmulCommand
 function emul(ctx: Context): number {
   const compiled = ctx.compile({ workspace: true });
   const designs = compiled.anchors({

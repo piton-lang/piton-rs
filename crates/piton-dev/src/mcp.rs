@@ -12,16 +12,21 @@ use serde_json::{json, Value};
 
 use crate::tools::{definitions, Tools};
 
-const PROTOCOL: &str = "2025-06-18";
+/// The protocol versions that the server supports, the latest first. The
+/// server uses no feature that one of them does not have.
+const PROTOCOLS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 pub struct Server {
     tools: Tools,
     allow_writes: bool,
+    version: String,
 }
 
 impl Server {
-    pub fn new(root: &Path, allow_writes: bool) -> Server {
-        Server { tools: Tools::new(root), allow_writes }
+    /// A server for the project at `root`. `version` is the version of the
+    /// program that serves, which the server gives in `initialize`.
+    pub fn new(root: &Path, allow_writes: bool, version: &str) -> Server {
+        Server { tools: Tools::new(root), allow_writes, version: version.to_string() }
     }
 
     fn offered(&self) -> Vec<crate::tools::ToolDef> {
@@ -36,11 +41,18 @@ impl Server {
         let id = id?;
         let result = match method {
             "initialize" => {
-                let requested = params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL);
+                // The server gives the version that the client asks for when it
+                // supports it. Else it gives its latest version, and the client
+                // decides if it can continue.
+                let requested = params.get("protocolVersion").and_then(Value::as_str);
+                let protocol = PROTOCOLS
+                    .into_iter()
+                    .find(|supported| Some(*supported) == requested)
+                    .unwrap_or(PROTOCOLS[0]);
                 Ok(json!({
-                    "protocolVersion": requested,
+                    "protocolVersion": protocol,
                     "capabilities": {"tools": {"listChanged": false}},
-                    "serverInfo": {"name": "piton", "version": env!("CARGO_PKG_VERSION")},
+                    "serverInfo": {"name": "piton", "version": self.version},
                     "instructions": "Piton specification tools. Search and read declarations with their resolved properties and provenance, follow relationships, compare revisions, see implementation associations and outstanding work. Each call reads the files as they are at the call."
                 }))
             }

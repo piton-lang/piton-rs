@@ -27,6 +27,7 @@ impl Counts {
 }
 
 /// Counts in groups by file. `piton loc` reports these groups.
+// piton: Loc.summary
 #[derive(Debug, Clone, Default)]
 pub struct Report {
     pub files: Vec<(PathBuf, Counts)>,
@@ -44,6 +45,7 @@ impl Report {
 ///
 /// A multi-line escape block is content. Thus its lines count as code, also
 /// when they look like comments.
+// piton: Loc.count
 pub fn count(source: &str) -> Counts {
     let mut counts = Counts::default();
     let mut escape_run: Option<usize> = None;
@@ -88,6 +90,7 @@ pub fn count(source: &str) -> Counts {
 }
 
 /// Counts a set of files.
+// piton: Loc.groupBy
 pub fn count_files(paths: &[PathBuf], root: Option<&Path>) -> Report {
     let mut report = Report::default();
     for path in paths {

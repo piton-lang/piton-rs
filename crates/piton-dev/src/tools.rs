@@ -119,8 +119,8 @@ pub fn definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "piton_associations",
-            description: "Implementation associations. With `target`: the files, symbols and tests that the declaration names (`implementation`, `verification`, `documentation` properties). With `file`: the declarations that name that file or a directory that holds it. Without either: all associations and their problems (missing files).",
-            schema: json!({"type": "object", "properties": {"target": target, "file": {"type": "string"}, "format": format}}),
+            description: "Implementation associations. With `target`: the files, symbols and tests that the declaration names (`implementation`, `verification`, `documentation` properties). With `file`: the declarations that name that file or a directory that holds it. Without either: all associations and their problems (missing files). With `landmarks`: the count of `piton:` comments of the code in each directory, and each one that names no declaration or more than one.",
+            schema: json!({"type": "object", "properties": {"target": target, "file": {"type": "string"}, "landmarks": {"type": "boolean"}, "format": format}}),
             read_only: true,
         },
         ToolDef {
@@ -171,9 +171,13 @@ impl Tools {
 
     fn search(&self, args: &Value) -> Result<String, String> {
         let query = string(args, "query").ok_or("`query` is required")?;
+        let limit = number(args, "limit", 20);
+        if limit == 0 {
+            return Err("`limit` must be 1 or more; a limit of 0 shows no declaration".to_string());
+        }
         let compilation = self.workspace.compile();
         let model = Model::new(&compilation);
-        let hits = model.search(&query, number(args, "limit", 20));
+        let hits = model.search(&query, limit);
         if format(args) == Format::Json {
             return Ok(render::pretty(&json!({"hits": hits})));
         }
@@ -247,7 +251,14 @@ impl Tools {
         let model = Model::new(&compilation);
         let entity = Self::find(&model, &target)?;
         let reverse = string(args, "direction").as_deref() != Some("dependencies");
-        let relations: Vec<_> = strings(args, "relations").iter().filter_map(|r| piton_query::graph::relation_named(r)).collect();
+        let relations = strings(args, "relations")
+            .iter()
+            .map(|name| {
+                piton_query::graph::relation_named(name).ok_or_else(|| {
+                    format!("unknown relation `{name}`; use inherits, constrains, reads, references or composes")
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let relations = if relations.is_empty() { None } else { Some(relations) };
         let found = model.graph().walk(&model, Decl::of(&entity), number(args, "depth", 1).max(1), relations.as_deref(), reverse);
         let title = format!("{} of {}", if reverse { "Dependents" } else { "Dependencies" }, model.entity_key(&entity));
@@ -262,7 +273,11 @@ impl Tools {
             targets.push(Self::find(&model, &target)?);
         }
         let options = context::Options {
-            detail: string(args, "detail").and_then(|d| Detail::parse(&d)).unwrap_or(Detail::Resolved),
+            detail: match string(args, "detail") {
+                None => Detail::Resolved,
+                Some(text) => Detail::parse(&text)
+                    .ok_or_else(|| format!("unknown detail `{text}`; use overview, declaration, resolved or full"))?,
+            },
             depth: number(args, "depth", 1),
             dependents: flag(args, "dependents", true),
             implementation: flag(args, "implementation", true),
@@ -323,6 +338,9 @@ impl Tools {
         let model = Model::new(&compilation);
         let root = &self.workspace.root;
         let format = format(args);
+        if flag(args, "landmarks", false) {
+            return Ok(self.landmarks(&model, &compilation, format));
+        }
         if let Some(target) = string(args, "target") {
             let entity = Self::find(&model, &target)?;
             let Decl::Anchor(anchor) = Decl::of(&entity) else {
@@ -374,6 +392,32 @@ impl Tools {
             }
         }
         Ok(doc.finish())
+    }
+
+    // piton: Associations.namedArguments.landmarks
+    fn landmarks(&self, model: &Model<'_>, compilation: &piton_compile::Compilation, format: Format) -> String {
+        let found = crate::landmarks::find(&self.workspace.root, &compilation.project.source_root);
+        let problems = crate::landmarks::problems(model, &found);
+        let directories = crate::landmarks::directories(&found, &problems);
+        if format == Format::Json {
+            return render::pretty(&json!({"landmarks": found.len(), "directories": directories, "problems": problems}));
+        }
+        let mut doc = Doc::new(format);
+        doc.heading(1, "Landmarks");
+        let files: usize = directories.iter().map(|d| d.files).sum();
+        doc.line(&format!("{} landmarks in {files} files.", found.len()));
+        for directory in &directories {
+            let problems = if directory.problems > 0 { format!(", {} invalid", directory.problems) } else { String::new() };
+            doc.item(&format!("`{}`: {} in {} files{problems}", directory.directory, directory.landmarks, directory.files));
+        }
+        if !problems.is_empty() {
+            doc.heading(2, "Problems");
+            for problem in &problems {
+                let near = if problem.near.is_empty() { String::new() } else { format!(" (nearest: {})", problem.near.join(", ")) };
+                doc.item(&format!("{}:{}: {}{near}", problem.file, problem.line, problem.message));
+            }
+        }
+        doc.finish()
     }
 
     fn outstanding(&self, args: &Value) -> Result<String, String> {

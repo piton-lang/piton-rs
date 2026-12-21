@@ -1,0 +1,57 @@
+// The numbers that bound Piton Chat. The declarations that own each behaviour
+// state them through these values.
+export anchor ChatLimits:
+    description:
+        The numbers that bound Piton Chat, in a group for each declaration that
+        states them. The file imports nothing, so the build of Piton Chat reads
+        it alone, and a change of prose elsewhere leaves the snapshot of the
+        build current.
+    context:
+        compactAt:: number: 0.75
+        shareTokens:: number: 64_000
+        unknownWindowTokens:: number: 128_000
+        discoveries:: number: 12
+        failedApproaches:: number: 8
+        savedFailures:: number: 3
+        savedPatterns:: number: 6
+        savedCommands:: number: 3
+    waits:
+        streamIdleSeconds:: number: 90
+        requestTimeoutSeconds:: number: 1200
+    retries:
+        attempts:: number: 4
+        firstWaitSeconds:: number: 2
+    drafts:
+        count:: number: 8
+        megabytes:: number: 1
+    monitor:
+        repeats:: number: 3
+        stallCalls:: number: 60
+    loop:
+        parallelReads:: number: 8
+    permissions:
+        reviewerTimeoutSeconds:: number: 45
+    prompt:
+        skills:: number: 12
+    specification:
+        invalidRounds:: number: 3
+    guidance:
+        questionTokens:: number: 500
+        smallTokens:: number: 2000
+        ordinaryTokens:: number: 5000
+        substantialTokens:: number: 12_000
+        complexTokens:: number: 20_000
+    review:
+        rounds:: number: 2
+        autoFiles:: number: 4
+        autoLines:: number: 200
+        autoDeclarations:: number: 3
+    research:
+        searchResults:: number: 20
+        pageCharacters:: number: 12_000
+        findMatches:: number: 20
+        queryCharacters:: number: 400
+    workstation:
+        contextWarningPercent:: number: 80
+    implementation:
+        - crates/piton-chat-core/build.rs

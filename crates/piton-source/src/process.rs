@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::sync::Notify;
 
 /// A cancellation signal that many tasks can share.
@@ -117,7 +117,7 @@ impl Capture {
         Capture { limit: limit.max(256), ..Default::default() }
     }
 
-    // piton: ChatExecution.processes
+    // piton: ExecutionReliability.processes
     /// Keeps a line without its terminal escape codes. Readers of the text
     /// match words, and a colour code hides them.
     pub fn push(&mut self, line: &str) {
@@ -273,14 +273,48 @@ pub fn stop_strays() -> usize {
     groups.len()
 }
 
+/// A reader of the lines of a pipe. A line that is not UTF-8 is decoded
+/// with replacement characters, so the rest of the output still comes.
+struct LineReader<R> {
+    reader: BufReader<R>,
+    /// The bytes of the current line. A cancelled read keeps its bytes here,
+    /// and the next read goes on from them.
+    buffer: Vec<u8>,
+}
+
+impl<R: AsyncRead + Unpin> LineReader<R> {
+    fn new(reader: R) -> LineReader<R> {
+        LineReader { reader: BufReader::new(reader), buffer: Vec::new() }
+    }
+
+    async fn next_line(&mut self) -> std::io::Result<Option<String>> {
+        let read = self.reader.read_until(b'\n', &mut self.buffer).await?;
+        if read == 0 && self.buffer.is_empty() {
+            return Ok(None);
+        }
+        let mut line = std::mem::take(&mut self.buffer);
+        if line.last() == Some(&b'\n') {
+            line.pop();
+            if line.last() == Some(&b'\r') {
+                line.pop();
+            }
+        }
+        Ok(Some(String::from_utf8_lossy(&line).into_owned()))
+    }
+}
+
 /// Runs a command. `on_line` gets each line of output as it comes.
 pub async fn run(spec: &Spec, cancel: &Cancel, mut on_line: impl FnMut(&str)) -> Result<Outcome, String> {
     let started = Instant::now();
-    let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
+    let shell = if cfg!(windows) { "cmd" } else { "sh" };
     let mut command = tokio::process::Command::new(shell);
+    // cmd does not parse its arguments as other programs do. The command
+    // goes to it as it is, so its quotes stay.
+    #[cfg(windows)]
+    command.arg("/C").raw_arg(&spec.command);
+    #[cfg(not(windows))]
+    command.arg("-c").arg(&spec.command);
     command
-        .arg(flag)
-        .arg(&spec.command)
         .current_dir(&spec.cwd)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -293,8 +327,8 @@ pub async fn run(spec: &Spec, cancel: &Cancel, mut on_line: impl FnMut(&str)) ->
     }
     let mut child = command.spawn().map_err(|error| format!("cannot start `{shell}`: {error}"))?;
     let pid = child.id().unwrap_or(0);
-    let stdout = child.stdout.take().map(|out| BufReader::new(out).lines());
-    let stderr = child.stderr.take().map(|err| BufReader::new(err).lines());
+    let stdout = child.stdout.take().map(LineReader::new);
+    let stderr = child.stderr.take().map(LineReader::new);
     let mut capture = Capture::new(spec.max_output);
     let (mut stdout, mut stderr) = (stdout, stderr);
     let deadline = spec.timeout.map(|timeout| tokio::time::Instant::now() + timeout);
@@ -389,9 +423,50 @@ pub struct Background {
     pub output: Arc<Mutex<Capture>>,
     /// The new output since the last read, in bytes from the start.
     pub read_to: Mutex<usize>,
-    pub lines: Arc<Mutex<Vec<String>>>,
+    pub lines: Arc<Mutex<Recent>>,
     pub outcome: Arc<Mutex<Option<Outcome>>>,
     pub cancel: Cancel,
+}
+
+/// The last lines of a background command within a byte limit. The count
+/// of the dropped lines keeps the number of each line.
+#[derive(Debug, Default)]
+pub struct Recent {
+    lines: std::collections::VecDeque<String>,
+    bytes: usize,
+    /// The count of the lines that were dropped from the start.
+    dropped: usize,
+    limit: usize,
+}
+
+impl Recent {
+    pub fn new(limit: usize) -> Recent {
+        Recent { limit: limit.max(256), ..Default::default() }
+    }
+
+    pub fn push(&mut self, line: String) {
+        self.bytes += line.len() + 1;
+        self.lines.push_back(line);
+        while self.bytes > self.limit && self.lines.len() > 1 {
+            if let Some(old) = self.lines.pop_front() {
+                self.bytes -= old.len() + 1;
+                self.dropped += 1;
+            }
+        }
+    }
+
+    /// The count of all the lines, also the dropped ones.
+    pub fn total(&self) -> usize {
+        self.dropped + self.lines.len()
+    }
+
+    /// The kept lines from the line with the number `from`, and the count of
+    /// the lines from there that were dropped.
+    pub fn since(&self, from: usize) -> (Vec<String>, usize) {
+        let lost = self.dropped.saturating_sub(from);
+        let start = from.saturating_sub(self.dropped).min(self.lines.len());
+        (self.lines.iter().skip(start).cloned().collect(), lost)
+    }
 }
 
 /// The background commands of one session.
@@ -411,7 +486,7 @@ impl Processes {
             started: Instant::now(),
             output: Arc::new(Mutex::new(Capture::new(spec.max_output))),
             read_to: Mutex::new(0),
-            lines: Arc::new(Mutex::new(Vec::new())),
+            lines: Arc::new(Mutex::new(Recent::new(spec.max_output))),
             outcome: Arc::new(Mutex::new(None)),
             cancel: Cancel::new(),
         });
@@ -456,10 +531,11 @@ impl Processes {
         let background = self.get(id)?;
         let lines = background.lines.lock().unwrap();
         let mut from = background.read_to.lock().unwrap();
-        let new: Vec<String> = lines[*from..].to_vec();
+        let (new, lost) = lines.since(*from);
         let skipped = new.len().saturating_sub(limit);
         let shown: Vec<String> = new.into_iter().skip(skipped).collect();
-        *from = lines.len();
+        let skipped = skipped + lost;
+        *from = lines.total();
         let outcome = background.outcome.lock().unwrap().clone();
         Some((shown, skipped, outcome))
     }
@@ -507,6 +583,30 @@ mod tests {
         let mut capture = Capture::new(1000);
         capture.push("\x1b[32mok\x1b[0m");
         assert_eq!(capture.text().0, "ok\n");
+    }
+
+    #[tokio::test]
+    async fn a_line_that_is_not_utf8_does_not_end_the_output() {
+        let mut seen = Vec::new();
+        let outcome = run(&spec("printf 'one\\n\\377\\376 bad\\nthree\\r\\nfour'"), &Cancel::new(), |l| seen.push(l.to_string())).await.unwrap();
+        assert_eq!(outcome.code, Some(0));
+        assert_eq!(seen, ["one", "\u{fffd}\u{fffd} bad", "three", "four"]);
+        assert!(outcome.output.contains("four"), "{}", outcome.output);
+    }
+
+    #[test]
+    fn the_lines_of_a_background_command_are_bounded() {
+        let mut recent = Recent::new(300);
+        for i in 0..100 {
+            recent.push(format!("line {i:03}"));
+        }
+        assert_eq!(recent.total(), 100);
+        assert!(recent.bytes <= 300);
+        let (kept, lost) = recent.since(0);
+        assert_eq!(kept.last().unwrap(), "line 099");
+        assert_eq!(lost + kept.len(), 100);
+        let (kept, lost) = recent.since(99);
+        assert_eq!((kept, lost), (vec!["line 099".to_string()], 0));
     }
 
     #[tokio::test]

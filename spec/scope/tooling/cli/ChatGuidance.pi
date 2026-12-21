@@ -1,5 +1,6 @@
 from ./ChatContext import ContextRenewal
 from ./ChatExecution import ImplementationLifecycle
+from ./ChatLimits import ChatLimits
 from ./Guidance import GuidancePreview
 from ./KnowledgeTree import KnowledgeTree
 from ./SpecificationAuthoring import SpecificationAuthoring
@@ -21,7 +22,7 @@ export anchor InstructionLibrary:
         The author learns specification design as @{SpecificationAuthoring}
         says.
     location:
-        crates/piton-chat/guidance/lib is its own Piton project. Its
+        crates/piton-chat-core/guidance/lib is its own Piton project. Its
         declarations use the keywords of the bundled package @piton/guidance,
         whose abstract guidance anchor holds the selection metadata. The other
         properties are the text, rendered in order: prose as paragraphs, lists
@@ -284,13 +285,16 @@ export anchor InstructionLibrary:
             entries. The harness rates the task by the count of recognized
             disciplines, the length of the task and, for the implementer, the
             size of the governing specification. The targets are: a question
-            about 500 tokens; a small local change about 2000; an ordinary
-            feature about 5000; a feature of several disciplines about 12000; an
-            application or architectural work about 20000. The reviewer gets
-            half of the target of its scale: it examines the work, and the rest
-            of the knowledge is a query away. Entries that the discovery chose
-            can raise the target of a smaller task to that of a feature of
-            several disciplines.
+            about {ChatLimits.guidance.questionTokens} tokens; a small local
+            change about {ChatLimits.guidance.smallTokens}; an ordinary feature
+            about {ChatLimits.guidance.ordinaryTokens}; a feature of several
+            disciplines about {ChatLimits.guidance.substantialTokens}; an
+            application or architectural work about
+            {ChatLimits.guidance.complexTokens}. The reviewer gets half of the
+            target of its scale: it examines the work, and the rest of the
+            knowledge is a query away. Entries that the discovery chose can
+            raise the target of a smaller task to that of a feature of several
+            disciplines.
         - The budget never takes the room that the work needs. The harness
             subtracts from the context window of the model the request as it
             stands (core, role, tool definitions, the specification of the work
@@ -305,24 +309,20 @@ export anchor InstructionLibrary:
             headings, the bodies, the retrieval hints of concise entries, the
             separators and the catalogue, measured with the same estimate at
             selection and at assembly. A concise form that costs more than the
-            full text is not used. When the rendered text exceeds the budget,
-            the harness shortens the catalogue, then turns full entries into
-            concise ones, from the lowest importance and rank, then leaves out
-            the entries of the lowest importance and rank; a prerequisite leaves
-            with the entry that includes it, and the only entry of a discipline
-            of the task leaves last. Required entries stay, and an excess that
-            remains is reported as overflow. The inspector reports the guidance
-            apart from the rest of the request, with exact bytes beside the
-            estimates.
+            full text is not used. Duplicates and entries that the context
+            already has never come in. When the rendered text exceeds the
+            budget, the harness shortens the catalogue, then turns full entries
+            into concise ones, from the lowest importance and relevance, then
+            leaves out the entries of the lowest importance and relevance; a
+            prerequisite leaves with the entry that includes it, and the only
+            entry of a discipline of the task leaves last. The position of an
+            entry in the selection never decides what leaves. Required and core
+            guidance, a security boundary, an instruction of the user and the
+            execution brief always stay, and an excess that remains is reported
+            as overflow. The inspector reports the guidance apart from the rest
+            of the request, with exact bytes beside the estimates.
         - The harness never fills a budget for its own sake: only matched,
             implied and start-point entries come in.
-        - When the matched knowledge exceeds the budget, the harness removes, in
-            this order: duplicates and entries that the context already has; the
-            catalogue beyond its first names; related entries of low relevance;
-            the full text of an entry, kept as its concise form. It never
-            removes required or core guidance, a security boundary, an
-            instruction of the user or the execution brief. The position of an
-            entry in the selection never decides what leaves.
         - Each entry that the budget leaves out goes into the catalogue with the
             reason, and the inspector shows it.
     placement:
@@ -336,9 +336,9 @@ export anchor InstructionLibrary:
                 declarations that it names, the specification of the project and
                 the technologies that it names, before the author writes the
                 specification. The guidance goes into that user message as a
-                block of the harness. A new project without Cargo.toml still
-                gets the Rust and egui knowledge that a request for an egui
-                application needs.
+                block of the harness. A new project without a manifest, such as
+                Cargo.toml, still gets the knowledge of the language and the
+                technologies that the request names.
             - The author also gets the knowledge of the existing project in
                 proportion to the request: the declarations of the specification
                 that the request concerns, their implementation targets, and the
@@ -546,9 +546,9 @@ export anchor InstructionLibrary:
         library, the installed packages and the selected names of each context.
         The @{ContextInspector} shows the same facts live.
     implementation:
-        - crates/piton-chat/guidance
-        - crates/piton-chat/src/guidance.rs
-        - crates/piton-chat/build.rs
+        - crates/piton-chat-core/guidance
+        - crates/piton-chat-core/src/guidance.rs
+        - crates/piton-chat-core/build.rs
 
 export anchor GuidancePackages:
     description:
@@ -587,9 +587,9 @@ export anchor GuidancePackages:
         - The source guidance:<name> names a package that the binary embeds.
             piton tether guidance:rust installs it and adds it to the
             dependencies of the project. Its version is the version of Piton
-            that bundled it, and the lock file records it. piton update brings
-            the guidance of the installed Piton, with the protection of local
-            edits that each package has.
+            that bundled it, and the lock file records it. piton tether
+            --reinstall brings the guidance of the installed Piton, with the
+            protection of local edits that each package has.
         - Any local directory or repository with Piton guidance is a package as
             well, with no registry.
         - piton remove guidance-<name> removes one.
@@ -633,7 +633,7 @@ export anchor GuidancePackages:
         - It never installs a package or changes the project by itself. Without
             packages, the work goes on with the bundled library.
     implementation:
-        - crates/piton-chat/guidance/packages
+        - crates/piton-chat-core/guidance/packages
         - crates/piton-cli/src/packages.rs
 
 export anchor ProjectGuidance:
@@ -655,7 +655,7 @@ export anchor ProjectGuidance:
         never work for the implementer.
     implementation:
         - crates/piton-query/src/snapshot.rs
-        - crates/piton-chat/src/guidance.rs
+        - crates/piton-chat-core/src/guidance.rs
 
 export anchor ContextInspector:
     description:
@@ -758,7 +758,7 @@ export anchor ContextInspector:
     commands:
         /guidance, /prompt and /context read the same state as the inspector.
     implementation:
-        - crates/piton-chat/src/inspect.rs
+        - crates/piton-chat-core/src/inspect.rs
         - crates/piton-chat/src/tui/inspector.rs
 
 export anchor ExecutionBrief:
@@ -833,7 +833,7 @@ export anchor ExecutionBrief:
         sets reportOnly without a model: during an implementation it ends the
         work at the next call, and otherwise it starts the final accounting of
         the outstanding work. Headless mode has it as --report.
-    implementation: crates/piton-chat/src/brief.rs
+    implementation: crates/piton-chat-core/src/brief.rs
 
 export anchor IndependentReview:
     description:
@@ -849,10 +849,11 @@ export anchor IndependentReview:
             and the phase is correcting findings. When the implementer finishes
             again, the next review gets the earlier findings and the changes
             since the last review, and checks those.
-        - A review round limit, review.rounds with a default of 2, bounds the
-            cycle. A finding that comes back unchanged after a correction is a
-            blocker. The harness reports blockers and stops the cycle; it does
-            not limit the turns of the implementer.
+        - A review round limit, review.rounds with a default of
+            {ChatLimits.review.rounds}, bounds the cycle. A finding that comes
+            back unchanged after a correction is a blocker. The harness reports
+            blockers and stops the cycle; it does not limit the turns of the
+            implementer.
         - A finding that shows missing or contradictory intent goes back to the
             author through request_specification_change.
     context:
@@ -906,11 +907,13 @@ export anchor IndependentReview:
         unsupported claims and blocked verification apart.
     modes:
         - off: no review.
-        - auto: a review when the change is substantial or risky: at least 4
-            changed files, at least 200 changed lines, a path or a declaration
+        - auto: a review when the change is substantial or risky: at least
+            {ChatLimits.review.autoFiles} changed files, at least
+            {ChatLimits.review.autoLines} changed lines, a path or a declaration
             with a word of risk such as auth, security, crypto, password, token,
-            permission, payment, migration or unsafe, or at least 3 changed
-            declarations. The harness says why it reviews or skips.
+            permission, payment, migration or unsafe, or at least
+            {ChatLimits.review.autoDeclarations} changed declarations. The
+            harness says why it reviews or skips.
         - always: a review after each implementation.
         - explicit: a review only when the user asks for it, through the brief
             or /review next.
@@ -928,5 +931,5 @@ export anchor IndependentReview:
         implementation state or the specification: unresolved findings stay in
         the report, and the author or the user decides what to do with them.
     implementation:
-        - crates/piton-chat/src/review.rs
-        - crates/piton-chat/src/agent.rs
+        - crates/piton-chat-core/src/review.rs
+        - crates/piton-chat-core/src/agent.rs

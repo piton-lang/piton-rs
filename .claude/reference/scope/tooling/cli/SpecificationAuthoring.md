@@ -58,6 +58,6 @@ The author records the look of an application as [VisualSpecification](./VisualS
 
 ## Implementation
 
-- crates/piton-chat/guidance/lib/roles/author.pi
-- crates/piton-chat/guidance/lib/specification
-- crates/piton-chat/guidance/lib/examples
+- crates/piton-chat-core/guidance/lib/roles/author.pi
+- crates/piton-chat-core/guidance/lib/specification
+- crates/piton-chat-core/guidance/lib/examples

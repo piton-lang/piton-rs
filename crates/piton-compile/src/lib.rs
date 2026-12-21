@@ -3,6 +3,7 @@
 pub mod config;
 pub mod digest;
 pub mod eval;
+mod graph;
 pub mod incremental;
 pub mod json;
 pub mod loc;
@@ -38,6 +39,8 @@ pub struct Compilation {
     /// evaluator evaluated at the time. A later compilation that uses the
     /// value of the item again uses its diagnostics again too.
     pub evaluation: Vec<(Option<eval::Read>, piton_core::Diagnostic)>,
+    /// The items whose evaluation failed. See [`eval::Outcome::failed`].
+    pub failed: std::collections::HashSet<eval::Read>,
     /// The number of anchors that the evaluation evaluated again, when it
     /// took the other values from the compilation before. `None` when it
     /// evaluated all anchors.
@@ -173,6 +176,7 @@ impl Compilation {
                     diagnostics: &previous.evaluation,
                     dirty_anchors: &plan.dirty_anchors,
                     dirty_variables: &plan.dirty_variables,
+                    failed: &previous.failed,
                 };
                 let outcome = eval::evaluate_again(&resolution, &reuse);
                 if std::env::var_os("PITON_VERIFY_INCREMENTAL").is_some() {
@@ -210,6 +214,7 @@ impl Compilation {
             reads: outcome.reads,
             diagnostics,
             evaluation: outcome.diagnostics,
+            failed: outcome.failed,
             reevaluated,
             affected,
             timings: Vec::new(),
@@ -270,6 +275,7 @@ impl Compilation {
     /// not include abstract anchors. An abstract anchor declares a shape and
     /// has no value. An export alone is sufficient. Thus an `index.pi` that only
     /// gives the anchors of its directory compiles to those anchors.
+    // piton: Compile.output
     pub fn compiled_surface(&self, module: ModuleId) -> Properties {
         let mut out = Properties::new();
         for name in self.resolution.exported_names(module) {

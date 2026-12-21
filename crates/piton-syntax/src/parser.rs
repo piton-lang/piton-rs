@@ -106,21 +106,27 @@ pub(crate) fn scan_lines(source: &str, path: &Path) -> ScannedLines {
     let mut lines = Vec::new();
     let mut diagnostics = Vec::new();
 
-    let mut offset = 0usize;
+    // piton: FilesAndModules.SourceFilesAndModules
+    // A byte order mark at the start of the file is not content. The spans
+    // keep the offsets of the file, so they start after the mark.
+    let bom = if source.starts_with('\u{FEFF}') { '\u{FEFF}'.len_utf8() } else { 0 };
+    let mut offset = bom;
     let mut raw: Vec<(usize, &str)> = Vec::new();
-    for line in source.split_inclusive('\n') {
+    for line in source[bom..].split_inclusive('\n') {
         let trimmed = line.trim_end_matches(['\n', '\r']);
         raw.push((offset, trimmed));
         offset += line.len();
     }
-    if source.is_empty() {
-        raw.push((0, ""));
+    if source[bom..].is_empty() {
+        raw.push((bom, ""));
     }
 
+    // piton: Escaping.multiLine
     // Pass one finds multi-line escape blocks. A block opens and closes on a
     // line that contains only a backslash run. The content of the block is
     // literal. The parser consumes the delimiters and does not emit them.
     //
+    // piton: Strings.codeBlocks
     // Code fences are not special. To Piton, they are only text. Thus, the
     // parser parses all the text in them. To keep an example literal, put an
     // escape block in its fence.
@@ -154,6 +160,7 @@ pub(crate) fn scan_lines(source: &str, path: &Path) -> ScannedLines {
         ));
     }
 
+    // piton: Whitespace.whitespaceAndStructure
     // Pass two makes the line records. It also makes sure that the indentation
     // is consistent.
     let mut indent_char: Option<char> = None;
@@ -331,6 +338,7 @@ impl<'a> Parser<'a> {
         let rest_start = line.content_start + rest_offset
             + (line.code[rest_offset..].len() - rest.len());
 
+        // piton: VariablesOverview.overview
         // At the top level, a line with the shape of a property is a variable
         // declaration.
         if let Some(header) = parse_property_header(rest, rest_start) {
@@ -384,6 +392,7 @@ impl<'a> Parser<'a> {
         None
     }
 
+    // piton: Use.description
     fn parse_use(&mut self, line: &Line) -> Option<Item> {
         self.pos += 1;
         let code = line.code.trim_start();
@@ -416,9 +425,11 @@ impl<'a> Parser<'a> {
 
     /// Parses `from <path> import ...` / `from <path> export ...`. It joins
     /// all indented continuation lines.
+    // piton: ImportExport.description
     fn parse_from(&mut self, line: &Line) -> Option<Item> {
         let start_line = line.clone();
         self.pos += 1;
+        // piton: ImportLineBreaks.description
         // The parser reads the lines as one line, with a space between them.
         // Each piece records its start in the joined text and in the file.
         // Thus, the parser can change a position in one into the other.
@@ -595,6 +606,7 @@ impl<'a> Parser<'a> {
         }
     }
 
+    // piton: Anchors.description
     fn parse_anchor(
         &mut self,
         line: &Line,
@@ -665,6 +677,7 @@ impl<'a> Parser<'a> {
         let end = body.span.end.max(line.end);
         self.leave(end);
 
+        // piton: ReservedWords.pass
         if body.items.is_empty() {
             self.diagnostics.push(
                 Diagnostic::error(
@@ -677,6 +690,7 @@ impl<'a> Parser<'a> {
             );
         }
 
+        // piton: UserDefinedKeywords.description
         if let Some(alias) = &header.alias {
             if piton_core::names::is_reserved(&alias.value) {
                 self.diagnostics.push(Diagnostic::error(
@@ -741,6 +755,7 @@ impl<'a> Parser<'a> {
                 if !self.more_below(parent_indent) {
                     break;
                 }
+                // piton: Strings.lineBreaks
                 // In the language, a blank line is a hard break.
                 flush!();
                 self.pos += 1;
@@ -763,6 +778,7 @@ impl<'a> Parser<'a> {
             }
 
             let code = line.code.trim_start();
+            // piton: ReservedWords.pass
             if code == "pass" {
                 flush!();
                 self.pos += 1;
@@ -853,6 +869,7 @@ impl<'a> Parser<'a> {
 
     /// Parses a multi-line escape block. It consumes the delimiters of the
     /// block.
+    // piton: Escaping.multiLine
     fn parse_escape_block(&mut self, open: &Line, run: usize) -> EscapeBlock {
         let start = open.start;
         let base_indent = open.indent;
@@ -899,6 +916,7 @@ impl<'a> Parser<'a> {
         }
     }
 
+    // piton: Lists.description
     fn parse_list_item(&mut self, line: &Line, rest_offset: usize) -> ListItem {
         self.pos += 1;
         let leading = leading_len(&line.code);
@@ -919,6 +937,7 @@ impl<'a> Parser<'a> {
         }
     }
 
+    // piton: SuperOnLists.description
     fn parse_merge_item(&mut self, line: &Line, op: MergeOp, rest_offset: usize) -> MergeItem {
         self.pos += 1;
         let leading = leading_len(&line.code);
@@ -1062,6 +1081,7 @@ impl<'a> Parser<'a> {
 
     /// Parses `[a, b, [c, d]]` at a value position. Items are values, not
     /// expressions. Thus, bare words stay prose.
+    // piton: Lists.description
     fn parse_inline_list(&mut self, text: &str, start: usize) -> Vec<ValueNode> {
         self.enter(SyntaxKind::INLINE_LIST, start);
         self.token(SyntaxKind::L_BRACKET, Span::new(start, start + 1));
@@ -1076,6 +1096,7 @@ impl<'a> Parser<'a> {
             let at = inner_start
                 + offset
                 + (piece.len() - piece.trim_start().len());
+            // piton: Lists.nestedLists
             if piece_trimmed.starts_with('[') && piece_trimmed.ends_with(']') {
                 let nested = self.parse_inline_list(piece_trimmed, at);
                 items.push(ValueNode {
@@ -1317,6 +1338,7 @@ struct DeclarationHeader {
 /// makes `anchor MyAnchor:` a declaration and `anchor: a description` a
 /// property. Only a `-` or `+` at the start cannot start a key. These characters
 /// open a list item and a merge.
+// piton: Dictionaries.validKeys
 pub(crate) fn parse_property_header(text: &str, start: usize) -> Option<PropertyHeader> {
     let name_len = text
         .char_indices()
@@ -1337,6 +1359,7 @@ pub(crate) fn parse_property_header(text: &str, start: usize) -> Option<Property
         let rest = &text[cursor..];
         if let Some(after) = rest.strip_prefix("::") {
             if !after.starts_with(' ') && !after.is_empty() {
+                // piton: TypeAnnotationOperator.description
                 // A space must follow `::` for it to be a constraint.
                 return None;
             }
@@ -1361,6 +1384,7 @@ pub(crate) fn parse_property_header(text: &str, start: usize) -> Option<Property
     let rest = &text[cursor..];
     if let Some(after) = rest.strip_prefix(':') {
         if !after.is_empty() && !after.starts_with(' ') {
+            // piton: AssignmentOperator.description
             // `key:value` is not a property. The space is part of the syntax.
             return None;
         }
@@ -1388,6 +1412,7 @@ pub(crate) fn parse_property_header(text: &str, start: usize) -> Option<Property
 /// True for a line that starts like a typed property but has incorrect
 /// spaces, such as `myVariable::number:42`. The whitespace after `::` and
 /// after `:` is part of the syntax.
+// piton: TypeConstraints.typeConstraints
 pub(crate) fn misspaced_constraint(text: &str) -> bool {
     let name_len = text
         .char_indices()
@@ -1421,6 +1446,8 @@ fn constraint_length(text: &str) -> usize {
     text.len()
 }
 
+// piton: SpecialTypeConstraints.specialTypeConstraints
+// piton: ListTypeConstraints.listTypeConstraints
 fn parse_constraint(raw: &str, start: usize) -> TypeConstraint {
     let span = Span::new(start, start + raw.len());
     let (extends, body) = match raw.strip_prefix("extends ") {
@@ -1440,6 +1467,7 @@ fn parse_constraint(raw: &str, start: usize) -> TypeConstraint {
 }
 
 /// Recognizes `[abstract] <keyword> <Name> [as <kw>] [extends A, B]:`.
+// piton: UserDefinedKeywords.description
 fn parse_declaration_header(text: &str, start: usize) -> Option<DeclarationHeader> {
     let body = text.strip_suffix(':')?;
     let mut cursor = 0usize;
@@ -1561,6 +1589,7 @@ fn is_identifier(text: &str) -> bool {
 }
 
 /// Returns the offset of the item text after a `- ` marker.
+// piton: Numbers.representation
 pub(crate) fn list_marker(code: &str) -> Option<usize> {
     if code == "-" {
         return Some(1);

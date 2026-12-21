@@ -160,7 +160,7 @@ pub fn run(
         reachability.without_tethers(&compilation)
     };
 
-    // piton: Reach.namedArguments.json
+    // piton: Reach.namedArguments.format
     if json {
         let unreachable: Vec<_> = reachability
             .unreachable

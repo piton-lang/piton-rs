@@ -17,6 +17,7 @@ Piton Chat brings an existing software project into Piton. The author writes an 
 - [ImportAnalysis](./ImportAnalysis.md#import-analysis) gives the evidence.
 - [ImportAdoption](./ImportAdoption.md#import-adoption) says what the specification keeps and how an import ends.
 - [ImportQuestions](./ImportQuestions.md#import-questions) says what happens with a doubtful behaviour.
+- [CodeComparison](./CodeComparison.md#code-comparison) runs the same engine on a project that has a specification, and checks the code that it covers.
 
 ## Representations
 
@@ -55,4 +56,4 @@ Synchronization of code and specification, an import without a request, and a co
 
 ## Implementation
 
-- crates/piton-chat/src/import/mod.rs
+- crates/piton-chat-core/src/import/mod.rs

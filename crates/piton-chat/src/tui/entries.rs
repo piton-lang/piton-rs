@@ -8,7 +8,7 @@ use super::text::{self, line_width, plural, truncate, width, wrap};
 use super::theme::Theme;
 use super::transcript::{explores, Body, Entry, Level, Tool, ToolState};
 use super::{diff, highlight, markdown};
-use crate::config::Appearance;
+use piton_chat_core::config::Appearance;
 
 pub struct Context<'a> {
     pub theme: &'a Theme,
@@ -71,7 +71,7 @@ pub fn action(name: &str, input: &Value) -> String {
         "outline" => "outlining",
         "find_symbol" | "web_find" => "finding",
         "edit" => "updating",
-        "run" if crate::workflow::is_check(&subject) => "checking with",
+        "run" if piton_chat_core::workflow::is_check(&subject) => "checking with",
         "run" => "running",
         "process" => "managing the process",
         "recall" => "recalling",
@@ -87,7 +87,7 @@ pub fn action(name: &str, input: &Value) -> String {
         "begin_implementation" => "handing off",
         "repair_implementation" => "repairing",
         "request_specification_change" => "giving back to the author:",
-        crate::accounting::TOOL => "accounting for",
+        piton_chat_core::accounting::TOOL => "accounting for",
         "docs" => "reading local documentation:",
         other => return format!("{} {subject}", verb(other).to_lowercase()).trim().to_string(),
     };
@@ -109,12 +109,12 @@ pub fn subject(name: &str, input: &Value) -> String {
         "begin_implementation" => Some(if input.get("outstanding").and_then(Value::as_bool) == Some(true) { "outstanding work".into() } else { "the changes of this request".into() }),
         "repair_implementation" => get("defect"),
         "request_specification_change" => get("description").or_else(|| get("problem")).or_else(|| get("reason")),
-        crate::accounting::TOOL => input.get("groups").and_then(|g| g.as_array()).map(|groups| {
+        piton_chat_core::accounting::TOOL => input.get("groups").and_then(|g| g.as_array()).map(|groups| {
             let count: usize = groups.iter().filter_map(|g| g.get("declarations").and_then(|d| d.as_array())).map(Vec::len).sum();
             format!("{count} declaration{}", if count == 1 { "" } else { "s" })
         }),
         "web_search" => get("query"),
-        "web_fetch" => get("url").map(|u| crate::tools::web::short_url(&u)),
+        "web_fetch" => get("url").map(|u| piton_chat_core::tools::web::short_url(&u)),
         "web_find" => get("heading").map(|h| format!("§ {h}")).or_else(|| get("pattern")),
         "docs" => Some([get("package"), get("path").or_else(|| get("pattern"))].into_iter().flatten().collect::<Vec<_>>().join(" · ")).filter(|s| !s.is_empty()).or(Some("dependencies".into())),
         _ => ["path", "name", "target", "query", "id", "action", "command"].iter().find_map(|k| get(k)),
@@ -359,7 +359,7 @@ fn short_key(key: &str) -> &str {
     key.rsplit('#').next().unwrap_or(key)
 }
 
-fn handoff_lines(scope: &crate::agent::HandoffScope, result: Option<&crate::agent::HandoffResult>, started: std::time::Instant, ms: Option<u64>, expanded: bool, ctx: &Context, width_: usize) -> Vec<Line<'static>> {
+fn handoff_lines(scope: &piton_chat_core::agent::HandoffScope, result: Option<&piton_chat_core::agent::HandoffResult>, started: std::time::Instant, ms: Option<u64>, expanded: bool, ctx: &Context, width_: usize) -> Vec<Line<'static>> {
     let theme = ctx.theme;
     let title = match scope.kind.as_str() {
         "repair" => "Repair",
@@ -417,7 +417,7 @@ fn handoff_lines(scope: &crate::agent::HandoffScope, result: Option<&crate::agen
     out
 }
 
-fn outcome_line(result: &crate::agent::HandoffResult, theme: &Theme) -> Vec<Span<'static>> {
+fn outcome_line(result: &piton_chat_core::agent::HandoffResult, theme: &Theme) -> Vec<Span<'static>> {
     let style = if result.completed {
         theme.ok
     } else if result.failed {

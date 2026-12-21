@@ -43,17 +43,20 @@ pub struct Panels {
     /// first load of the session.
     spec: Option<(SpecSnapshot, SpecSnapshot)>,
     spec_start: Option<SpecSnapshot>,
-    sessions: Option<(Vec<crate::session::Summary>, Vec<crate::session::Summary>)>,
+    sessions: Option<(Vec<piton_chat_core::session::Summary>, Vec<piton_chat_core::session::Summary>)>,
     session_search: u64,
     session_matches: Option<Vec<PathBuf>>,
     /// The key that the cursor was on, so that it stays on it.
     cursor_key: Option<String>,
+    /// `git status` lines at the start, for the changes.
+    pub before: Vec<String>,
 }
 
 impl Panels {
     pub fn reset(&mut self) {
         let open = self.open;
-        *self = Panels { open, ..Default::default() };
+        let before = std::mem::take(&mut self.before);
+        *self = Panels { open, before, ..Default::default() };
     }
 
     pub fn set_spec(&mut self, current: SpecSnapshot, baseline: SpecSnapshot) {
@@ -72,13 +75,13 @@ impl Panels {
     pub fn turn_ended(&mut self) {}
 
     /// The sessions of the project, read once.
-    pub fn project_sessions(&self) -> &[crate::session::Summary] {
+    pub fn project_sessions(&self) -> &[piton_chat_core::session::Summary] {
         self.sessions.as_ref().map(|(mine, _)| mine.as_slice()).unwrap_or(&[])
     }
 
     /// Takes the sessions that a background task read: those of the project,
     /// or those of the other projects.
-    pub fn set_sessions(&mut self, list: Vec<crate::session::Summary>, others: bool) {
+    pub fn set_sessions(&mut self, list: Vec<piton_chat_core::session::Summary>, others: bool) {
         let sessions = self.sessions.get_or_insert_default();
         if others {
             sessions.1 = list;
@@ -150,7 +153,7 @@ impl App {
             self.panels.cursor_key = None;
         }
         self.panels.open = Some(kind);
-        self.focus = super::Focus::Panel;
+        self.layout.focus = super::Focus::Panel;
         match kind {
             // piton: Workstation.views
             Kind::Sessions => {
@@ -166,13 +169,13 @@ impl App {
     /// Reads the sessions in the background, since their files can be very
     /// large. The sessions of the project come first.
     pub fn load_sessions(&self, all: bool) {
-        let (root, sender) = (self.root.clone(), self.background.clone());
+        let (root, sender) = (self.shared.root.clone(), self.channels.background.clone());
         tokio::task::spawn_blocking(move || {
-            let mine = crate::session::list(&root);
+            let mine = piton_chat_core::session::list(&root);
             let paths: BTreeSet<PathBuf> = mine.iter().map(|s| s.path.clone()).collect();
             let _ = sender.send(Background::Sessions(mine, false));
             if all {
-                let others = crate::session::list_all().into_iter().filter(|s| !paths.contains(&s.path)).take(200).collect();
+                let others = piton_chat_core::session::list_all().into_iter().filter(|s| !paths.contains(&s.path)).take(200).collect();
                 let _ = sender.send(Background::Sessions(others, true));
             }
         });
@@ -180,16 +183,16 @@ impl App {
 
     /// Resume selects the latest other session of the project.
     fn select_latest_session(&mut self) {
-        let current = self.snapshot.session.clone();
+        let current = self.shared.snapshot.session.clone();
         if let Some(latest) = self.panels.project_sessions().iter().filter(|s| s.id != current && s.messages > 0).max_by_key(|s| s.modified) {
             self.panels.cursor_key = Some(latest.path.display().to_string());
         }
     }
 
     /// Shows the sessions that the background task read.
-    pub fn sessions_read(&mut self, list: Vec<crate::session::Summary>, others: bool) {
+    pub fn sessions_read(&mut self, list: Vec<piton_chat_core::session::Summary>, others: bool) {
         if !others {
-            self.sources.sessions = list.iter().take(50).map(|s| (s.id.clone(), s.label().chars().take(60).collect())).collect();
+            self.completion.sources.sessions = list.iter().take(50).map(|s| (s.id.clone(), s.label().chars().take(60).collect())).collect();
         }
         let first = !self.panels.sessions_loaded();
         self.panels.set_sessions(list, others);
@@ -200,7 +203,7 @@ impl App {
 
     /// The count of rows of a view, for the size of its dialog.
     pub fn panel_rows(&self, kind: Kind, width_: usize) -> usize {
-        self.rows(kind, &self.theme.clone(), width_).len() + usize::from(kind == Kind::Sessions) * 2
+        self.rows(kind, &self.look.theme.clone(), width_).len() + usize::from(kind == Kind::Sessions) * 2
     }
 
     fn rows(&self, kind: Kind, theme: &super::Theme, width_: usize) -> Vec<Row> {
@@ -210,7 +213,7 @@ impl App {
         match kind {
             Kind::Specification => {
                 let Some((current, _)) = &self.panels.spec else {
-                    let text = if self.ctx.piton.is_some() { "reading the specification" } else { "This project has no Piton specification." };
+                    let text = if self.shared.ctx.piton.is_some() { "reading the specification" } else { "This project has no Piton specification." };
                     rows.push(Row { line: Line::styled(text, theme.dim), key: None });
                     return rows;
                 };
@@ -301,15 +304,15 @@ impl App {
                     rows.push(Row { line: Line::default(), key: None });
                 }
                 rows.push(Row { line: Line::styled("Before this session (git status)", theme.dim.add_modifier(Modifier::BOLD)), key: None });
-                if self.before.is_empty() {
+                if self.panels.before.is_empty() {
                     rows.push(Row { line: Line::styled("  clean, or not a git repository", theme.faint), key: None });
                 }
-                for line in &self.before {
+                for line in &self.panels.before {
                     rows.push(Row { line: Line::styled(format!("  {line}"), theme.dim), key: None });
                 }
             }
             Kind::Activity => {
-                match &self.busy {
+                match &self.turn.busy {
                     Some(busy) => rows.push(Row {
                         line: Line::from(vec![
                             Span::styled(format!("{} ", text::spinner(theme, busy.since)), theme.accent),
@@ -334,7 +337,7 @@ impl App {
                     }
                 }
                 rows.push(Row { line: Line::default(), key: None });
-                let processes = self.ctx.processes.list();
+                let processes = self.shared.ctx.processes.list();
                 rows.push(Row { line: Line::styled(format!("Background processes · {}", processes.len()), theme.heading), key: None });
                 for process in processes {
                     let done = process.outcome.lock().ok().and_then(|o| o.as_ref().map(|o| format!("{o:?}")));
@@ -361,7 +364,7 @@ impl App {
                     });
                 }
                 rows.push(Row { line: Line::default(), key: None });
-                let queued = self.queued();
+                let queued = self.shared.queued();
                 rows.push(Row { line: Line::styled(format!("Queued messages · {}", queued.len()), theme.heading), key: None });
                 for (index, message) in queued.iter().enumerate() {
                     rows.push(Row { line: Line::from(vec![Span::styled(format!("  {} ", index + 1), theme.faint), Span::raw(truncate(&message.replace('\n', " "), width_.saturating_sub(6), "…"))]), key: Some(format!("queue:{index}")) });
@@ -376,7 +379,7 @@ impl App {
                 for (title, list) in [("This project", mine), ("Other projects", others)] {
                     let shown: Vec<_> = list
                         .iter()
-                        .filter(|s| s.messages > 0 || s.id == self.snapshot.session)
+                        .filter(|s| s.messages > 0 || s.id == self.shared.snapshot.session)
                         .filter(|s| filter.is_empty() || keep(s.label()) || keep(&s.id) || content.as_ref().is_some_and(|c| c.contains(&s.path)))
                         .collect();
                     if shown.is_empty() && title == "Other projects" {
@@ -387,7 +390,7 @@ impl App {
                         rows.push(Row { line: Line::styled("  no session matches", theme.faint), key: None });
                     }
                     for s in shown {
-                        let current = s.id == self.snapshot.session;
+                        let current = s.id == self.shared.snapshot.session;
                         let minutes = s.modified.elapsed().map(|d| d.as_secs() / 60).unwrap_or(0);
                         let age = match minutes {
                             0 => "now".to_string(),
@@ -418,7 +421,7 @@ impl App {
 
     /// The details of the selected declaration.
     fn spec_detail(&self, key: &str, width_: usize) -> Vec<Line<'static>> {
-        let theme = &self.theme;
+        let theme = &self.look.theme;
         let Some((current, _)) = &self.panels.spec else { return Vec::new() };
         let Some(decl) = current.declarations.get(key) else { return Vec::new() };
         let mut out = vec![Line::from(vec![
@@ -503,11 +506,11 @@ impl App {
             }
             return true;
         }
-        let width_ = self.areas.panel.width as usize;
-        let rows = self.rows(kind, &self.theme.clone(), width_);
+        let width_ = self.layout.areas.panel.width as usize;
+        let rows = self.rows(kind, &self.look.theme.clone(), width_);
         let selectable: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| r.key.is_some()).map(|(i, _)| i).collect();
         let position = selectable.iter().position(|i| *i >= self.panels.cursor).unwrap_or(0);
-        let page = (self.areas.panel.height as usize).saturating_sub(4).max(1);
+        let page = (self.layout.areas.panel.height as usize).saturating_sub(4).max(1);
         let moved = |app: &mut App, to: usize| {
             if let Some(row) = selectable.get(to) {
                 app.panels.cursor = *row;
@@ -541,12 +544,12 @@ impl App {
                 (Kind::Specification, Some(key)) => self.follow_picker(&key),
                 (Kind::Sessions, Some(path)) => {
                     let id = Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                    if id == self.snapshot.session {
+                    if id == self.shared.snapshot.session {
                         self.close_sheet();
                         self.info("This session is open already.");
                     } else {
                         self.close_sheet();
-                        self.pending_command = Some(format!("/resume {id}"));
+                        self.requests.command = Some(format!("/resume {id}"));
                     }
                 }
                 (Kind::Changes, Some(key)) => self.show_change(&key),
@@ -563,12 +566,12 @@ impl App {
                     let text = self.composer.text().to_string();
                     let space = if text.is_empty() || text.ends_with(' ') { "" } else { " " };
                     self.composer.type_text(&format!("{space}@{name} "));
-                    self.focus = Focus::Composer;
+                    self.layout.focus = Focus::Composer;
                 }
             }
             KeyCode::Char('e') if kind == Kind::Sessions && ctrl => {
                 if let Some(path) = current_key {
-                    self.overlay = Some(Overlay::Input(overlay::Input { title: "Rename the session".into(), purpose: Purpose::Rename(path.into()), help: "A title for the session browser.".into(), value: String::new(), error: None }));
+                    self.dialogs.overlay = Some(Overlay::Input(overlay::Input { title: "Rename the session".into(), purpose: Purpose::Rename(path.into()), help: "A title for the session browser.".into(), value: String::new(), error: None }));
                 }
             }
             KeyCode::Delete if kind == Kind::Sessions => {
@@ -578,7 +581,7 @@ impl App {
             }
             KeyCode::Delete if kind == Kind::Activity => {
                 if let Some(index) = current_key.and_then(|k| k.strip_prefix("queue:").and_then(|i| i.parse::<usize>().ok())) {
-                    if let Ok(mut queue) = self.steer.lock() {
+                    if let Ok(mut queue) = self.shared.steer.lock() {
                         if index < queue.len() {
                             queue.remove(index);
                         }
@@ -594,7 +597,7 @@ impl App {
 
     /// Takes a queued message back into the composer.
     pub fn edit_queued(&mut self, index: usize) {
-        let taken = self.steer.lock().ok().and_then(|mut q| (index < q.len()).then(|| q.remove(index)));
+        let taken = self.shared.steer.lock().ok().and_then(|mut q| (index < q.len()).then(|| q.remove(index)));
         if let Some(text) = taken {
             if !self.composer.is_empty() {
                 let draft = self.composer.text().to_string();
@@ -602,7 +605,7 @@ impl App {
             } else {
                 self.composer.set(&text);
             }
-            self.focus = Focus::Composer;
+            self.layout.focus = Focus::Composer;
         }
     }
 
@@ -616,9 +619,9 @@ impl App {
         }
         let generation = self.panels.session_search;
         let paths: Vec<PathBuf> = self.panels.sessions.iter().flat_map(|(a, b)| a.iter().chain(b.iter()).map(|s| s.path.clone())).collect();
-        let sender = self.background.clone();
+        let sender = self.channels.background.clone();
         tokio::task::spawn_blocking(move || {
-            let found = paths.into_iter().filter(|p| crate::session::mentions(p, &query)).collect();
+            let found = paths.into_iter().filter(|p| piton_chat_core::session::mentions(p, &query)).collect();
             let _ = sender.send(Background::SessionSearch(generation, found));
         });
     }
@@ -647,14 +650,14 @@ impl App {
             self.info(format!("{} has no related declarations.", name_of(key)));
             return;
         }
-        self.overlay = Some(Overlay::Picker(overlay::Picker::new(format!("Related to {}", name_of(key)), Purpose::Follow, entries)));
+        self.dialogs.overlay = Some(Overlay::Picker(overlay::Picker::new(format!("Related to {}", name_of(key)), Purpose::Follow, entries)));
     }
 
     /// Moves the specification cursor to a declaration.
     pub fn select_declaration(&mut self, key: &str) {
         self.panels.filter.clear();
-        let width_ = self.areas.panel.width as usize;
-        let rows = self.rows(Kind::Specification, &self.theme.clone(), width_);
+        let width_ = self.layout.areas.panel.width as usize;
+        let rows = self.rows(Kind::Specification, &self.look.theme.clone(), width_);
         if let Some(index) = rows.iter().position(|r| r.key.as_deref() == Some(key)) {
             self.panels.cursor = index;
         }
@@ -678,12 +681,12 @@ impl App {
             .filter(|c| c.path.ends_with(".pi") == spec)
             .collect();
         let Some(change) = changes.get(index) else { return };
-        let width_ = (self.areas.transcript.width as usize).max(60).saturating_sub(4);
-        let lines = super::diff::render(&change.diff, &change.path, width_, 5000, &self.theme);
+        let width_ = (self.layout.areas.transcript.width as usize).max(60).saturating_sub(4);
+        let lines = super::diff::render(&change.diff, &change.path, width_, 5000, &self.look.theme);
         let mut viewer = overlay::Viewer::new(format!("Changes › {} {}", change.action, change.path), lines);
         viewer.back = true;
         viewer.wide = true;
-        self.overlay = Some(Overlay::Viewer(viewer));
+        self.dialogs.overlay = Some(Overlay::Viewer(viewer));
     }
 }
 
@@ -700,9 +703,9 @@ fn dependents(snapshot: &SpecSnapshot, key: &str) -> Vec<String> {
 /// Draws the open view in the area inside its dialog.
 pub fn draw(frame: &mut Frame, inner: Rect, app: &mut App) {
     let Some(kind) = app.panels.open else { return };
-    let theme = app.theme.clone();
+    let theme = app.look.theme.clone();
     let width_ = inner.width as usize;
-    let focused = app.focus == Focus::Panel;
+    let focused = app.layout.focus == Focus::Panel;
     let filter_line = if kind == Kind::Sessions {
         Some(Line::from(vec![Span::styled("Search ", theme.dim), Span::styled("› ", theme.accent), Span::raw(app.panels.filter.clone()), Span::styled("▏", theme.accent)]))
     } else if app.panels.filtering || !app.panels.filter.is_empty() {
@@ -715,7 +718,7 @@ pub fn draw(frame: &mut Frame, inner: Rect, app: &mut App) {
         frame.render_widget(Paragraph::new(line), Rect { y: inner.y, height: 1, ..inner });
         y += if kind == Kind::Sessions { 2 } else { 1 };
     }
-    app.areas.panel = Rect { y, height: (inner.y + inner.height).saturating_sub(y), ..inner };
+    app.layout.areas.panel = Rect { y, height: (inner.y + inner.height).saturating_sub(y), ..inner };
     let rows = app.rows(kind, &theme, width_);
     if let Some(key) = app.panels.cursor_key.take() {
         if let Some(index) = rows.iter().position(|r| r.key.as_deref() == Some(key.as_str())) {

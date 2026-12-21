@@ -34,3 +34,30 @@ export cli-command Tether:
         source:
             Optional. URL of the git repository, or the path to a directory on
             disk, which can be a git repository or a plain directory
+
+    namedArguments:
+        reinstall:
+            Fetch the dependencies in piton.config.pi again at their pins and
+            replace the installed packages, then report for each package whether
+            it changed. It takes optional package names, and without names it
+            reinstalls all of them. A pin that follows a branch can move to a
+            newer commit. `piton update` is accepted for compatibility as `piton
+            tether --reinstall`, with the same arguments.
+        force:
+            With reinstall, replace a package even when it was edited since it
+            was installed, discarding the edits. Each package whose edits were
+            discarded is named in a warning, with what changed in it.
+        diff:
+            With reinstall, show every file each reinstall changed, line by
+            line, from what was on disk before to what is installed now, local
+            edits included. Each changed region is printed with three lines of
+            unchanged context, and every line with its old and new line number:
+            an unchanged line has both, a removed line only its old one, an
+            added line only its new one. Separate regions of one file are split
+            by a line of its own. Each package says how many files changed, and
+            says so when none did. When a reinstall is refused because a package
+            was edited, the diff shows those edits instead: the package as it
+            was installed, fetched again from the commit the lock file records,
+            against what is on disk now. The diff is computed by the compiler
+            itself, so it needs no diff program installed. On a terminal removed
+            lines are red and added lines green.

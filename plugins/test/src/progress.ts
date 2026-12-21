@@ -21,6 +21,7 @@ interface Running {
   activity: string;
 }
 
+// piton: TestProgress
 export class Progress {
   /** If true, the block shows. The block needs a terminal. */
   private readonly live: boolean;

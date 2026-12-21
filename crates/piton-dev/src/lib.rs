@@ -8,6 +8,8 @@
 //!   baseline, without a checkout;
 //! - [`associations`] reads the implementation associations of a
 //!   declaration and finds the declarations of a source file;
+//! - [`landmarks`] finds the `piton:` comments of the code and checks that
+//!   each one names a declaration;
 //! - [`baseline`] records which declarations a developer or an agent
 //!   reported as implemented, and tells what is outstanding;
 //! - [`context`] assembles the context for one task;
@@ -20,6 +22,7 @@ pub mod baseline;
 pub mod context;
 pub mod doc;
 pub mod grounding;
+pub mod landmarks;
 pub mod mcp;
 pub mod render;
 pub mod revision;

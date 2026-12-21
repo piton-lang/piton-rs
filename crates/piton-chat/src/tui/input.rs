@@ -4,26 +4,32 @@
 
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
-use super::complete::{self, Kind as ItemKind};
-use super::transcript::{Body, Search};
+use super::complete::Kind as ItemKind;
+use super::transcript::Search;
 use super::{clipboard, panels, views, App, Drag, Focus};
-use crate::permissions::{Answer, Mode};
+use piton_chat_core::permissions::{Answer, Mode};
 
 impl App {
-    pub async fn on_terminal(&mut self, event: Event) {
+    /// Handles an event of the terminal. It gives false for an event that
+    /// changes nothing on the screen, such as a move of the mouse.
+    pub async fn on_terminal(&mut self, event: Event) -> bool {
         match event {
             Event::Key(key) if key.kind != KeyEventKind::Release => self.on_key(key).await,
+            Event::Key(_) | Event::FocusGained | Event::FocusLost => return false,
             Event::Paste(text) => self.on_paste(&text),
+            // Only an open menu follows the mouse without a button.
+            Event::Mouse(MouseEvent { kind: MouseEventKind::Moved, .. }) if !self.dialogs.menu.is_open() => return false,
             Event::Mouse(mouse) => self.on_mouse(mouse),
             _ => {}
         }
+        true
     }
 
     fn on_paste(&mut self, text: &str) {
-        if let Some(overlay) = &mut self.overlay {
+        if let Some(overlay) = &mut self.dialogs.overlay {
             overlay.paste(text);
         } else if let Some(search) = &mut self.transcript.search {
-            search.query.push_str(text.lines().next().unwrap_or(""));
+            search.query.push_str(&super::text::clean(text.lines().next().unwrap_or("")));
             self.transcript.find();
             self.jump_to_match();
         } else if self.sheet_open() {
@@ -32,17 +38,17 @@ impl App {
             } else if self.sidebar.filtering {
                 self.sidebar.filter.push_str(text.lines().next().unwrap_or(""));
             }
-        } else if self.approval.is_none() {
-            self.focus = Focus::Composer;
+        } else if self.question.pending.is_none() {
+            self.layout.focus = Focus::Composer;
             self.composer.paste(text);
-            self.update_completion();
+            self.completion.update(&self.composer);
         }
     }
 
     /// The view moves to the current match.
     pub fn jump_to_match(&mut self) {
         if let Some(line) = self.transcript.current_match() {
-            let height = self.page;
+            let height = self.layout.page;
             let top = line.saturating_sub(height / 3);
             let current = self.transcript.top(height);
             if line < current || line >= current + height {
@@ -56,42 +62,42 @@ impl App {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
         if !(ctrl && key.code == KeyCode::Char('c')) {
-            self.disarm();
+            self.requests.disarm();
         }
         // piton: Workstation.interaction
         // An open menu takes the keys first, then an overlay. A question
         // waits below them.
-        if self.menu.is_open() {
+        if self.dialogs.menu.is_open() {
             if ctrl && key.code == KeyCode::Char('c') {
-                self.menu.open = None;
+                self.dialogs.menu.open = None;
                 return;
             }
             self.menu_key(key);
             return;
         }
-        if self.overlay.is_none() && self.approval.is_none() {
+        if self.dialogs.overlay.is_none() && self.question.pending.is_none() {
             if let Some(id) = function_key(&key).or_else(|| command_key(&key)) {
                 self.run(id);
                 return;
             }
-            if self.menu_mnemonic(&key) {
+            if self.dialogs.menu.mnemonic(&key) {
                 return;
             }
         }
-        if let Some(overlay) = &mut self.overlay {
+        if let Some(overlay) = &mut self.dialogs.overlay {
             if ctrl && key.code == KeyCode::Char('c') {
-                self.overlay = None;
+                self.dialogs.overlay = None;
                 self.settings_closed().await;
                 return;
             }
             let outcome = overlay.on_key(key);
             self.on_outcome(outcome).await;
-            if self.overlay.is_none() {
+            if self.dialogs.overlay.is_none() {
                 self.settings_closed().await;
             }
             return;
         }
-        if self.approval.is_some() {
+        if self.question.pending.is_some() {
             self.question_key(key);
             return;
         }
@@ -101,7 +107,7 @@ impl App {
         if self.transcript.search.is_some() && self.search_key(key) {
             return;
         }
-        let height = self.page;
+        let height = self.layout.page;
         // The global keys of the conversation and the composer.
         match key.code {
             KeyCode::Char('c') if ctrl => return self.ctrl_c(),
@@ -121,8 +127,8 @@ impl App {
                 self.transcript.touch_all();
                 return;
             }
-            KeyCode::PageUp if self.focus == Focus::Composer => return self.transcript.scroll(-(height as isize - 2).max(1), height),
-            KeyCode::PageDown if self.focus == Focus::Composer => return self.transcript.scroll((height as isize - 2).max(1), height),
+            KeyCode::PageUp if self.layout.focus == Focus::Composer => return self.transcript.scroll(-(height as isize - 2).max(1), height),
+            KeyCode::PageDown if self.layout.focus == Focus::Composer => return self.transcript.scroll((height as isize - 2).max(1), height),
             KeyCode::Home if ctrl => return self.transcript.to_top(height),
             KeyCode::End if ctrl => return self.transcript.to_bottom(),
             KeyCode::Up if shift && !ctrl && self.composer.selection().is_none() && self.composer.is_empty() => return self.transcript.scroll(-1, height),
@@ -131,25 +137,25 @@ impl App {
             KeyCode::Down if ctrl => return self.move_selection(1),
             _ => {}
         }
-        self.focus = Focus::Composer;
-        if self.selected.is_some() && self.selection_key(key) {
+        self.layout.focus = Focus::Composer;
+        if self.layout.selected.is_some() && self.selection_key(key) {
             return;
         }
         if !self.completion.items.is_empty() && self.completion_key(key).await {
             return;
         }
         self.composer_key(key).await;
-        self.update_completion();
+        self.completion.update(&self.composer);
     }
 
     fn question_key(&mut self, key: KeyEvent) {
         if !matches!(key.code, KeyCode::Char('f' | 'F')) {
-            self.full_asked = false;
+            self.question.full_asked = false;
         }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-        let persistent = self.approval.as_ref().is_some_and(|(action, _, _)| action.saved_rule().is_some());
-        let modes = self.offered_modes();
-        let height = self.page;
+        let persistent = self.question.pending.as_ref().is_some_and(|(action, _, _)| action.saved_rule().is_some());
+        let modes = self.question.offered_modes(&self.shared.snapshot.mode);
+        let height = self.layout.page;
         match key.code {
             KeyCode::Char('y' | 'Y') => self.answer(Answer::Once),
             KeyCode::Char('s' | 'S') => self.answer(Answer::Session),
@@ -157,10 +163,10 @@ impl App {
             // Full access needs a second press.
             // piton: Workstation.keys
             KeyCode::Char('f' | 'F') if modes.contains(&Mode::Full) => {
-                if std::mem::take(&mut self.full_asked) {
+                if std::mem::take(&mut self.question.full_asked) {
                     self.answer(Answer::Mode(Mode::Full));
                 } else {
-                    self.full_asked = true;
+                    self.question.full_asked = true;
                     self.info("Press f again to give the agent full access for this session.");
                 }
                 return;
@@ -215,7 +221,7 @@ impl App {
         if selectable.is_empty() {
             return;
         }
-        let next = match (self.selected, step < 0) {
+        let next = match (self.layout.selected, step < 0) {
             (None, true) => selectable.last().copied(),
             (None, false) => None,
             (Some(current), true) => selectable.iter().rev().find(|i| **i < current).copied().or(Some(current)),
@@ -223,13 +229,13 @@ impl App {
         };
         self.select(next);
         if let Some(index) = next {
-            self.transcript.reveal(index, self.page);
+            self.transcript.reveal(index, self.layout.page);
         }
     }
 
     pub fn select(&mut self, index: Option<usize>) {
-        let previous = self.selected;
-        self.selected = index;
+        let previous = self.layout.selected;
+        self.layout.selected = index;
         for i in [previous, index].into_iter().flatten() {
             self.transcript.touch(i);
         }
@@ -239,66 +245,35 @@ impl App {
         if let Some(entry) = self.transcript.entries.get_mut(index) {
             entry.expanded = !entry.expanded;
             self.transcript.touch(index);
-            self.transcript.reveal(index, self.page);
+            self.transcript.reveal(index, self.layout.page);
         }
     }
 
     /// The keys of a selected entry. Returns false for a key that it does
     /// not use.
     fn selection_key(&mut self, key: KeyEvent) -> bool {
-        let Some(index) = self.selected else { return false };
-        let plain = key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT;
-        let empty = self.composer.is_empty();
-        match key.code {
-            KeyCode::Enter | KeyCode::Char(' ') if empty => self.toggle_expanded(index),
-            KeyCode::Char('y') if plain && empty => {
+        let Some(index) = self.layout.selected else { return false };
+        match selection_act(&key, self.composer.is_empty()) {
+            SelectionAct::Expand => self.toggle_expanded(index),
+            SelectionAct::Copy => {
                 let text = self.transcript.entries[index].copy_text();
                 clipboard::copy(&text);
                 self.info(format!("Copied {} to the clipboard of the terminal.", super::text::plural(text.lines().count().max(1), "line")));
             }
-            KeyCode::Char('c') if plain && empty => match self.transcript.entries[index].code_blocks().pop() {
+            SelectionAct::CopyCode => match self.transcript.entries[index].code_blocks().pop() {
                 Some(code) => {
                     clipboard::copy(&code);
                     self.info(format!("Copied {} of code.", super::text::plural(code.lines().count().max(1), "line")));
                 }
                 None => self.info("That entry has no code."),
             },
-            KeyCode::Esc => self.select(None),
-            _ => {
+            SelectionAct::Clear => self.select(None),
+            SelectionAct::Pass => {
                 self.select(None);
                 return false;
             }
         }
         true
-    }
-
-    /// Recomputes the completion for the text before the cursor.
-    pub fn update_completion(&mut self) {
-        let text = self.composer.text().to_string();
-        if self.completion.dismissed.as_deref() == Some(text.as_str()) {
-            self.completion.items.clear();
-            return;
-        }
-        self.completion.dismissed = None;
-        let (start, items) = complete::items(&text, self.composer.cursor, &self.sources);
-        // A complete command with no more to offer needs no list.
-        let exact = items.len() == 1 && items[0].insert.trim_end() == text.trim_end();
-        let previous = self.completion.items.first().map(|i| i.label.clone());
-        self.completion.items = if exact { Vec::new() } else { items };
-        self.completion.start = start;
-        if self.completion.items.first().map(|i| i.label.clone()) != previous {
-            self.completion.selected = 0;
-        }
-        self.completion.selected = self.completion.selected.min(self.completion.items.len().saturating_sub(1));
-    }
-
-    fn accept_completion(&mut self) -> Option<complete::Item> {
-        let item = self.completion.items.get(self.completion.selected)?.clone();
-        let insert = if matches!(item.kind, ItemKind::File | ItemKind::Declaration | ItemKind::Value) { format!("{} ", item.insert) } else { item.insert.clone() };
-        let insert = if item.kind == ItemKind::Directory { item.insert.clone() } else { insert };
-        self.composer.replace_back(self.completion.start, &insert);
-        self.completion.items.clear();
-        Some(item)
     }
 
     /// The keys of the completion list. Returns false for a key that it
@@ -317,8 +292,8 @@ impl App {
                 self.completion.items.clear();
             }
             KeyCode::Tab => {
-                self.accept_completion();
-                self.update_completion();
+                self.completion.accept(&mut self.composer);
+                self.completion.update(&self.composer);
             }
             KeyCode::Enter if !shift && !alt => {
                 let typed = self.composer.text().trim().to_string();
@@ -329,14 +304,14 @@ impl App {
                 if !moved && views::commands().any(|(n, _, _)| *n == typed) {
                     return false;
                 }
-                let Some(item) = self.accept_completion() else { return false };
+                let Some(item) = self.completion.accept(&mut self.composer) else { return false };
                 match item.kind {
-                    ItemKind::Command if views::commands().any(|(n, a, _)| *n == item.label && a.starts_with('<')) => self.update_completion(),
+                    ItemKind::Command if views::commands().any(|(n, a, _)| *n == item.label && a.starts_with('<')) => self.completion.update(&self.composer),
                     ItemKind::Command | ItemKind::Value => {
                         let text = self.composer.submit();
                         self.submit(text.trim().to_string()).await;
                     }
-                    _ => self.update_completion(),
+                    _ => self.completion.update(&self.composer),
                 }
             }
             _ => return false,
@@ -344,15 +319,19 @@ impl App {
         true
     }
 
+    /// The width of the text of the composer, as the drawing has it.
+    fn composer_width(&self) -> usize {
+        super::draw::composer_width(self.layout.areas.composer.width as usize, &self.shown_theme())
+    }
+
     async fn composer_key(&mut self, key: KeyEvent) {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
-        let width_ = (self.areas.composer.width as usize).saturating_sub(3).max(4);
-        let height = self.page;
+        let height = self.layout.page;
         match key.code {
             KeyCode::Esc => {
-                if self.busy.is_some() {
+                if self.turn.busy.is_some() {
                     self.ask_stop();
                 } else if self.composer.selection().is_some() {
                     self.composer.left(false);
@@ -360,7 +339,7 @@ impl App {
                 } else if !self.transcript.follow {
                     self.transcript.to_bottom();
                 } else if self.composer.is_empty() {
-                    self.tests.stop();
+                    self.screens.tests.stop();
                 }
             }
             // A terminal without the keyboard protocol sends Ctrl-J for Ctrl-Enter.
@@ -409,14 +388,18 @@ impl App {
             KeyCode::Up => {
                 // Up in an empty composer takes the last queued message
                 // back to edit it.
-                if self.composer.is_empty() && !self.queued().is_empty() {
-                    let last = self.queued().len() - 1;
+                if self.composer.is_empty() && !self.shared.queued().is_empty() {
+                    let last = self.shared.queued().len() - 1;
                     self.edit_queued(last);
-                } else if !self.composer.up(width_, shift) && !shift {
-                    self.composer.history_back();
+                } else {
+                    let width_ = self.composer_width();
+                    if !self.composer.up(width_, shift) && !shift {
+                        self.composer.history_back();
+                    }
                 }
             }
             KeyCode::Down => {
+                let width_ = self.composer_width();
                 if !self.composer.down(width_, shift) && !shift {
                     self.composer.history_forward();
                 }
@@ -434,29 +417,20 @@ impl App {
         }
     }
 
-    /// The absolute line and column under a point of the conversation.
-    fn point(&self, column: u16, row: u16) -> Option<(usize, usize)> {
-        let area = self.areas.transcript;
-        if column < area.x || column >= area.x + area.width || row < area.y || row >= area.y + area.height {
-            return None;
-        }
-        Some((self.areas.top + (row - area.y) as usize, (column - area.x) as usize))
-    }
-
     fn in_rect(rect: ratatui::layout::Rect, column: u16, row: u16) -> bool {
         rect.width > 0 && column >= rect.x && column < rect.x + rect.width && row >= rect.y && row < rect.y + rect.height
     }
 
     fn on_mouse(&mut self, mouse: MouseEvent) {
-        if self.overlay.is_some() {
+        if self.dialogs.overlay.is_some() {
             return;
         }
         let (column, row) = (mouse.column, mouse.row);
         // piton: Workstation.interaction
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) if self.menu_click(column, row) => return,
-            MouseEventKind::Moved if self.menu.is_open() => return self.menu_hover(column, row),
-            _ if self.menu.is_open() => return,
+            MouseEventKind::Moved if self.dialogs.menu.is_open() => return self.dialogs.menu.hover(column, row),
+            _ if self.dialogs.menu.is_open() => return,
             _ => {}
         }
         // An open view is modal: the mouse acts in it only.
@@ -469,21 +443,21 @@ impl App {
             }
             return;
         }
-        let height = self.page;
+        let height = self.layout.page;
         match mouse.kind {
             MouseEventKind::ScrollUp => self.transcript.scroll(-3, height),
             MouseEventKind::ScrollDown => self.transcript.scroll(3, height),
             MouseEventKind::Down(MouseButton::Left) => {
-                if Self::in_rect(self.areas.composer, column, row) {
-                    self.focus = Focus::Composer;
+                if Self::in_rect(self.layout.areas.composer, column, row) {
+                    self.layout.focus = Focus::Composer;
                     return;
                 }
-                if let Some(point) = self.point(column, row) {
-                    self.drag = Some(Drag { from: point, to: point, moved: false });
+                if let Some(point) = self.layout.point(column, row) {
+                    self.layout.drag = Some(Drag { from: point, to: point, moved: false });
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
-                let area = self.areas.transcript;
+                let area = self.layout.areas.transcript;
                 // The view scrolls at the edges while the drag goes on.
                 if row < area.y {
                     self.transcript.scroll(-1, height);
@@ -493,7 +467,7 @@ impl App {
                 let clamped_row = row.clamp(area.y, (area.y + area.height).saturating_sub(1));
                 let clamped_column = column.clamp(area.x, (area.x + area.width).saturating_sub(1));
                 let top = self.transcript.top(height);
-                if let Some(drag) = &mut self.drag {
+                if let Some(drag) = &mut self.layout.drag {
                     let to = (top + (clamped_row - area.y) as usize, (clamped_column - area.x) as usize);
                     if to != drag.from {
                         drag.moved = true;
@@ -501,35 +475,45 @@ impl App {
                     drag.to = to;
                 }
             }
+            // piton: Chat.interface.conversation
+            // A drag selects text and copies it. A click neither selects nor
+            // expands an entry: the keyboard does that.
             MouseEventKind::Up(MouseButton::Left) => {
-                let Some(drag) = self.drag.take() else { return };
+                let Some(drag) = self.layout.drag.take() else { return };
                 if drag.moved {
                     let text = self.transcript.text_between(drag.from, drag.to);
                     if !text.trim().is_empty() {
                         clipboard::copy(&text);
                         self.info(format!("Copied {} to the clipboard of the terminal.", super::text::plural(text.lines().count().max(1), "line")));
                     }
-                    return;
-                }
-                // A click selects an entry, and expands a call or a handoff.
-                if let Some((index, _)) = self.transcript.locate(drag.from.0) {
-                    let expandable = matches!(self.transcript.entries[index].body, Body::Tools(_) | Body::Handoff { .. } | Body::Assistant { .. });
-                    if expandable {
-                        let has_more = match &self.transcript.entries[index].body {
-                            Body::Assistant { thinking, .. } => !thinking.trim().is_empty(),
-                            _ => true,
-                        };
-                        if has_more {
-                            self.toggle_expanded(index);
-                        }
-                    }
-                    if self.transcript.entries[index].selectable() {
-                        self.select(Some(index));
-                    }
                 }
             }
             _ => {}
         }
+    }
+}
+
+/// What a key does to the selected entry.
+#[derive(Debug, PartialEq)]
+enum SelectionAct {
+    Expand,
+    Copy,
+    CopyCode,
+    Clear,
+    /// The selection ends, and the key goes on to the composer.
+    Pass,
+}
+
+/// The keys of a selection: Enter and Space expand it, y copies it and c
+/// copies its code. A draft in the composer takes the letters.
+fn selection_act(key: &KeyEvent, empty: bool) -> SelectionAct {
+    let plain = key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT;
+    match key.code {
+        KeyCode::Enter | KeyCode::Char(' ') if empty => SelectionAct::Expand,
+        KeyCode::Char('y') if plain && empty => SelectionAct::Copy,
+        KeyCode::Char('c') if plain && empty => SelectionAct::CopyCode,
+        KeyCode::Esc => SelectionAct::Clear,
+        _ => SelectionAct::Pass,
     }
 }
 
@@ -596,5 +580,15 @@ mod key_tests {
         assert_eq!(key(KeyCode::Char('I'), KeyModifiers::CONTROL | KeyModifiers::SHIFT), Some("import"));
         assert_eq!(key(KeyCode::Char('i'), KeyModifiers::CONTROL), None);
         assert_eq!(key(KeyCode::Char('q'), KeyModifiers::CONTROL), Some("quit"));
+    }
+
+    #[test]
+    fn a_draft_takes_the_letters_of_a_selection() {
+        let act = |code, empty| selection_act(&KeyEvent::new(code, KeyModifiers::NONE), empty);
+        assert_eq!(act(KeyCode::Char('y'), true), SelectionAct::Copy);
+        assert_eq!(act(KeyCode::Char('c'), true), SelectionAct::CopyCode);
+        assert_eq!(act(KeyCode::Enter, true), SelectionAct::Expand);
+        assert_eq!(act(KeyCode::Esc, false), SelectionAct::Clear);
+        assert_eq!(act(KeyCode::Char('y'), false), SelectionAct::Pass);
     }
 }

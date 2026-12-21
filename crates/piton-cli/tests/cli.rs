@@ -343,6 +343,28 @@ fn check_reports_problems_and_exits_non_zero() {
     assert!(stderr.contains("unresolved-symbol"), "{stderr}");
 }
 
+// piton: Associations.landmarks
+#[test]
+fn check_warns_about_a_landmark_that_names_no_declaration() {
+    let fixture = Fixture::new("landmarks");
+    fixture.write("piton.config.pi", "use @piton/config\n\nexport piton-config App:\n    root: ./spec\n");
+    fixture.write("spec/index.pi", "export anchor Board:\n    cells: 9\n");
+    fixture.write("src/board.rs", "// piton: Board.cells\n// piton: Board.cels\nconst S: &str = \"// piton: Refund\";\n");
+    let (_, stderr, code) = fixture.run(&["check"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(stderr.contains("src/board.rs:2:11: landmark `Board.cels` names no property [invalid-landmark]"), "{stderr}");
+    assert!(stderr.contains("nearest: Board.cells"), "{stderr}");
+    assert!(!stderr.contains("Refund"), "{stderr}");
+    assert!(stderr.contains("1 warning"), "{stderr}");
+
+    let (stdout, stderr, code) = fixture.run(&["associations", "--landmarks", "--format", "json"]);
+    assert_eq!(code, 0, "{stderr}");
+    let report: serde_json::Value = serde_json::from_str(&stdout).expect("json");
+    assert_eq!(report["landmarks"], 2, "{stdout}");
+    assert_eq!(report["directories"][0]["directory"], "src", "{stdout}");
+    assert_eq!(report["problems"][0]["line"], 2, "{stdout}");
+}
+
 #[test]
 fn check_passes_on_a_clean_file() {
     let fixture = Fixture::new("clean");
@@ -408,6 +430,80 @@ fn compile_writes_next_to_the_input_when_asked() {
     let (_, stderr, code) = fixture.run(&["compile", "data.pi", "--renderer", "yaml", "--write"]);
     assert_eq!(code, 0, "{stderr}");
     assert!(fixture.read("data.yaml").contains("name: Widget"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_parent_after_a_symlink_goes_where_the_file_system_goes() {
+    let fixture = Fixture::new("compile-link-parent");
+    fixture.write("spec/design.pi", "export anchor Thing:\n    name: Widget\n");
+    fixture.mkdir("elsewhere/inner");
+    std::os::unix::fs::symlink(fixture.dir.join("elsewhere/inner"), fixture.dir.join("spec/link"))
+        .expect("symlink");
+    // The file system resolves `link/..` to `elsewhere`, not to `spec`.
+    fixture.write("elsewhere/design.pi", "export anchor Other:\n    name: Gadget\n");
+    let (json, stderr, code) = fixture.run(&["compile", "spec/link/../design.pi"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(json.contains("Gadget"), "{json}");
+    let absolute = fixture.dir.join("spec/link/../design.pi");
+    let (json, stderr, code) = fixture.run(&["compile", &absolute.to_string_lossy()]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(json.contains("Gadget"), "{json}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_directory_walk_does_not_follow_symlinked_directories() {
+    let fixture = Fixture::new("walk-loop");
+    fixture.write("a/index.pi", "export anchor A:\n    x: 1\n");
+    fixture.write("b/index.pi", "export anchor B:\n    x: 2\n");
+    std::os::unix::fs::symlink("..", fixture.dir.join("a/loop")).expect("symlink");
+    std::os::unix::fs::symlink("../b", fixture.dir.join("a/alias")).expect("symlink");
+    std::os::unix::fs::symlink("../b/index.pi", fixture.dir.join("a/linked.pi")).expect("symlink");
+    let (stdout, stderr, code) = fixture.run(&["loc", "a"]);
+    assert_eq!(code, 0, "{stderr}");
+    // The walk reads a/index.pi and the linked file, and nothing through a loop or an alias.
+    assert!(stdout.contains("a/index.pi") && stdout.contains("a/linked.pi"), "{stdout}");
+    assert!(!stdout.contains("a/loop") && !stdout.contains("a/alias"), "{stdout}");
+    let (_, stderr, code) = fixture.run(&["format", "a"]);
+    assert_eq!(code, 0, "{stderr}");
+}
+
+#[test]
+fn compile_write_never_replaces_a_file_it_did_not_write() {
+    let fixture = Fixture::new("compile-write-guard");
+    fixture.write("README.pi", "export anchor A:\n    x: 1\n");
+    fixture.write("README.md", "# Hand written\n");
+    let (_, stderr, code) = fixture.run(&["compile", "README.pi", "--renderer", "markdown", "--write"]);
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stderr.contains("README.md"), "{stderr}");
+    assert_eq!(fixture.read("README.md"), "# Hand written\n");
+
+    // A file that an earlier compile wrote is replaced.
+    std::fs::remove_file(fixture.dir.join("README.md")).expect("remove");
+    let (_, stderr, code) = fixture.run(&["compile", "README.pi", "--renderer", "markdown", "--write"]);
+    assert_eq!(code, 0, "{stderr}");
+    fixture.write("README.pi", "export anchor A:\n    x: 2\n");
+    let (_, stderr, code) = fixture.run(&["compile", "README.pi", "--renderer", "markdown", "--write"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(fixture.read("README.md").contains('2'));
+}
+
+#[test]
+fn query_options_with_unknown_values_are_errors() {
+    let fixture = Fixture::new("query-options");
+    fixture.write("piton.config.pi", "use @piton/config\n\nexport piton-config C:\n    root: ./spec\n");
+    fixture.write("spec/index.pi", "export anchor Thing:\n    value: 1\n");
+    for args in [
+        &["dependents", "Thing", "--relation", "bogus"][..],
+        &["context", "Thing", "--detail", "bogus"],
+        &["search", "Thing", "--limit", "0"],
+        &["guidance", "preview", "a task", "--role", "bogus"],
+    ] {
+        let (_, stderr, code) = fixture.run(args);
+        assert_eq!(code, 1, "{args:?}: {stderr}");
+        assert!(stderr.contains("bogus") || stderr.contains("limit"), "{args:?}: {stderr}");
+    }
 }
 
 #[test]
@@ -507,10 +603,26 @@ fn reach_separates_reachable_from_unreachable() {
     assert!(stdout.contains("ReviewComponents"), "{stdout}");
     // No file imports the orphan. Thus the loader does not load it.
     assert!(!stdout.contains("NobodyImportsThis"), "{stdout}");
-    let (stdout, _, code) = fixture.run(&["reach", "--json"]);
+    let (stdout, _, code) = fixture.run(&["reach", "--format", "json"]);
     let found: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(code, 0);
     assert_eq!(found["neverImported"], serde_json::json!([{"file": "spec/Orphan.pi", "anchors": 1}]), "{stdout}");
+}
+
+// piton: Reach.namedArguments
+/// `--json` is the old spelling of `--format json`. It gives the same output,
+/// and the help does not list it.
+#[test]
+fn reach_json_is_an_alias_of_format_json() {
+    let fixture = full_project("reach-json", "        - {ClaudeCodeAdapter}");
+    fixture.write("spec/Orphan.pi", "export anchor NobodyImportsThis:\n    value: 1\n");
+    let old = fixture.run(&["reach", "--json"]);
+    let new = fixture.run(&["reach", "--format", "json"]);
+    assert_eq!(old, new);
+    assert_eq!(fixture.run(&["reach", "--format", "text"]), fixture.run(&["reach"]));
+    assert_eq!(fixture.run(&["reach", "--json", "--format", "text"]).2, 2, "the two forms conflict");
+    let (help, _, _) = fixture.run(&["reach", "--help"]);
+    assert!(help.contains("--format") && !help.contains("--json"), "{help}");
 }
 
 #[test]
@@ -773,6 +885,33 @@ fn build_without_a_framework_writes_the_renderer_output() {
     let manifest = fixture.read(".piton/manifest.json");
     assert!(manifest.contains("\"dist/index.json\""), "{manifest}");
     assert!(manifest.contains("\"dist/components/Button.json\""), "{manifest}");
+}
+
+#[test]
+fn a_build_that_stops_part_way_owns_its_files_the_next_time() {
+    let fixture = Fixture::new("build-interrupted");
+    fixture.write(
+        "piton.config.pi",
+        "use @piton/config\n\nexport piton-config Config:\n    root: ./spec\n",
+    );
+    fixture.write(
+        "spec/index.pi",
+        "from ./components/Button import Button\n\nexport anchor Screen:\n    primary: {Button}\n",
+    );
+    fixture.write("spec/components/Button.pi", "export anchor Button:\n    label: Save\n");
+    // A file where the build needs a directory stops the write part way.
+    fixture.write("dist/components", "in the way\n");
+
+    let (stdout, stderr, code) = fixture.run(&["build"]);
+    assert_eq!(code, 1, "{stdout}{stderr}");
+    let manifest = fixture.read(".piton/manifest.json");
+    assert!(manifest.contains("\"dist/index.json\""), "{manifest}");
+    assert!(manifest.contains("\"dist/components/Button.json\""), "{manifest}");
+
+    std::fs::remove_file(fixture.dir.join("dist/components")).expect("remove");
+    let (stdout, stderr, code) = fixture.run(&["build"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert!(fixture.read("dist/components/Button.json").contains("Save"));
 }
 
 #[test]
@@ -1892,4 +2031,175 @@ fn a_missing_entry_gives_an_actionable_diagnostic() {
     fixture.write("spec/index.pi", "from ./other import Other\n\nexport anchor App:\n    uses: @{Other}\n");
     let (out, err, code) = fixture.run(&["check"]);
     assert_eq!(code, 0, "{out}{err}");
+}
+
+/// A small project for the commands of the baseline.
+fn baseline_project(name: &str) -> Fixture {
+    let fixture = Fixture::new(name);
+    fixture.write("piton.config.pi", "use @piton/config\n\nexport piton-config Test:\n    root: ./spec\n");
+    fixture.write("spec/index.pi", "from ./app export *\n");
+    fixture.write("spec/app.pi", "export anchor Export:\n    description: The export.\n\nexport anchor Other:\n    description: The other.\n");
+    assert_eq!(fixture.run(&["baseline", "init"]).2, 0);
+    fixture
+}
+
+// piton: Baseline.description
+/// `piton status` is the old spelling of `piton baseline status`.
+#[test]
+fn status_is_an_alias_of_baseline_status() {
+    let fixture = baseline_project("alias-status");
+    for format in [None, Some("json")] {
+        let mut old = vec!["status"];
+        let mut new = vec!["baseline", "status"];
+        if let Some(format) = format {
+            old.extend(["--format", format]);
+            new.extend(["--format", format]);
+        }
+        let (out, err, code) = fixture.run(&new);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains("outstanding"), "{out}");
+        assert_eq!(fixture.run(&old), (out, err, code));
+    }
+    // A damaged baseline gives the same error and exit status in both forms.
+    fixture.write(".piton/baseline.json", "{\"version\":1,");
+    let new = fixture.run(&["baseline", "status"]);
+    assert_eq!(new.2, 1, "{new:?}");
+    assert_eq!(fixture.run(&["status"]), new);
+}
+
+/// `piton outstanding` is the old spelling of `piton baseline outstanding`.
+#[test]
+fn outstanding_is_an_alias_of_baseline_outstanding() {
+    let fixture = baseline_project("alias-outstanding");
+    let new = fixture.run(&["baseline", "outstanding"]);
+    assert_eq!(new.2, 0, "{new:?}");
+    assert!(new.0.contains("Export"), "{new:?}");
+    assert_eq!(fixture.run(&["outstanding"]), new);
+    let new = fixture.run(&["baseline", "outstanding", "Export", "--format", "json"]);
+    assert_eq!(fixture.run(&["outstanding", "Export", "--format", "json"]), new);
+}
+
+/// `piton acknowledge` is the old spelling of `piton baseline acknowledge`.
+#[test]
+fn acknowledge_is_an_alias_of_baseline_acknowledge() {
+    let fixture = baseline_project("alias-acknowledge");
+    let (out, err, code) = fixture.run(&["acknowledge", "Export"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (out, err, code) = fixture.run(&["baseline", "acknowledge", "Other"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (out, _, _) = fixture.run(&["baseline", "status"]);
+    assert!(out.contains("0 outstanding"), "{out}");
+    // A refusal has the same exit status in both forms.
+    let old = fixture.run(&["acknowledge", "Export", "--expect", "nothing"]);
+    let new = fixture.run(&["baseline", "acknowledge", "Export", "--expect", "nothing"]);
+    assert!(old.2 != 0 && old == new, "{old:?} {new:?}");
+}
+
+/// The help lists the commands of the baseline below `piton baseline`, and
+/// does not list the old spellings.
+#[test]
+fn the_help_lists_only_the_new_command_forms() {
+    let fixture = Fixture::new("help-forms");
+    let (help, _, code) = fixture.run(&["--help"]);
+    assert_eq!(code, 0);
+    let listed: Vec<&str> = help
+        .lines()
+        .filter_map(|line| line.strip_prefix("  "))
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    for hidden in ["status", "outstanding", "acknowledge", "update"] {
+        assert!(!listed.contains(&hidden), "{hidden} is listed: {help}");
+    }
+    for shown in ["baseline", "source", "tether", "references"] {
+        assert!(listed.contains(&shown), "{shown} is missing: {help}");
+    }
+    let (help, _, _) = fixture.run(&["baseline", "--help"]);
+    for command in ["init", "status", "outstanding", "acknowledge"] {
+        assert!(help.contains(&format!("  {command} ")), "{command}: {help}");
+    }
+    let (help, _, _) = fixture.run(&["source", "--help"]);
+    for command in ["outline", "symbol", "find", "refs", "tests", "search"] {
+        assert!(help.contains(&format!("  {command} ")), "{command}: {help}");
+    }
+    let (help, _, code) = fixture.run(&["source", "symbol", "--help"]);
+    assert!(code == 0 && help.contains("<FILE> <NAME>"), "{help}");
+    let (help, _, _) = fixture.run(&["tether", "--help"]);
+    assert!(help.contains("--reinstall") && help.contains("--force") && help.contains("--diff"), "{help}");
+    let (help, _, _) = fixture.run(&["references", "--help"]);
+    assert!(help.contains("piton dependents --depth 1"), "{help}");
+    let (help, _, _) = fixture.run(&["check", "--help"]);
+    assert!(help.contains("--format"), "{help}");
+}
+
+// piton: Source.subcommands
+/// Each action of `piton source` is a subcommand. The command line keeps its
+/// old spelling, and `--limit` goes before or after the action.
+#[test]
+fn source_actions_are_subcommands_with_the_old_spelling() {
+    let fixture = Fixture::new("source-actions");
+    fixture.write("lib.rs", "pub fn alpha() {}\n\npub fn beta() {\n    alpha();\n}\n\n#[test]\nfn alpha_works() {\n    alpha();\n}\n");
+    let (out, err, code) = fixture.run(&["source", "outline", "lib.rs"]);
+    assert!(code == 0 && out.contains("alpha") && out.contains("beta"), "{out}{err}");
+    let (out, err, code) = fixture.run(&["source", "symbol", "lib.rs", "beta"]);
+    assert_eq!((out.as_str(), code), ("3  pub fn beta() {\n4      alpha();\n5  }\n", 0), "{err}");
+    let (out, err, code) = fixture.run(&["source", "find", "beta"]);
+    assert!(code == 0 && out.contains("lib.rs:3"), "{out}{err}");
+    let (out, err, code) = fixture.run(&["source", "refs", "alpha"]);
+    assert!(code == 0 && out.contains("lib.rs:4"), "{out}{err}");
+    let (out, err, code) = fixture.run(&["source", "tests", "alpha"]);
+    assert!(code == 0 && out.contains("alpha_works"), "{out}{err}");
+    let (out, err, code) = fixture.run(&["source", "search", "alpha();"]);
+    assert!(code == 0 && out.lines().count() == 2, "{out}{err}");
+    let before = fixture.run(&["source", "--limit", "1", "search", "alpha();"]);
+    let after = fixture.run(&["source", "search", "alpha();", "--limit", "1"]);
+    assert_eq!(before, after);
+    assert!(before.0.contains("raise --limit"), "{before:?}");
+    // A missing argument is a usage error of clap.
+    assert_eq!(fixture.run(&["source", "symbol", "lib.rs"]).2, 2);
+    assert_eq!(fixture.run(&["source", "unknown"]).2, 2);
+}
+
+// piton: Query.family
+/// `piton references` is `piton dependents --depth 1`.
+#[test]
+fn references_is_dependents_at_depth_one() {
+    let fixture = Fixture::new("references");
+    fixture.write("piton.config.pi", "use @piton/config\n\nexport piton-config Test:\n    root: ./spec\n");
+    fixture.write("spec/index.pi", "export anchor Base:\n    description: The base.\n\nexport anchor Middle extends Base:\n    note: x\n\nexport anchor Top extends Middle:\n    note: y\n");
+    for format in ["text", "json"] {
+        let references = fixture.run(&["references", "Base", "--format", format]);
+        let dependents = fixture.run(&["dependents", "Base", "--depth", "1", "--format", format]);
+        assert_eq!(references.2, 0, "{references:?}");
+        assert_eq!(references, dependents);
+        assert!(references.0.contains("Middle"), "{references:?}");
+    }
+}
+
+// piton: Check.namedArguments
+/// `piton check --format json` prints each diagnostic as data, with the same
+/// exit status as the text form.
+#[test]
+fn check_prints_diagnostics_as_json() {
+    let fixture = Fixture::new("check-json");
+    fixture.write("piton.config.pi", "use @piton/config\n\nexport piton-config Test:\n    root: ./spec\n");
+    fixture.write("spec/index.pi", "from ./gone import Gone\n\nexport anchor A:\n    description: The a.\n");
+    let (out, err, code) = fixture.run(&["check", "--format", "json"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(fixture.run(&["check"]).2, 1);
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out}"));
+    let first = &value["diagnostics"][0];
+    assert_eq!(first["file"], "spec/index.pi", "{out}");
+    assert_eq!(first["line"], 1, "{out}");
+    assert!(first["column"].as_u64().unwrap() >= 1, "{out}");
+    assert_eq!(first["severity"], "error", "{out}");
+    assert!(first["code"].as_str().is_some_and(|code| !code.is_empty()), "{out}");
+    assert!(first["message"].as_str().is_some_and(|m| m.contains("gone")), "{out}");
+    assert!(first.get("help").is_some(), "{out}");
+    assert!(value["errors"].as_u64().unwrap() >= 1, "{out}");
+
+    fixture.write("spec/index.pi", "export anchor A:\n    description: The a.\n");
+    let (out, err, code) = fixture.run(&["check", "--format", "json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value, serde_json::json!({"diagnostics": [], "errors": 0, "warnings": 0}));
 }

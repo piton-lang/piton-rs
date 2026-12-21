@@ -36,6 +36,7 @@ struct Edit {
 /// Reflows each paragraph of a source in the canonical indentation.
 ///
 /// The function does not change a source with parse errors.
+// piton: Format.wrapping
 pub(crate) fn reflow(source: &str, path: &Path) -> String {
     let parse = parser::parse(source, path);
     if parse.has_errors() {
@@ -167,6 +168,7 @@ fn paragraph_edit(source: &str, paragraph: &Paragraph) -> Option<Edit> {
 ///
 /// The function moves the text only when the key line is too long, or when
 /// prose continues below it.
+// piton: Format.wrapping
 fn inline_edit(source: &str, value: &ValueNode, paragraph: Option<&Paragraph>) -> Option<Edit> {
     let inline = value.inline.as_ref()?;
     if inline.is_blank() || value.inline_list.is_some() {
@@ -208,6 +210,7 @@ fn inline_edit(source: &str, value: &ValueNode, paragraph: Option<&Paragraph>) -
 /// Wraps the text of a list item. The first words stay after the dash, and
 /// the other lines go one indent level deeper than the dash. `paragraph` is
 /// the prose directly below the item line. It joins the text of the item.
+// piton: Format.wrapping
 fn item_edit(source: &str, value: &ValueNode, paragraph: Option<&Paragraph>) -> Option<Edit> {
     let inline = value.inline.as_ref()?;
     if inline.is_blank() || value.inline_list.is_some() {

@@ -12,7 +12,7 @@ A Piton framework for structured agent instructions, skills, commands, and agent
 
 ```
 description: The following special imports can be brought in from `@piton/belay` and used. They're the Belay plugin's placeholders: filled in by Belay's build, for each adapter, as a path relative to the file they end up in. Anywhere else, like the output of `piton compile` or the renderer's output of `piton build`, the project root resolves the same way, the code and instruction roots are written as the project root, and the agent root and compiled instructions, which only exist for an adapter, are written as their names.
-BELAY_AGENT_ROOT: The agent's directory, so that might be .claude, .codex, .opencode or .muse.
+BELAY_AGENT_ROOT: The agent's directory, so that might be .claude, .codex, .opencode, .muse or .agents.
 BELAY_PROJECT_ROOT: The project, where piton.config.pi lives.
 BELAY_INSTRUCTION_ROOT: The instruction root as configured in the project config. If not specified, it's the project root.
 BELAY_CODE_ROOT: The code as configured in the project config.
@@ -77,11 +77,11 @@ BELAY_COMPILED_INSTRUCTIONS: The compiled copy of the scoped instructions for th
   unsupportedBehavior:
     description: A prompt that requests restraint is not an enforced restriction. Do not silently turn agents into skills or commands into automatic skills when that changes their intended activation.
   multipleAdapters:
-    description: The tools read each other's files. Codex, OpenCode and Muse all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, and Muse those in .agents/skills, .claude/skills and .codex/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree.
+    description: The tools read each other's files. Codex, OpenCode, Muse and Antigravity all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, Muse those in .agents/skills, .claude/skills and .codex/skills, and Antigravity those in .agents/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree. Codex, Muse and Antigravity all write their skills in .agents/skills, so their trees can't be apart, and separate with two of them enabled is an error.
     sharedReferences: The first adapter listed owns the reference tree, compiled instructions included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
-    unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
+    unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse or a command for Antigravity, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
     sharedInstructions: An instruction file that several adapters place at one path is written once, by the first of them listed, and the other tools read that file.
-    discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
+    discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. When two tools discover each other's directory, the one listed first writes the skill. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
     discoveredCommands: A command translated into a skill gets its activation from metadata or a policy file. When another enabled tool also discovers that skill and does not honour that metadata or policy, the project has to hide it from that tool with a control the tool enforces, or accept the change by setting crossDiscovery to allow. Otherwise it is an error.
     requirements:
       - Check the complete output plan before writing.
@@ -171,11 +171,11 @@ BELAY_COMPILED_INSTRUCTIONS: The compiled copy of the scoped instructions for th
   unsupportedBehavior:
     description: A prompt that requests restraint is not an enforced restriction. Do not silently turn agents into skills or commands into automatic skills when that changes their intended activation.
   multipleAdapters:
-    description: The tools read each other's files. Codex, OpenCode and Muse all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, and Muse those in .agents/skills, .claude/skills and .codex/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree.
+    description: The tools read each other's files. Codex, OpenCode, Muse and Antigravity all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, Muse those in .agents/skills, .claude/skills and .codex/skills, and Antigravity those in .agents/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree. Codex, Muse and Antigravity all write their skills in .agents/skills, so their trees can't be apart, and separate with two of them enabled is an error.
     sharedReferences: The first adapter listed owns the reference tree, compiled instructions included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
-    unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
+    unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse or a command for Antigravity, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
     sharedInstructions: An instruction file that several adapters place at one path is written once, by the first of them listed, and the other tools read that file.
-    discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
+    discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. When two tools discover each other's directory, the one listed first writes the skill. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
     discoveredCommands: A command translated into a skill gets its activation from metadata or a policy file. When another enabled tool also discovers that skill and does not honour that metadata or policy, the project has to hide it from that tool with a control the tool enforces, or accept the change by setting crossDiscovery to allow. Otherwise it is an error.
     requirements:
       - Check the complete output plan before writing.
@@ -272,11 +272,11 @@ BELAY_COMPILED_INSTRUCTIONS: The compiled copy of the scoped instructions for th
   unsupportedBehavior:
     description: A prompt that requests restraint is not an enforced restriction. Do not silently turn agents into skills or commands into automatic skills when that changes their intended activation.
   multipleAdapters:
-    description: The tools read each other's files. Codex, OpenCode and Muse all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, and Muse those in .agents/skills, .claude/skills and .codex/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree.
+    description: The tools read each other's files. Codex, OpenCode, Muse and Antigravity all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, Muse those in .agents/skills, .claude/skills and .codex/skills, and Antigravity those in .agents/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree. Codex, Muse and Antigravity all write their skills in .agents/skills, so their trees can't be apart, and separate with two of them enabled is an error.
     sharedReferences: The first adapter listed owns the reference tree, compiled instructions included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
-    unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
+    unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse or a command for Antigravity, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
     sharedInstructions: An instruction file that several adapters place at one path is written once, by the first of them listed, and the other tools read that file.
-    discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
+    discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. When two tools discover each other's directory, the one listed first writes the skill. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
     discoveredCommands: A command translated into a skill gets its activation from metadata or a policy file. When another enabled tool also discovers that skill and does not honour that metadata or policy, the project has to hide it from that tool with a control the tool enforces, or accept the change by setting crossDiscovery to allow. Otherwise it is an error.
     requirements:
       - Check the complete output plan before writing.
@@ -381,11 +381,11 @@ BELAY_COMPILED_INSTRUCTIONS: The compiled copy of the scoped instructions for th
   unsupportedBehavior:
     description: A prompt that requests restraint is not an enforced restriction. Do not silently turn agents into skills or commands into automatic skills when that changes their intended activation.
   multipleAdapters:
-    description: The tools read each other's files. Codex, OpenCode and Muse all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, and Muse those in .agents/skills, .claude/skills and .codex/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree.
+    description: The tools read each other's files. Codex, OpenCode, Muse and Antigravity all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, Muse those in .agents/skills, .claude/skills and .codex/skills, and Antigravity those in .agents/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree. Codex, Muse and Antigravity all write their skills in .agents/skills, so their trees can't be apart, and separate with two of them enabled is an error.
     sharedReferences: The first adapter listed owns the reference tree, compiled instructions included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
-    unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
+    unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse or a command for Antigravity, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
     sharedInstructions: An instruction file that several adapters place at one path is written once, by the first of them listed, and the other tools read that file.
-    discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
+    discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. When two tools discover each other's directory, the one listed first writes the skill. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
     discoveredCommands: A command translated into a skill gets its activation from metadata or a policy file. When another enabled tool also discovers that skill and does not honour that metadata or policy, the project has to hide it from that tool with a control the tool enforces, or accept the change by setting crossDiscovery to allow. Otherwise it is an error.
     requirements:
       - Check the complete output plan before writing.
@@ -438,6 +438,97 @@ BELAY_COMPILED_INSTRUCTIONS: The compiled copy of the scoped instructions for th
     - A command keeps its x-prefixed name and disable-model-invocation.
     - A skill or command another enabled adapter writes where Muse discovers it is not written again.
     - Every agent is reported as unsupported, and no agent file is written.
+- description: Compile Belay constructs into project-local Google Antigravity artifacts, which its CLI, agy, reads.
+  targetId: antigravity
+  instructionFile: AGENTS.md
+  referenceRoot: .agents/reference
+  documentationChecked: 2026-12-21
+  requirements:
+    - Consume resolved constructs after Piton imports and inheritance have been evaluated.
+    - Map Instruction, Skill, Command, and Agent explicitly for the selected target.
+    - Preserve the common Markdown content rules inside target-specific containers.
+    - Distinguish native support from translation and unsupported behavior.
+    - Fail with an actionable diagnostic when required behavior cannot be represented.
+    - Apply only explicitly configured model and permission settings.
+    - Keep target settings separate from extra prose properties in each construct.
+    - Resolve generated Markdown links from the file containing the link.
+    - Resolve BELAY_COMPILED_INSTRUCTIONS to the selected adapter's compiled instruction directory.
+    - Record the target version used to validate the generated artifacts.
+  paths:
+    description: Adapter paths are relative to the project root (where piton.config.pi lives). Scoped instructions go through codeRoot and instructionRoot instead. Project instructions go to the project root.
+    convention: Ordinary references live beneath referenceRoot. Scoped instructions live in its instructions subdirectory. These paths are Belay-owned conventions and are not platform discovery directories. Never assume automatic loading.
+    collisionPolicy: Normalize names before output planning. Reject collisions unless the artifacts are deliberately shared and identical in content, reference resolution, and activation behavior.
+  metadata:
+    description: Platform-specific options belong to the selected adapter. How you write them is still an open decision.
+    requirements:
+      - Validate native options against the selected platform version.
+      - Serialize YAML or TOML with a format-aware encoder.
+      - Keep role, prompt, and other prose out of duplicated metadata fields.
+      - Reject permission translations that would silently widen access.
+  unsupportedBehavior:
+    description: A prompt that requests restraint is not an enforced restriction. Do not silently turn agents into skills or commands into automatic skills when that changes their intended activation.
+  multipleAdapters:
+    description: The tools read each other's files. Codex, OpenCode, Muse and Antigravity all read AGENTS.md; OpenCode also discovers the skills in .claude/skills and .agents/skills, Muse those in .agents/skills, .claude/skills and .codex/skills, and Antigravity those in .agents/skills. So with several adapters enabled, Belay plans one project that every enabled tool reads, and writes each artifact once, where the tools that need it will find it. With crossDiscovery set to separate, the trees are deployed apart instead, and each adapter writes its own complete tree. Codex, Muse and Antigravity all write their skills in .agents/skills, so their trees can't be apart, and separate with two of them enabled is an error.
+    sharedReferences: The first adapter listed owns the reference tree, compiled instructions included. Every adapter's links point into it, and the others write no reference tree of their own. Where the tree links to a skill, command, or agent, it links to the owner's. With one adapter, or with crossDiscovery set to separate, each adapter owns its own.
+    unsupportedConstructs: When a target has no native form for a construct, like an agent for Muse or a command for Antigravity, it writes nothing for it and the build warns. Links to that construct go to another enabled adapter's artifact for it when the project is shared, or else to its reference document.
+    sharedInstructions: An instruction file that several adapters place at one path is written once, by the first of them listed, and the other tools read that file.
+    discoveredSkills: An adapter whose tool also discovers another enabled adapter's skill directory writes no copy of a skill that adapter writes there, and links to that one instead. When two tools discover each other's directory, the one listed first writes the skill. A tool that also honours the other adapters' command translations does the same for commands. A skill the tool discovers in more than one directory is reported, since the tool offers each copy and nothing in the project can stop it, unless the tool itself keeps only one copy.
+    discoveredCommands: A command translated into a skill gets its activation from metadata or a policy file. When another enabled tool also discovers that skill and does not honour that metadata or policy, the project has to hide it from that tool with a control the tool enforces, or accept the change by setting crossDiscovery to allow. Otherwise it is an error.
+    requirements:
+      - Check the complete output plan before writing.
+      - Reject incompatible writes to a shared path, other than an instruction file placed by several adapters.
+      - Write identical shared output once.
+      - Report a skill a tool discovers more than once.
+      - Report a command that another tool would offer as an ordinary skill, unless the project hides it or accepts the change.
+  validation:
+    - Verify all generated relative links point to planned outputs.
+    - Pass Markdown links an author wrote in prose through as written, without verifying them; Piton has no link syntax, so they are text.
+    - Verify discovery metadata and body content are emitted exactly once.
+    - Verify a command retains the x- prefix after target-name normalization.
+    - Verify generated filenames and serialized native metadata against the target schema.
+    - Verify unsupported requested capabilities produce diagnostics before output is committed.
+  instruction:
+    output: AGENTS.md at the project root for a project instruction or the root scope; a glob rule for any other scope
+    format: Markdown
+    loading: Antigravity reads AGENTS.md in the workspace folder and its parents up to the repository root, never in a subfolder below the workspace.
+    scopedRule:
+      output: .agents/rules/<scope>.md, the scope path with each hyphen doubled and each slash as one hyphen, so no two scopes share a rule
+      metadata:
+        trigger: glob
+        globs: The scope path followed by /**
+      description: Antigravity applies a glob rule when the agent works on a matching file, so the scope holds without nested loading.
+    ruleByteLimit: Antigravity reads at most 24,000 bytes of one rule file, so a larger rule is an error.
+  skill:
+    output: .agents/skills/<name>/SKILL.md
+    format: Markdown with YAML frontmatter
+    metadata:
+      name: Normalized construct name
+      description: Description followed by Use when and useWhen
+    body: Prompt followed by serialized additional content
+    rules:
+      - Always write a description; Antigravity requires one.
+    discovery: Antigravity discovers the project skills in .agents/skills, where Codex and Muse write theirs. Of tools that discover each other's skill directory, the adapter listed first writes the skills, and the other links to them.
+  command:
+    support: unsupported
+    description: Antigravity offers every skill as a slash command that the model can also select, and its workflows are deprecated. A command keeps its activation nowhere, so Antigravity gets no file for it and the build warns with unsupported-construct. A reference to a command links to the command of another enabled adapter, or else to its reference document.
+    discoveredCommands: Antigravity does not honour disable-model-invocation or the Codex policy file. The command skills Codex and Muse write in .agents/skills are an error with Antigravity enabled beside them, unless crossDiscovery is set.
+  agent:
+    output: .agents/agents/<name>.md
+    format: Markdown with YAML frontmatter
+    metadata:
+      name: Normalized construct name
+      description: Agent description
+      model: Explicit inherit, flash or pro when configured
+      tools: Explicit tool list when configured
+      commandExecutionPolicy: Explicit off, auto, eager or sandbox when configured
+    body: Role introduction followed by prompt and serialized additional content
+  permissions:
+    description: An agent's commandExecutionPolicy and tools are the native controls. Generated guidance cannot change the mode the CLI runs in.
+  checks:
+    - A scoped instruction is a glob rule over its scope, not a nested AGENTS.md.
+    - A rule over 24,000 bytes is an error.
+    - Every command is reported as unsupported, and no command file is written.
+    - Command skills of other adapters in .agents/skills are an error unless crossDiscovery is set.
 
 ## Guarantees
 

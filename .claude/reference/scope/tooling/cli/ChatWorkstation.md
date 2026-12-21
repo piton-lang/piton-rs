@@ -23,7 +23,7 @@ The terminal interface of Piton Chat gives the screen to the conversation. Ordin
 
 ## Action Bar
 
-The menu bar has eight menus. An item shows its working shortcut, and an ellipsis when it opens a dialog. F10 focuses the bar, and Alt with the marked letter opens a menu, also where the terminal takes the function keys. Left and Right change the menu, Up and Down the item, Enter runs it and Esc closes the menu. In an open menu, the marked letter of an item runs it. Each item has a fixed letter, and one action has the same letter in each menu, such as B for build. The mouse opens a menu and runs an item.
+The menu bar has eight menus. An item shows its working shortcut, and an ellipsis when it opens a dialog. F10 focuses the bar, and Alt with the marked letter opens a menu, also where the terminal takes the function keys. Left and Right change the menu, Up and Down the item, Enter runs it and Esc closes the menu. In an open menu, the marked letter of an item runs it. Each item has a fixed letter, and one action has the same letter in each menu, such as B for build. The mouse opens a menu and runs an item. A narrow terminal shows the menus whose titles fit, and only those open. A menu taller than the screen scrolls with its focus.
 
 ```
 menus:
@@ -31,10 +31,10 @@ menus:
   Project: import a project (Ctrl-Shift-I) and the progress of an import, as [CodebaseImport.interface](./CodebaseImport.md#interface) says.
   Edit: copy the answer, search, undo the last request and expand all output.
   Spec: browse (F3) and changes (F4); check, unused parts and format; build (F5), which compiles the specification, as [SpecificationTools](./ChatSpecification.md#specification-tools) says; and before writing, the choice of [RequestBrief.choice](./RequestBrief.md#choice).
-  Implementation: build (Ctrl-F5), which sends the specification to an agent, as [BuildHandoff](./BuildHandoff.md#build-handoff) says.
+  Implementation: build (Ctrl-F5), which sends the specification to an agent, as [BuildHandoff](./BuildHandoff.md#build-handoff) says; and compare against spec, as [CodeComparison](./CodeComparison.md#code-comparison) says.
   Test: add (Ctrl-F7), list, run (F7), run again and fix tests, stop a run, and the results (F8), as [ChatTesting](./ChatTesting.md#chat-testing) says.
   Options: settings (Ctrl-comma), and the decision model of [DecisionModel.interface](./DecisionModel.md#interface).
-  Help: keyboard shortcuts (F2), the command palette (Ctrl-P) and about.
+  Help: keyboard shortcuts (F2), the command palette (Alt-X) and about.
 letters:
   Session: N, Project: P, Edit: E, Spec: S, Implementation: I, Test: T,
   Options: O, Help: H.
@@ -66,7 +66,7 @@ One registry holds each command of the interface: its slash command, its title, 
 ## Conversation
 
 - A user message has a mark in the accent colour. The work of the implementer and of the reviewer is indented under a quiet rule.
-- A tool call is one compact line: its state, its action, its subject and its time. Enter or a click expands it. An error and a verification outcome keep their marks.
+- A tool call is one compact line: its state, its action, its subject and its time. Enter expands it; a click neither selects nor expands it. An error and a verification outcome keep their marks.
 - The text streams without frames. Focus never moves because of output.
 
 ## Command Area
@@ -75,7 +75,7 @@ The composer is at the bottom and has the focus at the start. Its prompt mark is
 
 ## Question
 
-A permission question takes the place of the composer. It leads with the decision and its target, then the consequence, then a few labelled actions. The rarer actions and the reason of auto mode are on a second line. No action is the default, and a denial needs n or Esc.
+A permission question takes the place of the composer. It leads with the decision and its target, then the consequence, then a few labelled actions. The rarer actions and the reason of auto mode are on a second line. No action is the default, and a denial needs n or Esc. On a short screen the actions stay visible, and the other lines go first.
 
 ## Status
 
@@ -90,6 +90,7 @@ A permission question takes the place of the composer. It leads with the decisio
 ## Interaction
 
 - Esc acts on the innermost part: the menu, the dialog, the search, the completion or the selection. Only with none of them does it stop a turn, and then it asks first: y stops the turn, and n or Esc keeps it running. Ctrl-C stops at once. Esc never clears a draft.
+- Quit asks first during a turn, while the tests run or with a draft in the composer: y quits, and n or Esc stays. Else it quits at once.
 - A dialog leaves a running turn as it is.
 - The keys follow [Workstation.keys](./ChatWorkstation.md#keys). Each key that works is in the keyboard shortcuts dialog, also the keys of a question and of a dialog.
 - The mouse selects, opens and scrolls; the keyboard does all of it too.
@@ -130,6 +131,7 @@ Modern Turbo is the only theme. NO_COLOR gives plain, which uses only bold, dim 
 
 ## Implementation
 
+- crates/piton-chat-core/src/palette.rs
 - crates/piton-chat/src/tui/palette.rs
 - crates/piton-chat/src/tui/registry.rs
 - crates/piton-chat/src/tui/widgets.rs

@@ -3,9 +3,9 @@
 use super::overlay::{self, Outcome, Overlay, Purpose};
 use super::transcript::{Body, Level, Search, ToolState};
 use super::{clipboard, inspector, panels, terminal, views, App, Background, Snapshot};
-use crate::agent::provider_for;
-use crate::permissions::Mode;
-use crate::setup;
+use piton_chat_core::agent::provider_for;
+use piton_chat_core::permissions::Mode;
+use piton_chat_core::setup;
 
 impl App {
     // piton: Chat.interface
@@ -24,7 +24,7 @@ impl App {
         };
         // piton: SpecificationOnlyMode.availability
         if !views::available(name) {
-            self.error(crate::workflow::UNAVAILABLE);
+            self.error(piton_chat_core::workflow::UNAVAILABLE);
             return;
         }
         let full = views::commands().map(|(n, _, _)| *n).filter(|n| n.starts_with(name)).collect::<Vec<_>>();
@@ -53,16 +53,16 @@ impl App {
                 return;
             }
             "/help" => {
-                self.overlay = Some(views::help(&self.theme));
+                self.dialogs.overlay = Some(views::help(&self.look.theme));
                 return;
             }
             "/config" => {
-                self.edit_request = Some(self.config.user_path.clone());
+                self.requests.edit = Some(self.shared.config.user_path.clone());
                 return;
             }
             "/continue" => {
-                if self.busy.is_some() {
-                    if let Ok(mut queue) = self.steer.lock() {
+                if self.turn.busy.is_some() {
+                    if let Ok(mut queue) = self.shared.steer.lock() {
                         queue.push("Continue.".into());
                     }
                 } else {
@@ -71,27 +71,27 @@ impl App {
                 return;
             }
             // piton: ImplementationLifecycle.completionBoundary
-            "/report" if self.snapshot.spec_only => {
+            "/report" if self.shared.snapshot.spec_only => {
                 self.error("Spec-only mode is on, and the report needs an implementation context. /spec-only off turns the mode off.");
                 return;
             }
             // piton: RequestBrief.choice
             "/before-writing" => {
-                use crate::understand::Choice;
+                use piton_chat_core::understand::Choice;
                 if rest.is_empty() {
-                    self.overlay = Some(views::before_writing(self.config.before_writing));
+                    self.dialogs.overlay = Some(views::before_writing(self.shared.config.before_writing));
                     return;
                 }
                 let Some((choice, key, label, _)) = Choice::ALL.into_iter().find(|c| c.1 == rest) else {
                     self.error("Use /before-writing [auto|no-research|off].");
                     return;
                 };
-                if choice == self.config.before_writing {
+                if choice == self.shared.config.before_writing {
                     return;
                 }
                 // The default needs no line in the file.
-                let setting = if choice == Choice::default() { crate::settings::Setting::Unset } else { crate::settings::Setting::Text(key.into()) };
-                if let Err(error) = crate::settings::set(&self.config.user_path, "before_writing", setting) {
+                let setting = if choice == Choice::default() { piton_chat_core::settings::Setting::Unset } else { piton_chat_core::settings::Setting::Text(key.into()) };
+                if let Err(error) = piton_chat_core::settings::set(&self.shared.config.user_path, "before_writing", setting) {
                     self.error(format!("The choice was not saved: {error}"));
                     return;
                 }
@@ -102,7 +102,7 @@ impl App {
             // piton: SpecificationOnlyMode.control
             "/spec-only" => {
                 let on = match rest {
-                    "" => !self.snapshot.spec_only,
+                    "" => !self.shared.snapshot.spec_only,
                     "on" => true,
                     "off" => false,
                     _ => {
@@ -110,7 +110,7 @@ impl App {
                         return;
                     }
                 };
-                if on && !self.config.harness.spec_first {
+                if on && !self.shared.config.harness.spec_first {
                     self.error("This profile has no specification-first workflow, so spec-only mode does not apply.");
                     return;
                 }
@@ -118,13 +118,13 @@ impl App {
                 let result = match agent.try_lock() {
                     Ok(mut agent) => agent.set_spec_only(on),
                     Err(_) => {
-                        self.queue_change(crate::live::Change::SpecOnly(on));
+                        self.shared.queue_change(piton_chat_core::live::Change::SpecOnly(on));
                         Ok(())
                     }
                 };
                 match result {
                     Ok(()) => {
-                        self.snapshot.spec_only = on;
+                        self.shared.snapshot.spec_only = on;
                         if on {
                             self.info("Spec-only mode is on. The model changes only the specification, and nothing is implemented. /spec-only off ends it.");
                         } else {
@@ -136,29 +136,29 @@ impl App {
                 return;
             }
             "/report" => {
-                if self.busy.is_some() {
-                    self.queue_change(crate::live::Change::Report);
+                if self.turn.busy.is_some() {
+                    self.shared.queue_change(piton_chat_core::live::Change::Report);
                     self.info("The work ends at the next call. Only the report follows.");
                 } else {
                     let agent = self.agent.clone();
                     agent.lock().await.end_work();
-                    self.start_turn(crate::brief::REPORT.into());
+                    self.start_turn(piton_chat_core::brief::REPORT.into());
                 }
                 return;
             }
             "/quit" => {
-                self.quit = true;
+                self.ask_quit();
                 return;
             }
             "/suspend" => {
-                self.suspend_request = true;
+                self.requests.suspend = true;
                 return;
             }
             "/mouse" => {
-                self.mouse = !self.mouse;
-                terminal::set_mouse(self.mouse);
-                if self.mouse {
-                    self.info("The interface has the mouse: the wheel scrolls, a click expands, a drag copies. /mouse gives it to the terminal.");
+                self.layout.mouse = !self.layout.mouse;
+                terminal::set_mouse(self.layout.mouse);
+                if self.layout.mouse {
+                    self.info("The interface has the mouse: the wheel scrolls, a drag selects and copies. /mouse gives it to the terminal.");
                 } else {
                     self.info("The terminal has the mouse: its own selection works, and the wheel scrolls its history. /mouse takes it back.");
                 }
@@ -248,7 +248,7 @@ impl App {
                             recent.push(s.model.clone());
                         }
                     }
-                    self.overlay = Some(views::models(&agent, &recent));
+                    self.dialogs.overlay = Some(views::models(&agent, &recent));
                     return;
                 }
                 let name = agent.config.models.keys().find(|k| *k == rest).cloned().or_else(|| agent.config.models.iter().find(|(_, m)| m.id == rest).map(|(k, _)| k.clone()));
@@ -262,8 +262,8 @@ impl App {
                 drop(agent);
                 match result {
                     Ok(notices) => {
-                        self.snapshot = snapshot;
-                        self.info(format!("Model: {} ({}) · {}.", self.snapshot.model, self.snapshot.model_id, self.snapshot.reasoning));
+                        self.shared.snapshot = snapshot;
+                        self.info(format!("Model: {} ({}) · {}.", self.shared.snapshot.model, self.shared.snapshot.model_id, self.shared.snapshot.reasoning));
                         for notice in notices {
                             self.say(notice, Level::Warning);
                         }
@@ -273,34 +273,34 @@ impl App {
             }
             "/reasoning" => {
                 if rest.is_empty() {
-                    self.overlay = Some(views::reasoning(&agent.published_state()));
+                    self.dialogs.overlay = Some(views::reasoning(&agent.published_state()));
                     return;
                 }
                 let choice = match rest {
-                    "default" => crate::profile::ReasoningChoice::default(),
-                    "off" | "none" => crate::profile::ReasoningChoice { enabled: Some(false), effort: None },
-                    "on" => crate::profile::ReasoningChoice { enabled: Some(true), effort: None },
-                    effort => crate::profile::ReasoningChoice { enabled: Some(true), effort: Some(effort.to_string()) },
+                    "default" => piton_chat_core::profile::ReasoningChoice::default(),
+                    "off" | "none" => piton_chat_core::profile::ReasoningChoice { enabled: Some(false), effort: None },
+                    "on" => piton_chat_core::profile::ReasoningChoice { enabled: Some(true), effort: None },
+                    effort => piton_chat_core::profile::ReasoningChoice { enabled: Some(true), effort: Some(effort.to_string()) },
                 };
                 let warnings = agent.set_reasoning(choice);
-                self.snapshot = Snapshot::of(&agent);
+                self.shared.snapshot = Snapshot::of(&agent);
                 drop(agent);
-                self.info(format!("Reasoning: {}. It applies from the next request.", self.snapshot.reasoning));
+                self.info(format!("Reasoning: {}. It applies from the next request.", self.shared.snapshot.reasoning));
                 for warning in warnings {
                     self.say(warning, Level::Warning);
                 }
             }
             "/profile" => {
                 if rest.is_empty() {
-                    self.overlay = Some(views::profiles(&agent));
+                    self.dialogs.overlay = Some(views::profiles(&agent));
                     return;
                 }
-                let mut options = self.options.clone();
+                let mut options = self.shared.options.clone();
                 options.profile = Some(rest.to_string());
                 options.resume = agent.session.as_ref().map(|s| s.id.clone());
                 // A profile with a model of its own switches to it.
                 let base = agent.config.user_path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
-                let profile_model = crate::profile::resolve(rest, &agent.config.user_profiles, &base).ok().and_then(|h| h.model);
+                let profile_model = piton_chat_core::profile::resolve(rest, &agent.config.user_profiles, &base).ok().and_then(|h| h.model);
                 options.model = Some(profile_model.unwrap_or_else(|| agent.model_name.clone()));
                 options.mode = Some(agent.policy.mode);
                 options.force = true;
@@ -308,7 +308,7 @@ impl App {
                 self.replace_agent(options, true, false).await;
             }
             "/reload" => {
-                let mut options = self.options.clone();
+                let mut options = self.shared.options.clone();
                 options.profile = Some(agent.config.harness.name.clone());
                 options.resume = agent.session.as_ref().map(|s| s.id.clone());
                 options.model = Some(agent.model_name.clone());
@@ -321,9 +321,9 @@ impl App {
                 drop(agent);
                 self.open_settings();
             }
-            "/context" => self.overlay = Some(views::context(&agent, &self.theme)),
-            "/usage" => self.overlay = Some(views::usage(&agent.published_state(), &self.ledger, self.last_turn_ledger, &self.theme)),
-            "/prompt" => self.overlay = Some(views::prompt(&agent, rest, &self.theme)),
+            "/context" => self.dialogs.overlay = Some(views::context(&agent, &self.look.theme)),
+            "/usage" => self.dialogs.overlay = Some(views::usage(&agent.published_state(), &self.shared.ledger, self.turn.last_ledger, &self.look.theme)),
+            "/prompt" => self.dialogs.overlay = Some(views::prompt(&agent, rest, &self.look.theme)),
             // piton: InstructionLibrary.inspection
             // piton: InstructionLibrary.inspection
             "/guidance" if rest.starts_with("why ") => {
@@ -336,7 +336,7 @@ impl App {
                 drop(inspector);
                 self.info(&text);
             }
-            "/guidance" => self.overlay = Some(views::guidance(&agent, &self.theme)),
+            "/guidance" => self.dialogs.overlay = Some(views::guidance(&agent, &self.look.theme)),
             // piton: ExecutionBrief.interface
             "/budget" => {
                 let state = agent.published_state();
@@ -361,8 +361,8 @@ impl App {
             "/review" => {
                 let mut words = rest.split_whitespace();
                 match (words.next(), words.next()) {
-                    (None, _) => self.overlay = Some(views::review(&agent.published_state(), &self.theme)),
-                    (Some("next"), mode) => match crate::review::Mode::parse(mode.unwrap_or("always")) {
+                    (None, _) => self.dialogs.overlay = Some(views::review(&agent.published_state(), &self.look.theme)),
+                    (Some("next"), mode) => match piton_chat_core::review::Mode::parse(mode.unwrap_or("always")) {
                         Some(mode) => {
                             agent.workflow.review_next = Some(mode);
                             drop(agent);
@@ -373,7 +373,7 @@ impl App {
                             self.error("Use /review next [off|auto|always|explicit|adversarial].");
                         }
                     },
-                    (Some(mode), _) => match crate::review::Mode::parse(mode) {
+                    (Some(mode), _) => match piton_chat_core::review::Mode::parse(mode) {
                         Some(mode) => {
                             agent.config.harness.review.mode = Some(mode);
                             agent.write_manifest();
@@ -393,7 +393,7 @@ impl App {
                 match (words.next(), words.next()) {
                     (None, _) => {
                         let mut text = String::from("Role models (the providers and keys are those of the session):");
-                        for role in [crate::guidance::Role::Author, crate::guidance::Role::Implementer, crate::guidance::Role::Reviewer] {
+                        for role in [piton_chat_core::guidance::Role::Author, piton_chat_core::guidance::Role::Implementer, piton_chat_core::guidance::Role::Reviewer] {
                             let (name, model) = agent.role_model(role);
                             let own = if agent.role_models.contains_key(role.as_str()) { "" } else { ", the session model" };
                             text.push_str(&format!("\n  {}: {name} ({}{own})", role.as_str(), model.id));
@@ -402,7 +402,7 @@ impl App {
                         self.info(text);
                     }
                     (Some(role_name), Some(model_name)) => {
-                        let Some(role) = crate::guidance::Role::parse(role_name) else {
+                        let Some(role) = piton_chat_core::guidance::Role::parse(role_name) else {
                             drop(agent);
                             self.error("The roles are author, implementer and reviewer.");
                             return;
@@ -429,9 +429,9 @@ impl App {
                     }
                 }
             }
-            "/request" => self.overlay = Some(views::request(&agent)),
-            "/permissions" => self.overlay = Some(views::permissions(&agent.published_state(), &self.theme)),
-            "/tools" => self.overlay = Some(views::tools(&agent, &self.theme)),
+            "/request" => self.dialogs.overlay = Some(views::request(&agent)),
+            "/permissions" => self.dialogs.overlay = Some(views::permissions(&agent.published_state(), &self.look.theme)),
+            "/tools" => self.dialogs.overlay = Some(views::tools(&agent, &self.look.theme)),
             "/rename" => {
                 let Some(session) = &agent.session else {
                     drop(agent);
@@ -441,10 +441,10 @@ impl App {
                 let path = session.path.clone();
                 drop(agent);
                 if rest.is_empty() {
-                    self.overlay = Some(rename_input(path));
+                    self.dialogs.overlay = Some(rename_input(path));
                     return;
                 }
-                match crate::session::rename(&path, rest) {
+                match piton_chat_core::session::rename(&path, rest) {
                     Ok(()) => self.info(format!("Session title: {rest}")),
                     Err(error) => self.error(error),
                 }
@@ -457,7 +457,7 @@ impl App {
             }
             "/compact" => {
                 let report = agent.compact("requested with /compact", true);
-                self.snapshot = Snapshot::of(&agent);
+                self.shared.snapshot = Snapshot::of(&agent);
                 drop(agent);
                 match report {
                     Some(report) => self.info(report.describe()),
@@ -472,21 +472,21 @@ impl App {
             "/mode" => match Mode::parse(rest) {
                 Some(mode) => {
                     agent.set_mode(mode);
-                    self.snapshot.mode = mode.as_str().into();
+                    self.shared.snapshot.mode = mode.as_str().into();
                     drop(agent);
                     self.info(format!("Permission mode: {}. The model learns it with your next message.", mode.as_str()));
                 }
                 None if rest.is_empty() => {
                     let (mode, commands) = (agent.policy.mode.as_str().to_string(), !agent.spec_first());
                     drop(agent);
-                    self.overlay = Some(views::modes(&mode, commands));
+                    self.dialogs.overlay = Some(views::modes(&mode, commands));
                 }
                 None => {
                     drop(agent);
                     self.error(format!("Unknown mode {rest}. The modes are read-only, ask, auto and full."));
                 }
             },
-            // piton: ImplementationLifecycle.recovery
+            // piton: ImplementationLifecycle.state
             "/outstanding" => {
                 let root = agent.ctx.root.clone();
                 let Some(tools) = agent.ctx.piton.clone() else {
@@ -495,7 +495,7 @@ impl App {
                     return;
                 };
                 drop(agent);
-                let mut ledger = match crate::ledger::Ledger::load(&root) {
+                let mut ledger = match piton_chat_core::ledger::Ledger::load(&root) {
                     Ok(Some(ledger)) => ledger,
                     Ok(None) => {
                         self.info("No implementation ledger yet: it starts with the first message of a session.");
@@ -513,22 +513,22 @@ impl App {
                     return;
                 }
                 if let Some(target) = rest.strip_prefix("drop").map(str::trim).filter(|t| !t.is_empty()) {
-                    let key = ledger.obligations(&current).into_iter().map(|o| o.key).chain(ledger.unconfirmed(&current)).find(|k| k == target || crate::ledger::short(k) == target);
+                    let key = ledger.obligations(&current).into_iter().map(|o| o.key).chain(ledger.unconfirmed(&current)).find(|k| k == target || piton_chat_core::ledger::short(k) == target);
                     match key {
                         Some(key) => match ledger.drop_obligation(&key, &current, &health).and_then(|_| ledger.save()) {
-                            Ok(()) => self.info(format!("{} is dropped: its current form counts as implemented.", crate::ledger::short(&key))),
+                            Ok(()) => self.info(format!("{} is dropped: its current form counts as implemented.", piton_chat_core::ledger::short(&key))),
                             Err(error) => self.error(format!("The ledger was not saved: {error}")),
                         },
                         _ => self.error(format!("{target} has no open obligation. /outstanding lists them.")),
                     }
                     return;
                 }
-                let state = crate::ledger::Standing::of(&ledger, &current, &health);
+                let state = piton_chat_core::ledger::Standing::of(&ledger, &current, &health);
                 if state.is_clean() {
-                    self.info(crate::ledger::listing(&state));
+                    self.info(piton_chat_core::ledger::listing(&state));
                     return;
                 }
-                let mut text = crate::ledger::listing(&state);
+                let mut text = piton_chat_core::ledger::listing(&state);
                 text.push_str("\n`/outstanding drop <name>` drops one: its current form then counts as implemented.");
                 self.markdown_block(&text);
             }
@@ -555,7 +555,7 @@ impl App {
                 self.info(text);
             }
             "/resume" => {
-                let mut options = self.options.clone();
+                let mut options = self.shared.options.clone();
                 options.resume = Some(rest.to_string());
                 options.model = None;
                 options.mode = Some(agent.policy.mode);
@@ -564,7 +564,7 @@ impl App {
                 self.replace_agent(options, false, false).await;
             }
             "/new" => {
-                let mut options = self.options.clone();
+                let mut options = self.shared.options.clone();
                 options.resume = None;
                 options.model = Some(agent.model_name.clone());
                 options.mode = Some(agent.policy.mode);
@@ -577,10 +577,10 @@ impl App {
             }
             "/clear" => {
                 agent.clear();
-                self.snapshot = Snapshot::of(&agent);
+                self.shared.snapshot = Snapshot::of(&agent);
                 drop(agent);
                 self.transcript.clear();
-                self.selected = None;
+                self.layout.selected = None;
                 self.info("Cleared the conversation. The session file keeps the history.");
             }
             _ => {}
@@ -590,7 +590,7 @@ impl App {
     /// `/copy`: the selection or the last answer; `/copy code` copies its
     /// last code block.
     fn copy_command(&mut self, rest: &str) {
-        let index = self.selected.or_else(|| self.transcript.entries.iter().rposition(|e| matches!(e.body, Body::Assistant { .. })));
+        let index = self.layout.selected.or_else(|| self.transcript.entries.iter().rposition(|e| matches!(e.body, Body::Assistant { .. })));
         let Some(index) = index else {
             self.info("Nothing to copy yet.");
             return;
@@ -609,15 +609,19 @@ impl App {
     /// `/spec`: outstanding work, the changes, or a declaration, from a
     /// blocking task.
     fn spec_command(&mut self, rest: &str) {
+        if rest == "compare" {
+            self.compare_command();
+            return;
+        }
         if self.spec_tool(rest) {
             return;
         }
-        let Some(tools) = self.ctx.piton.clone() else {
+        let Some(tools) = self.shared.ctx.piton.clone() else {
             self.info("This project has no Piton specifications.");
             return;
         };
         let rest = rest.to_string();
-        let sender = self.background.clone();
+        let sender = self.channels.background.clone();
         tokio::task::spawn_blocking(move || {
             let (title, result) = if rest == "changes" || rest == "diff" {
                 ("Changes since the last commit".to_string(), tools.call("piton_diff", &serde_json::json!({"from": "HEAD", "to": "working"})))
@@ -645,9 +649,9 @@ impl App {
         let Some(outcome) = self.test_outcome(outcome).await else { return };
         match outcome {
             Outcome::Stay => {}
-            Outcome::Close => self.overlay = None,
+            Outcome::Close => self.dialogs.overlay = None,
             Outcome::Chosen(purpose, key) => {
-                self.overlay = None;
+                self.dialogs.overlay = None;
                 match purpose {
                     Purpose::Palette => {
                         let needs_argument = views::commands().any(|(n, a, _)| *n == key && a.starts_with('<'));
@@ -660,10 +664,10 @@ impl App {
                     Purpose::Model => match key.as_str() {
                         "@add-model" => self.open_models(),
                         // The current model needs no change.
-                        name if name == self.snapshot.model => {}
+                        name if name == self.shared.snapshot.model => {}
                         name => {
-                            let provider = self.config.models.get(name).map(|m| m.provider.clone()).unwrap_or_default();
-                            if self.config.models.contains_key(name) && !self.config.has_credential(&provider) {
+                            let provider = self.shared.config.models.get(name).map(|m| m.provider.clone()).unwrap_or_default();
+                            if self.shared.config.models.contains_key(name) && !self.shared.config.has_credential(&provider) {
                                 self.resolve_model(name);
                             } else {
                                 self.command(&format!("/model {name}")).await;
@@ -679,32 +683,36 @@ impl App {
                         let id = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                         self.command(&format!("/resume {id}")).await;
                     }
-                    Purpose::EditFile(path) => self.edit_request = Some(path),
+                    Purpose::EditFile(path) => self.requests.edit = Some(path),
                     Purpose::Follow => self.select_declaration(&key),
                     _ => {}
                 }
             }
-            Outcome::Extra(Purpose::Sessions, 'r', key) => self.overlay = Some(rename_input(key.into())),
+            Outcome::Extra(Purpose::Sessions, 'r', key) => self.dialogs.overlay = Some(rename_input(key.into())),
             Outcome::Extra(Purpose::Sessions, 'd', key) => self.confirm_delete(&key, None),
             Outcome::Settings(act) => self.settings_act(act).await,
             Outcome::Extra(..) => {}
-            Outcome::Submitted(Purpose::Rename(path), value) => match crate::session::rename(&path, &value) {
+            Outcome::Submitted(Purpose::Rename(path), value) => match piton_chat_core::session::rename(&path, &value) {
                 Ok(()) => {
-                    self.overlay = None;
+                    self.dialogs.overlay = None;
                     self.info(format!("Session title: {}", value.trim()));
                     self.load_sessions(true);
                 }
                 Err(error) => self.input_error(error),
             },
-            Outcome::Submitted(..) => self.overlay = None,
+            Outcome::Submitted(..) => self.dialogs.overlay = None,
             // piton: Workstation.interaction
             Outcome::Confirmed(Purpose::StopTurn) => {
-                self.overlay = None;
+                self.dialogs.overlay = None;
                 self.interrupt();
             }
+            Outcome::Confirmed(Purpose::Quit) => {
+                self.dialogs.overlay = None;
+                self.requests.quit = true;
+            }
             Outcome::Confirmed(Purpose::Delete(path)) => {
-                self.overlay = None;
-                match crate::session::delete(&path) {
+                self.dialogs.overlay = None;
+                match piton_chat_core::session::delete(&path) {
                     Ok(()) => {
                         self.info(format!("Deleted {}.", path.display()));
                         self.load_sessions(true);
@@ -713,51 +721,42 @@ impl App {
                 }
             }
             Outcome::Confirmed(Purpose::Undo(calls)) => {
-                self.overlay = None;
+                self.dialogs.overlay = None;
                 self.revert(&calls).await;
             }
-            Outcome::Confirmed(_) => self.overlay = None,
-            Outcome::Saved(..) => self.overlay = None,
+            Outcome::Confirmed(_) => self.dialogs.overlay = None,
+            Outcome::Saved(..) => self.dialogs.overlay = None,
             // piton: Workstation.views
             // Models and Providers are two tabs of one dialog. Each tab keeps
             // its search and its selection.
             Outcome::Tab(purpose, _) => {
-                if let Some(Overlay::Picker(picker)) = &self.overlay {
-                    if let Some(label) = picker.tabs.get(picker.tab) {
-                        self.tab_memory.insert(label.to_string(), (picker.filter.clone(), picker.selected));
-                    }
-                }
+                self.dialogs.remember_tab();
                 match purpose {
                     Purpose::Model => self.open_providers(),
                     Purpose::Providers => self.command("/model").await,
                     _ => {}
                 }
-                if let Some(Overlay::Picker(picker)) = &mut self.overlay {
-                    if let Some((filter, selected)) = picker.tabs.get(picker.tab).and_then(|label| self.tab_memory.get(*label)) {
-                        picker.filter = filter.clone();
-                        picker.selected = *selected;
-                    }
-                }
+                self.dialogs.restore_tab();
             }
         }
     }
 
     /// Asks before a session is deleted. The open session cannot go.
     pub fn confirm_delete(&mut self, key: &str, label: Option<String>) {
-        let current = self.snapshot.session.clone();
+        let current = self.shared.snapshot.session.clone();
         let path = std::path::PathBuf::from(key);
         if path.file_stem().is_some_and(|s| s.to_string_lossy() == current) {
-            self.overlay = None;
+            self.dialogs.overlay = None;
             self.error("This is the open session; /new first, then delete it.");
             return;
         }
         let label = label
-            .or_else(|| match &self.overlay {
+            .or_else(|| match &self.dialogs.overlay {
                 Some(Overlay::Picker(picker)) => picker.entries.iter().find(|e| e.key == key).map(|e| format!("“{}” ({})", e.label, e.detail)),
                 _ => None,
             })
             .unwrap_or_else(|| key.to_string());
-        self.overlay = Some(Overlay::Confirm(overlay::Confirm {
+        self.dialogs.overlay = Some(Overlay::Confirm(overlay::Confirm {
             title: "Delete the session".into(),
             text: format!("Delete {label}? Its file and history go; you cannot undo this."),
             purpose: Purpose::Delete(path),
@@ -765,7 +764,7 @@ impl App {
     }
 
     fn input_error(&mut self, error: String) {
-        if let Some(Overlay::Input(input)) = &mut self.overlay {
+        if let Some(Overlay::Input(input)) = &mut self.dialogs.overlay {
             input.error = Some(error);
         } else {
             self.error(error);
@@ -778,10 +777,10 @@ impl App {
             self.error(error);
             return;
         }
-        let user_path = self.config.user_path.clone();
-        let prompt_file = self.config.harness.base.as_ref().and_then(|b| b.source.strip_prefix("file ")).map(std::path::PathBuf::from);
+        let user_path = self.shared.config.user_path.clone();
+        let prompt_file = self.shared.config.harness.base.as_ref().and_then(|b| b.source.strip_prefix("file ")).map(std::path::PathBuf::from);
         if path == user_path || prompt_file.as_deref() == Some(path) {
-            match crate::config::read_user(&user_path) {
+            match piton_chat_core::config::read_user(&user_path) {
                 Ok(_) => {
                     self.info(format!("Saved {}. Reading the configuration again.", path.display()));
                     self.command("/reload").await;
@@ -790,7 +789,7 @@ impl App {
             }
         } else {
             self.info(format!("Edited {}.", path.display()));
-            if crate::workflow::is_specification(&path.to_string_lossy()) {
+            if piton_chat_core::workflow::is_specification(&path.to_string_lossy()) {
                 self.load_spec();
             }
         }
@@ -817,14 +816,14 @@ impl App {
                     agent.apply_spec_only(on);
                 }
                 self.cache_agent(&agent);
-                self.theme = super::Theme::named(&self.appearance.theme);
+                self.look.theme = super::Theme::named(&self.look.appearance.theme);
                 self.transcript.touch_all();
-                self.options = options.clone();
-                self.options.resume = None;
+                self.shared.options = options.clone();
+                self.shared.options.resume = None;
                 *self.agent.lock().await = agent;
                 if !same {
                     self.transcript.clear();
-                    self.selected = None;
+                    self.layout.selected = None;
                     self.replay().await;
                     self.panels.reset();
                     self.scan();
@@ -832,7 +831,7 @@ impl App {
                 if quiet {
                     return;
                 }
-                self.say(format!("Session {} · {} · profile {}", self.snapshot.session, self.snapshot.model, self.snapshot.profile), Level::Accent);
+                self.say(format!("Session {} · {} · profile {}", self.shared.snapshot.session, self.shared.snapshot.model, self.shared.snapshot.profile), Level::Accent);
                 for note in notes {
                     self.info(note);
                 }
@@ -842,7 +841,7 @@ impl App {
     }
 
     async fn git_diff(&mut self) {
-        let output = tokio::process::Command::new("git").arg("-C").arg(&self.root).args(["diff", "--no-color", "--no-ext-diff"]).output().await;
+        let output = tokio::process::Command::new("git").arg("-C").arg(&self.shared.root).args(["diff", "--no-color", "--no-ext-diff"]).output().await;
         match output {
             Ok(output) if output.status.success() => {
                 let text = String::from_utf8_lossy(&output.stdout);
@@ -856,11 +855,11 @@ impl App {
                     let (path, body) = part;
                     let (added, removed) = super::diff::counts(&body);
                     lines.push(ratatui::text::Line::from(vec![
-                        ratatui::text::Span::styled(path.clone(), if path.ends_with(".pi") { self.theme.specification } else { self.theme.heading }),
-                        ratatui::text::Span::styled(format!("  +{added}"), self.theme.added),
-                        ratatui::text::Span::styled(format!(" -{removed}"), self.theme.removed),
+                        ratatui::text::Span::styled(path.clone(), if path.ends_with(".pi") { self.look.theme.specification } else { self.look.theme.heading }),
+                        ratatui::text::Span::styled(format!("  +{added}"), self.look.theme.added),
+                        ratatui::text::Span::styled(format!(" -{removed}"), self.look.theme.removed),
                     ]));
-                    lines.extend(super::diff::render(&body, &path, self.page_width(), 400, &self.theme));
+                    lines.extend(super::diff::render(&body, &path, self.layout.page_width(), 400, &self.look.theme));
                     lines.push(ratatui::text::Line::default());
                 }
                 self.transcript.push(Body::Lines(lines), false);
@@ -870,30 +869,15 @@ impl App {
         }
     }
 
-    fn page_width(&self) -> usize {
-        (self.areas.transcript.width as usize).max(40)
-    }
-
-    /// The places of the applied edits of the conversation, in their order.
-    fn applied_edits(&self) -> Vec<(usize, usize)> {
-        let mut out = Vec::new();
-        for (index, entry) in self.transcript.entries.iter().enumerate() {
-            if let Body::Tools(tools) = &entry.body {
-                out.extend(tools.iter().enumerate().filter(|(_, t)| t.state == ToolState::Done && !t.changes.is_empty()).map(|(place, _)| (index, place)));
-            }
-        }
-        out
-    }
-
     /// Asks before it reverts every edit of the last request that changed
     /// files.
-    // piton: Chat.undo
+    // piton: Chat.interface.undo
     fn undo_request(&mut self) {
-        if self.busy.is_some() {
+        if self.turn.busy.is_some() {
             self.info("The agent still works. Esc interrupts it, and then /undo reverts the request.");
             return;
         }
-        let calls = self.applied_edits();
+        let calls = self.transcript.applied_edits();
         let Some((last, _)) = calls.last().copied() else {
             self.info("No applied edit to revert.");
             return;
@@ -901,7 +885,7 @@ impl App {
         let starts = |b: &Body| matches!(b, Body::User { steered: false, .. });
         let start = self.transcript.entries[..last].iter().rposition(|e| starts(&e.body)).unwrap_or(0);
         let calls: Vec<_> = calls.into_iter().filter(|(index, _)| *index >= start).collect();
-        let combined = match combine(&self.changes_of(&calls)) {
+        let combined = match combine(&self.transcript.changes_of(&calls)) {
             Ok(combined) => combined,
             Err(path) => {
                 self.error(format!("Cannot revert the request: something else changed {path} between its edits. /undo edit reverts the last edit."));
@@ -917,38 +901,28 @@ impl App {
         if combined.len() > 12 {
             lines.push(format!("and {} more", combined.len() - 12));
         }
-        self.overlay = Some(Overlay::Confirm(overlay::Confirm { title: format!("Undo this request? {}", text::plural(combined.len(), "file")), text: lines.join("\n"), purpose: Purpose::Undo(calls) }));
+        self.dialogs.overlay = Some(Overlay::Confirm(overlay::Confirm { title: format!("Undo this request? {}", text::plural(combined.len(), "file")), text: lines.join("\n"), purpose: Purpose::Undo(calls) }));
     }
 
     /// Reverts the last applied edit.
     async fn undo_edit(&mut self) {
-        match self.applied_edits().pop() {
+        match self.transcript.applied_edits().pop() {
             Some(call) => self.revert(&[call]).await,
             None => self.info("No applied edit to revert."),
         }
     }
 
-    fn changes_of(&self, calls: &[(usize, usize)]) -> Vec<piton_source::edit::FileChange> {
-        let mut out = Vec::new();
-        for (index, place) in calls {
-            if let Some(Body::Tools(tools)) = self.transcript.entries.get(*index).map(|e| &e.body) {
-                out.extend(tools.get(*place).into_iter().flat_map(|t| t.changes.iter().cloned()));
-            }
-        }
-        out
-    }
-
     /// Reverts calls in one step, if each file still has the text that they
     /// wrote.
     async fn revert(&mut self, calls: &[(usize, usize)]) {
-        let changes = match combine(&self.changes_of(calls)) {
+        let changes = match combine(&self.transcript.changes_of(calls)) {
             Ok(changes) => changes,
             Err(path) => {
                 self.error(format!("Cannot revert: something else changed {path} between the edits."));
                 return;
             }
         };
-        let root = self.root.clone();
+        let root = self.shared.root.clone();
         let mut ops = Vec::new();
         let mut expected = std::collections::BTreeMap::new();
         for change in &changes {
@@ -971,7 +945,7 @@ impl App {
                 }
                 let files: Vec<String> = applied.iter().map(|c| c.path.clone()).collect();
                 for change in &applied {
-                    self.ctx.observe(&root.join(&change.path), change.after_revision.clone());
+                    self.shared.ctx.observe(&root.join(&change.path), change.after_revision.clone());
                 }
                 self.load_spec();
                 let what = if calls.len() == 1 { "your last edit" } else { "every edit of that request" };
@@ -1008,7 +982,7 @@ fn rename_input(path: std::path::PathBuf) -> Overlay {
     Overlay::Input(overlay::Input { title: "Rename the session".into(), purpose: Purpose::Rename(path), help: "A title for the session browser.".into(), value: String::new(), error: None })
 }
 
-fn status_text(agent: &crate::agent::Agent) -> String {
+fn status_text(agent: &piton_chat_core::agent::Agent) -> String {
     let last = &agent.last;
     let mut text = format!(
         "- model: **{}** (`{}`, {} protocol)\n- mode: {}\n- project: `{}`\n",
@@ -1076,42 +1050,42 @@ impl App {
     /// A command that changes or shows a setting while a turn runs. True
     /// when it handled the command.
     fn live_command(&mut self, name: &str, rest: &str) -> bool {
-        use crate::live::Change;
-        let Some(state) = self.view_state() else { return false };
+        use piton_chat_core::live::Change;
+        let Some(state) = self.shared.view_state(&self.agent) else { return false };
         match name {
             "/mode" => match Mode::parse(rest) {
                 Some(mode) => {
-                    self.queue_change(Change::Mode(mode));
-                    self.snapshot.mode = mode.as_str().into();
+                    self.shared.queue_change(Change::Mode(mode));
+                    self.shared.snapshot.mode = mode.as_str().into();
                     self.info(format!("Permission mode: {}. It decides the next action of this turn, and the model learns it with the next results.", mode.as_str()));
                 }
-                None if rest.is_empty() => self.overlay = Some(views::modes(&self.snapshot.mode.clone(), !self.config.harness.spec_first)),
+                None if rest.is_empty() => self.dialogs.overlay = Some(views::modes(&self.shared.snapshot.mode.clone(), !self.shared.config.harness.spec_first)),
                 None => self.error(format!("Unknown mode {rest}. The modes are read-only, ask, auto and full.")),
             },
             "/reasoning" => {
                 if rest.is_empty() {
-                    self.overlay = Some(views::reasoning(&state));
+                    self.dialogs.overlay = Some(views::reasoning(&state));
                 } else {
                     let choice = reasoning_choice(rest);
-                    self.queue_change(Change::Reasoning(choice));
+                    self.shared.queue_change(Change::Reasoning(choice));
                     self.info("Reasoning changes from the next request of this turn.");
                 }
             }
             "/review" => {
                 let mut words = rest.split_whitespace();
                 match (words.next(), words.next()) {
-                    (None, _) => self.overlay = Some(views::review(&state, &self.theme)),
-                    (Some("next"), mode) => match crate::review::Mode::parse(mode.unwrap_or("always")) {
+                    (None, _) => self.dialogs.overlay = Some(views::review(&state, &self.look.theme)),
+                    (Some("next"), mode) => match piton_chat_core::review::Mode::parse(mode.unwrap_or("always")) {
                         Some(mode) => {
-                            self.queue_change(Change::ReviewNext(mode));
+                            self.shared.queue_change(Change::ReviewNext(mode));
                             self.info(format!("The next handoff has review mode {}.", mode.as_str()));
                         }
                         None => self.error("Use /review next [off|auto|always|explicit|adversarial]."),
                     },
-                    (Some(mode), _) => match crate::review::Mode::parse(mode) {
+                    (Some(mode), _) => match piton_chat_core::review::Mode::parse(mode) {
                         Some(mode) => {
-                            self.queue_change(Change::Review(mode));
-                            self.snapshot.review = mode.as_str().into();
+                            self.shared.queue_change(Change::Review(mode));
+                            self.shared.snapshot.review = mode.as_str().into();
                             self.info(format!("Review mode {} from the next step of this turn.", mode.as_str()));
                         }
                         None => self.error("Use /review [off|auto|always|explicit|adversarial|next [mode]]."),
@@ -1120,19 +1094,19 @@ impl App {
             }
             "/budget" => self.budget_command(rest, &state),
             "/brief" if rest == "clear" => {
-                self.queue_change(Change::ClearBrief);
+                self.shared.queue_change(Change::ClearBrief);
                 self.info("The execution brief is cleared from the next step of this turn.");
             }
-            "/usage" => self.overlay = Some(views::usage(&state, &self.ledger, self.last_turn_ledger, &self.theme)),
+            "/usage" => self.dialogs.overlay = Some(views::usage(&state, &self.shared.ledger, self.turn.last_ledger, &self.look.theme)),
             "/settings" => self.open_settings(),
-            "/permissions" => self.overlay = Some(views::permissions(&state, &self.theme)),
+            "/permissions" => self.dialogs.overlay = Some(views::permissions(&state, &self.look.theme)),
             _ => return false,
         }
         true
     }
 
     /// `/budget [dollars|off]`: the cost budget of the session.
-    fn budget_command(&mut self, rest: &str, state: &crate::live::Published) {
+    fn budget_command(&mut self, rest: &str, state: &piton_chat_core::live::Published) {
         let budget = match rest.trim().trim_start_matches('$') {
             "" => {
                 let now = state.config.limits.max_cost.map(|b| format!("${b:.2}")).unwrap_or_else(|| "none".into());
@@ -1151,22 +1125,22 @@ impl App {
         let text = budget.map(|b| format!("${b:.2}")).unwrap_or_else(|| "none".into());
         match self.agent.clone().try_lock() {
             Ok(mut agent) => {
-                agent.live.lock().unwrap().push(crate::live::Change::Budget(budget));
+                agent.live.lock().unwrap().push(piton_chat_core::live::Change::Budget(budget));
                 agent.apply_live();
             }
-            Err(_) => self.queue_change(crate::live::Change::Budget(budget)),
+            Err(_) => self.shared.queue_change(piton_chat_core::live::Change::Budget(budget)),
         }
         self.info(format!("Budget for this session: {text}. It applies from the next step."));
     }
 }
 
 /// The reasoning choice of a word of /reasoning.
-fn reasoning_choice(rest: &str) -> crate::profile::ReasoningChoice {
+fn reasoning_choice(rest: &str) -> piton_chat_core::profile::ReasoningChoice {
     match rest {
-        "default" => crate::profile::ReasoningChoice::default(),
-        "off" | "none" => crate::profile::ReasoningChoice { enabled: Some(false), effort: None },
-        "on" => crate::profile::ReasoningChoice { enabled: Some(true), effort: None },
-        effort => crate::profile::ReasoningChoice { enabled: Some(true), effort: Some(effort.to_string()) },
+        "default" => piton_chat_core::profile::ReasoningChoice::default(),
+        "off" | "none" => piton_chat_core::profile::ReasoningChoice { enabled: Some(false), effort: None },
+        "on" => piton_chat_core::profile::ReasoningChoice { enabled: Some(true), effort: None },
+        effort => piton_chat_core::profile::ReasoningChoice { enabled: Some(true), effort: Some(effort.to_string()) },
     }
 }
 

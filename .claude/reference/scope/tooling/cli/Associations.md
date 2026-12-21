@@ -18,6 +18,7 @@ target: Optional. A declaration whose associated files to show.
 
 ```
 file: Show the declarations that name this file.
+landmarks: Show the landmarks of the code: the count in each directory, and the problems.
 format: text, markdown or json.
 ```
 
@@ -37,6 +38,12 @@ A named file that does not exist, and a symbol that the file does not declare, a
 
 Only these properties make an association. A match of names between a declaration and a file is a suggestion, and output marks it as heuristic. It never counts as an association.
 
+## Landmarks
+
+- A landmark is a comment `piton: Target` in the code. The target is a key or a name, with a property path or without one, as for a query. A landmark is a hint for a person or an agent, not an association.
+- The code is each source file below the project root that the ignore rules keep. The source root, tethers/ and a directory with its own project configuration are not part of it. Text in a string is not a comment, so a landmark in a test fixture does not count.
+- A landmark whose target names no declaration or property, and a bare name of more than one declaration, are warnings with the code invalid-landmark. Each one gives the file and the line, and the nearest names as help. The check reports them.
+
 # Source
 
 ## Description
@@ -50,13 +57,14 @@ source
 
 ## Positional Arguments
 
-```
-action: outline, symbol, find, refs, tests or search.
-arguments: The path, the name or the text of the action.
-```
+null
 
 ## Named Arguments
 
 ```
-limit: The most results to show.
+limit: The most results to show. It is accepted before or after the subcommand.
 ```
+
+## Subcommands
+
+Each action is a subcommand with its own arguments and help: piton source outline <file>, symbol <file> <name>, find <name>, refs <name>, tests <name> and search <text>.

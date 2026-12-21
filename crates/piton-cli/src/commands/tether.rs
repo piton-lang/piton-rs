@@ -35,8 +35,8 @@ use crate::{project, report, EXIT_ERRORS, EXIT_SUCCESS};
 pub fn list() -> u8 {
     let (configured, _) = project::current();
     let lock = Lock::load(&configured.root);
-    let catalogue = piton_chat::guidance::catalogue().map(|c| c.as_slice()).unwrap_or(&[]);
-    let packages = piton_chat::guidance::bundled_packages();
+    let catalogue = piton_chat_core::guidance::catalogue().map(|c| c.as_slice()).unwrap_or(&[]);
+    let packages = piton_chat_core::guidance::bundled_packages();
     for package in &packages {
         let install = package.install_name();
         let names: Vec<&str> = catalogue.iter().filter(|e| e.origin == install).map(|e| e.name.as_str()).collect();
@@ -110,7 +110,7 @@ pub fn run(source: Option<&str>, rename: Option<&str>) -> u8 {
         }
         None => {
             report::warn(format_args!("there is no piton.config.pi to record {source} in; \
-`piton update` will not know about it"));
+`piton tether --reinstall` will not know about it"));
             None
         }
     };
@@ -125,7 +125,7 @@ pub fn run(source: Option<&str>, rename: Option<&str>) -> u8 {
     if let Some((config_path, updated)) = edit {
         if let Err(error) = std::fs::write(&config_path, updated) {
             report::fail(format!("cannot write `{}`: {error}", config_path.display()));
-            report::help(format_args!("add {source} to `dependencies` by hand so `piton update` knows about it"));
+            report::help(format_args!("add {source} to `dependencies` by hand so `piton tether --reinstall` knows about it"));
             return EXIT_ERRORS;
         }
         println!(

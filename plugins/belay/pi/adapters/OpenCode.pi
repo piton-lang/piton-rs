@@ -29,8 +29,8 @@ export anchor OpenCodeAdapter extends Adapter:
                 discoverable.
         nestedActivation:
             Only count on what OpenCode documents for startup. Don't assume
-            nested files get picked up, and report an error if instruction scoping is
-            needed but can't be guaranteed.
+            nested files get picked up, and report an error if instruction
+            scoping is needed but can't be guaranteed.
 
     skill:
         output: .opencode/skills/<name>/SKILL.md

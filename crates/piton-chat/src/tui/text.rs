@@ -7,13 +7,10 @@ use std::time::Instant;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
 
 use super::theme::Theme;
 
-pub fn width(text: &str) -> usize {
-    UnicodeWidthStr::width(text)
-}
+pub use piton_chat_core::text::{truncate, width};
 
 pub fn line_width(line: &Line) -> usize {
     line.spans.iter().map(|s| width(&s.content)).sum()
@@ -24,24 +21,35 @@ pub fn plain(line: &Line) -> String {
     line.spans.iter().map(|s| s.content.as_ref()).collect()
 }
 
-/// Cuts text to a width, with an ellipsis when it is cut.
-pub fn truncate(text: &str, max: usize, ellipsis: &str) -> String {
-    if width(text) <= max {
-        return text.to_string();
+// piton: Chat.interface.composer
+/// Makes text safe for the screen. A tab becomes spaces to the next stop of
+/// four columns. A carriage return before a line break goes. The other
+/// control characters go too, but a line break stays.
+pub fn clean(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.chars().any(|c| c.is_control() && c != '\n') {
+        return std::borrow::Cow::Borrowed(text);
     }
-    let room = max.saturating_sub(width(ellipsis));
-    let mut out = String::new();
-    let mut used = 0;
+    let mut out = String::with_capacity(text.len());
+    let mut column = 0;
     for g in text.graphemes(true) {
-        let w = width(g);
-        if used + w > room {
-            break;
+        match g {
+            "\n" | "\r\n" => {
+                out.push('\n');
+                column = 0;
+            }
+            "\t" => {
+                let spaces = 4 - column % 4;
+                out.push_str(&" ".repeat(spaces));
+                column += spaces;
+            }
+            _ => {
+                let kept: String = g.chars().filter(|c| !c.is_control()).collect();
+                column += width(&kept);
+                out.push_str(&kept);
+            }
         }
-        used += w;
-        out.push_str(g);
     }
-    out.push_str(ellipsis);
-    out
+    std::borrow::Cow::Owned(out)
 }
 
 /// Cuts a line of spans to a width.
@@ -106,7 +114,9 @@ pub fn wrap(spans: Vec<Span<'static>>, width_: usize, first: Vec<Span<'static>>,
     };
     for span in spans {
         let style = span.style;
-        for (index, segment) in span.content.split('\n').enumerate() {
+        // A control character has no width on the screen.
+        let content = clean(&span.content);
+        for (index, segment) in content.split('\n').enumerate() {
             if index > 0 {
                 new_line(&mut lines, &mut current, &mut used, &mut limit);
                 space = None;
@@ -262,5 +272,16 @@ mod tests {
         assert_eq!(texts(&lines), ["abcd", "efgh", "ij"]);
         assert_eq!(truncate("hello world", 8, "…"), "hello w…");
         assert_eq!(width(&truncate("日本語日本語", 5, "…")), 5);
+    }
+
+    // piton: Chat.interface.composer
+    #[test]
+    fn clean_expands_tabs_and_drops_control_characters() {
+        assert_eq!(clean("plain\ntext"), "plain\ntext");
+        assert_eq!(clean("a\tb\n\tc"), "a   b\n    c");
+        assert_eq!(clean("ab\r\ncd\re\u{1b}[31mf\u{9b}g\u{7f}"), "ab\ncde[31mfg");
+        let lines = wrap(vec![Span::raw("x\ty\u{7}z")], 20, vec![], vec![]);
+        // Prose keeps one space for a run of white space.
+        assert_eq!(texts(&lines), ["x yz"]);
     }
 }

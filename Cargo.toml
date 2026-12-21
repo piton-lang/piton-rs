@@ -11,6 +11,9 @@ members = [
     "crates/piton-query",
     "crates/piton-source",
     "crates/piton-dev",
+    "crates/piton-chat-provider",
+    "crates/piton-chat-web",
+    "crates/piton-chat-core",
     "crates/piton-chat",
     "crates/piton-build",
     "crates/xtask",
@@ -38,6 +41,10 @@ piton-plugin = { path = "crates/piton-plugin" }
 piton-query = { path = "crates/piton-query" }
 piton-source = { path = "crates/piton-source" }
 piton-dev = { path = "crates/piton-dev" }
+piton-chat-provider = { path = "crates/piton-chat-provider" }
+piton-chat-web = { path = "crates/piton-chat-web" }
+piton-chat-core = { path = "crates/piton-chat-core" }
+piton-build = { path = "crates/piton-build" }
 piton-chat = { path = "crates/piton-chat" }
 
 chumsky = "0.9.3"

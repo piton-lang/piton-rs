@@ -31,6 +31,7 @@ fn text<'a>(value: &'a Json, key: &str) -> Option<&'a str> {
 
 /// Reads a plan. A plan with an incorrect form is an error that names the
 /// problem. The host then uses no part of the plan.
+// piton: PluginBuild.plan
 pub fn read(manifest: &Manifest, plan: &Json, root: &Path) -> Result<PluginPlan, String> {
     let owner = &manifest.name;
     let mut out = PluginPlan::default();
@@ -58,10 +59,10 @@ pub fn read(manifest: &Manifest, plan: &Json, root: &Path) -> Result<PluginPlan,
                 "plugin `{owner}` copies `{from}`, but its declaration does not list files: read under capabilities"
             ));
         }
-        if !is_safe(from) {
+        let source = root.join(from);
+        if !is_safe(from) || !crate::output::resolves_inside(root, &source) {
             return Err(format!("plugin `{owner}` copies `{from}`, which is outside the project"));
         }
-        let source = root.join(from);
         let metadata = std::fs::symlink_metadata(&source)
             .map_err(|error| format!("plugin `{owner}` copies `{from}`, which can't be read: {error}"))?;
         if !metadata.is_file() {

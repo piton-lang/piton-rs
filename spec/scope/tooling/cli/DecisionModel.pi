@@ -37,4 +37,4 @@ export anchor DecisionModel:
         It only advises. It changes no declaration, grants nothing and decides
         no outcome. Without it, or when it fails or is too slow, each use goes
         on and says that nothing judged.
-    implementation: crates/piton-chat/src/import/judge.rs
+    implementation: crates/piton-chat-core/src/import/judge.rs

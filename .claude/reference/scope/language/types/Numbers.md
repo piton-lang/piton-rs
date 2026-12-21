@@ -57,7 +57,7 @@ There is a single number type in all of Piton; type-wise there’s no difference
 
 ## Representation
 
-Under the hood, numbers are 64-bit floats (IEEE 754).
+Under the hood, numbers are 64-bit floats (IEEE 754). A number too large for one, written or calculated, is a compiler error.
 Negative numbers are written with a minus, like `-5`. List items always have a space after the dash, so `-5` is a number and `- 5` is a list item.
 The minus is only part of a number. There's no minus in front of an expression, so `{-price}` is a compiler error. Write `{0 - price}` instead.
 There is no exponent notation. A value such as `1e3` is a string, and the compiler gives no error.

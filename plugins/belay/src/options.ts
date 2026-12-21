@@ -30,6 +30,7 @@ export interface Options {
 /** True when several enabled tools read one project. Then Belay plans
  * their output together: one reference tree, and each artifact one time,
  * where the tools find it. */
+// piton: Adapter.multipleAdapters
 export function shared(options: Options): boolean {
   return options.targets.length > 1 && options.crossDiscovery !== "separate";
 }
@@ -48,6 +49,7 @@ interface Configured {
 }
 
 /** Reads the options of the project. */
+// piton: ProjectConfiguration.configuration
 export function loadOptions(source: Source): Options {
   const project = source.project;
   const fallback: Site = { file: project.configPath ?? project.root, start: 0, end: 0 };
@@ -70,12 +72,36 @@ export function loadOptions(source: Source): Options {
     }
   }
 
+  separateTrees(options);
+
   if (options.instructionByteLimit !== null) {
     for (const target of options.targets) {
       if (target.instructionByteLimit !== null) target.instructionByteLimit = options.instructionByteLimit;
     }
   }
   return options;
+}
+
+/** Trees that are deployed apart cannot share a skill directory. Codex,
+ * Muse and Antigravity all write their skills in .agents/skills. */
+// piton: Adapter.multipleAdapters
+function separateTrees(options: Options): void {
+  if (options.crossDiscovery !== "separate") return;
+  const directory = (output: string) => output.slice(0, output.indexOf("<name>"));
+  for (const [index, target] of options.targets.entries()) {
+    const peer = options.targets
+      .slice(0, index)
+      .find((other) => directory(other.skillOutput) === directory(target.skillOutput));
+    if (peer === undefined) continue;
+    options.diagnostics.push(
+      error(
+        "inseparable-adapters",
+        `\`crossDiscovery: separate\` deploys each tool's tree apart, but ${peer.anchorName} and ${target.anchorName} both write their skills in \`${directory(target.skillOutput).replace(/\/+$/, "")}\`, so their trees cannot be apart`,
+        options.crossDiscoverySite,
+        { help: `remove \`crossDiscovery: separate\` so that the tools share one tree, or enable only one of ${peer.anchorName} and ${target.anchorName}` },
+      ),
+    );
+  }
 }
 
 /** The names of the anchors that a value lists, in order. */
@@ -90,6 +116,7 @@ function listedAnchors(value: Json | undefined): string[] {
 }
 
 /** Reads the settings, and gives the adapters that they configure. */
+// piton: ProjectConfiguration.configuration.fields
 function readSettings(settings: Settings, options: Options): Configured[] {
   const properties = settings.properties;
   const site = (key: string): Site => settings.location(key);

@@ -70,7 +70,7 @@ pub fn run(name: &str) -> u8 {
     println!("{} {}", paint(style::SUCCESS, "removed"), paint(style::NAME, name));
 
     // Also remove it from the configuration. If not, the next `piton tether`
-    // or `piton update` installs it again.
+    // or `piton tether` installs it again.
     let source = removed.map(|entry| entry.source);
     let declared = configured.dependencies.iter().find(|dependency| {
         source.as_deref() == Some(dependency.source.as_str()) || dependency.default_name() == name
@@ -113,7 +113,7 @@ pub fn run(name: &str) -> u8 {
                     "{} is declared in piton.config.pi in a way that could not be edited",
                     dependency.source
                 ));
-                report::help("drop it from dependencies by hand, or `piton update` will install it again");
+                report::help("drop it from dependencies by hand, or `piton tether` will install it again");
             }
             Err(message) => {
                 report::fail(message);

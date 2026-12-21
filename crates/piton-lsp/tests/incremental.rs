@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use piton_lsp::analysis;
-use piton_lsp::index::Index;
+use piton_query::index::Index;
 use piton_lsp::world::World;
 
 /// Each module of an index, as text, in the order of the modules.

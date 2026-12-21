@@ -180,6 +180,7 @@ pub struct Target {
 }
 
 impl Target {
+    // piton: Slice.positionalArguments.target
     pub fn parse(text: &str) -> Result<Target, String> {
         let (file, rest) = match text.rsplit_once('#') {
             Some(("", _)) => return Err(format!("`{text}` has no file before `#`")),
@@ -254,6 +255,7 @@ pub fn resolve_in(
 /// The search includes bundled packages only when no project name matches.
 /// Thus a `Button` in the project is never in conflict with a `Button` in a
 /// package.
+// piton: Slice.diagnostics
 pub fn find(compilation: &Compilation, target: &Target) -> Result<Entity, Diagnostic> {
     let store = compilation.store();
     let graph = compilation.graph();
@@ -426,6 +428,7 @@ fn display_path(path: &Path, root: &Path) -> String {
 /// The chain comes after the dependencies. Each link is only that one
 /// property. Its other references are context that is not necessary for the target.
 /// If the walk follows them from the entry, it includes all items.
+// piton: Slice.description
 pub fn slice(compilation: &Compilation, target: Entity) -> Slice {
     let walker = Walker { compilation };
     let mut seen: HashSet<Entity> = HashSet::new();
@@ -480,6 +483,7 @@ pub fn slice(compilation: &Compilation, target: Entity) -> Slice {
 /// The walk starts at the exports of the entry, in order. It follows the
 /// references and embeds in the value of each property, in the written
 /// order. Thus the same source always gives the same chain.
+// piton: Slice.chain
 pub fn chain(compilation: &Compilation, anchor: AnchorId) -> Vec<Entity> {
     let store = compilation.store();
     let roots = compilation.entry_exports();
@@ -531,6 +535,7 @@ impl Walker<'_> {
     /// The items that are necessary for an entity. Each one has the relation that makes it a
     /// dependency. `None` marks structure, which is the properties of a
     /// whole anchor.
+    // piton: Slice.semantics
     fn dependencies(&self, entity: &Entity) -> Vec<(Entity, Option<Relation>)> {
         let store = self.compilation.store();
         let mut out: Vec<(Entity, Option<Relation>)> = Vec::new();

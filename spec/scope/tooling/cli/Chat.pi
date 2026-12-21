@@ -2,12 +2,17 @@ use ../cli
 
 from ./BuildHandoff import BuildHandoff
 from ./ChatContext import ContextRenewal
-from ./ChatExecution import ExecutionReliability, ImplementationLifecycle
+from ./ChatExecution import
+    ExecutionRecord,
+    ExecutionReliability,
+    ImplementationLifecycle,
+    ProgressAwareness
 from ./ChatGuidance import
     ContextInspector,
     ExecutionBrief,
     IndependentReview,
     InstructionLibrary
+from ./ChatLimits import ChatLimits
 from ./ChatResearch import WebResearch
 from ./ChatTesting import ChatTesting
 from ./ChatWorkstation import Workstation
@@ -65,12 +70,33 @@ export cli-command Chat:
         is in the prompt, in the design of a tool, or in a deterministic check
         of the harness.
 
+    crates:
+        Piton Chat is four crates. Each crate depends only on the crates above
+        it in this list, and only piton-chat uses a terminal library.
+
+        piton-chat-provider:
+            The model APIs, the endpoints and the keys of the providers. It
+            knows nothing of the rest of Piton Chat.
+        piton-chat-web:
+            Web search, web fetch and the cache of fetched pages. It uses the
+            keys of piton-chat-provider.
+        piton-chat-core:
+            The agent loop, the tools, the configuration, the guidance, the
+            import, the sessions and the run without the interface. Each part is
+            usable and testable without a terminal.
+        piton-chat:
+            The terminal interface and the command entry of chat.
+
     providers:
         It talks to the API of each provider directly. Anthropic uses its
         Messages API. OpenAI, DeepSeek, OpenRouter and local servers such as
         Ollama use the OpenAI chat API. Each provider streams, and each stream
         becomes the same events. A transient failure is tried again as
         @{ExecutionReliability} says.
+
+        The harness notices when an agent repeats itself, as
+        @{ProgressAwareness} says, and the session log records each handoff, as
+        @{ExecutionRecord} says.
 
         No credential is necessary to start. When the user chose no model and
         the credential of the default model is not set, the session starts with
@@ -109,9 +135,9 @@ export cli-command Chat:
         permission of each tool call, runs the calls and adds the results. It
         stops when the model ends its turn or when the user interrupts. A turn
         has no limit of requests or handoffs; the cost budget, limits.max_cost,
-        is the only stop. Calls that only read run in parallel, up to eight. A
-        call to an unknown tool, or with input that is not JSON, gets an error
-        result, and the loop goes on.
+        is the only stop. Calls that only read run in parallel, up to
+        {ChatLimits.loop.parallelReads}. A call to an unknown tool, or with
+        input that is not JSON, gets an error result, and the loop goes on.
 
         The harness knows a failed call by its tool, its input, the revisions of
         the files that it read and the first error line of its result, without
@@ -157,7 +183,8 @@ export cli-command Chat:
 
         find_symbol can return the source of a symbol and the tests that name
         it. list, search and find_symbol do not show files that deny_read
-        covers.
+        covers, and search and find_symbol do not show the text of a sensitive
+        file.
 
     permissions:
         The modes are read-only, ask, auto and full. auto is the default. Auto
@@ -172,10 +199,10 @@ export cli-command Chat:
         - full permits all actions without a question.
 
         In each mode except full, a sensitive file, such as a key, a .env file
-        or the user configuration, asks, and an edit outside the project asks.
-        In ask mode a read outside the project and a compound command ask, and a
-        session grant never covers a compound command. The name edit stays as a
-        name of ask.
+        or the user configuration, asks, and an edit outside the project asks. A
+        path is judged by the file that its links lead to. In ask mode a read
+        outside the project and a compound command ask, and a session grant
+        never covers a compound command. The name edit stays as a name of ask.
 
         The question has these answers. y permits once. s permits the same kind
         of action for the session. p permits it always, and saves a rule in the
@@ -214,10 +241,11 @@ export cli-command Chat:
         connects to another computer, sends data with curl or wget, pipes into a
         shell, reads a credential variable, shows the environment, removes the
         project or a parent, or names a sensitive path. A part is unknown when
-        it names a path outside the project, installs packages into the project,
-        downloads, stops processes, removes directories recursively, runs inline
-        code, or uses a program that the check does not know. The highest class
-        of the parts is the class of the command.
+        it names a path outside the project or a path that the shell expands,
+        changes to a directory that it cannot see, installs packages into the
+        project, downloads, stops processes, removes directories recursively,
+        runs inline code, or uses a program that the check does not know. The
+        highest class of the parts is the class of the command.
 
         A safe command runs. A risky command asks, and the question gives the
         reason. An unknown command runs too. Where bubblewrap works, it runs in
@@ -227,12 +255,13 @@ export cli-command Chat:
         permissions.auto_reviewer names, when there is one. The reviewer gets
         the last request of the user, the command and the reason, and answers
         ALLOW or ASK. It can only allow an unknown command, never a risky one. A
-        failure, a timeout of 45 seconds or an unclear answer asks. The reviewer
-        request counts in the usage and the cost of the session. The transcript
-        and the session log show each unknown command that ran, and whether it
-        ran confined. A configured prefix, an allowed group and a grant still
-        permit a command with one part in auto mode. A denial tells the model
-        why auto mode asked.
+        failure, a timeout of {ChatLimits.permissions.reviewerTimeoutSeconds}
+        seconds or an unclear answer asks. The reviewer request counts in the
+        usage and the cost of the session. The transcript and the session log
+        show each unknown command that ran, and whether it ran confined. A
+        configured prefix, an allowed group and a grant still permit a command
+        with one part in auto mode. A denial tells the model why auto mode
+        asked.
 
         permissions.confirm_repairs makes each repair ask in auto mode too.
 
@@ -287,13 +316,19 @@ export cli-command Chat:
         The keyring entry has the provider and the endpoint as attributes, and
         secret-tool reads and writes it through the Secret Service. The key goes
         to secret-tool on standard input, never as an argument. The keyring is a
-        choice only on Linux with a session bus and secret-tool.
+        choice only on Linux when secret-tool reaches a Secret Service on the
+        session bus. Chat asks once per run; without an answer it offers no
+        keyring.
 
         The credential file is opt-in. It is `credentials.toml` next to the user
         configuration, with mode 0600, and it holds the endpoint and the key of
         each provider. Before the first key goes into it, a confirmation says
         that it is plain text: any program of the user can read it, and a backup
         can copy it.
+
+        A key that goes into the keyring or the file replaces the other copies
+        of the provider. When an old copy cannot be removed, the new key is
+        still kept, and a warning names the problem.
 
         A change of the endpoint of a provider removes its stored key. A stored
         key is redacted from tool output like a variable. A key never goes into
@@ -393,10 +428,10 @@ export cli-command Chat:
         still read them. A landmark is a comment of the form `piton: X.Y` that
         links code to a Piton declaration.
 
-        The prompt lists at most 12 skills with their descriptions, and
-        @{KnowledgeTree} has each one. A skill loads when the model asks for it
-        or when the selection chooses it. A change of mode becomes a note in the
-        next user message.
+        The prompt lists at most {ChatLimits.prompt.skills} skills with their
+        descriptions, and @{KnowledgeTree} has each one. A skill loads when the
+        model asks for it or when the selection chooses it. A change of mode
+        becomes a note in the next user message.
 
     specificationFirst:
         Piton Chat is specification-driven. The specification (the .pi sources)
@@ -472,10 +507,10 @@ export cli-command Chat:
                 has errors, the turn goes on: the author gets the errors and
                 corrects them, also those that the turn did not cause. This
                 holds with and without @{SpecificationOnlyMode}.
-            - The turn stops when the number of errors did not fall in three
-                such rounds, or at the limits of every turn. The end of a turn
-                that leaves errors tells the user how many there are and shows
-                the first.
+            - The turn stops when the number of errors did not fall in
+                {ChatLimits.specification.invalidRounds} such rounds, or at the
+                limits of every turn. The end of a turn that leaves errors tells
+                the user how many there are and shows the first.
             - The user can also say that the specification does not build. The
                 author then finds the errors itself and corrects them in the
                 same way. The user does not have to paste them.
@@ -668,7 +703,9 @@ export cli-command Chat:
         PITON_CHAT_DATA, in a directory for each project. Only its user can read
         it. It holds the messages, the tool results, the usage, the compactions,
         the manifest and the title, and never a credential. A damaged line is
-        skipped when the session loads. There is no database.
+        skipped when the session loads. There is no database. One instance at a
+        time writes a session: a second instance that resumes it is refused, and
+        the message says so.
 
         The file grows with the new work, not with the size of the context. The
         record of an implementation is for inspection: it holds each message and
@@ -686,9 +723,11 @@ export cli-command Chat:
     interface:
         The interface is a full-screen terminal application. It uses the
         alternate screen and restores the terminal on exit, on an error, on a
-        panic and around a suspension. Its layout, menu bar, command registry,
-        dialogs and themes are in @{Workstation}. State has words and marks, not
-        only colours. Without a UTF-8 locale it uses ASCII marks.
+        panic of the interface, on SIGTERM or SIGHUP and around a suspension. A
+        panic of a turn ends only the turn, as @{ExecutionReliability.waits}
+        says. Its layout, menu bar, command registry, dialogs and themes are in
+        @{Workstation}. State has words and marks, not only colours. Without a
+        UTF-8 locale it uses ASCII marks.
 
         layout:
             - The conversation fills the screen between the menu bar and the
@@ -717,14 +756,15 @@ export cli-command Chat:
                 user scrolled up, new output never moves the view, and a mark
                 shows the count of new lines below. The position survives a
                 resize.
-            - Ctrl-F searches the conversation. Ctrl-Up and Ctrl-Down move a
+            - Ctrl-F searches the conversation, and the matches follow new
+                output, a resize and an expansion. Ctrl-Up and Ctrl-Down move a
                 selection between messages, tool calls and changes. Enter
                 expands or collapses the selection, y copies it and c copies its
                 code. Ctrl-O expands all.
-            - The mouse wheel scrolls, a click on a tool call expands it, and a
-                drag selects text and copies it. Copies go to the clipboard of
-                the terminal through OSC 52. /mouse gives the mouse back to the
-                terminal.
+            - The mouse wheel scrolls, a click neither selects nor expands an
+                entry, and a drag selects text and copies it. Copies go to the
+                clipboard of the terminal through OSC 52. /mouse gives the mouse
+                back to the terminal.
             - Only the visible part of the conversation is drawn, and rendered
                 lines are kept, so a long conversation stays fast.
 
@@ -736,7 +776,10 @@ export cli-command Chat:
                 Ctrl-Z and redoes with Ctrl-Y, and copies, cuts and pastes the
                 selection.
             - A large paste shows as one short token, and the message contains
-                all of it.
+                all of it. Undo after Ctrl-C brings back the token with its
+                paste.
+            - A tab becomes spaces, and the other control characters except the
+                line break go, in the composer and in the conversation.
             - Up and Down at the first and last line browse the prompt history
                 of the project, and the draft comes back after it.
             - After /, a fuzzy list completes the commands with their

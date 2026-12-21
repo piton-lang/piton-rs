@@ -70,11 +70,56 @@ pub fn is_safe(path: &str) -> bool {
             .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
 }
 
+/// Tells if `path`, which is below `root` as text, is also below `root` after
+/// the system resolves its symbolic links. The part of the path that does not
+/// exist stays as text.
+pub fn resolves_inside(root: &Path, path: &Path) -> bool {
+    let Ok(root) = root.canonicalize() else {
+        return false;
+    };
+    let mut existing = path;
+    let mut rest = Vec::new();
+    let resolved = loop {
+        match existing.canonicalize() {
+            Ok(resolved) => break resolved,
+            Err(_) => match (existing.file_name(), existing.parent()) {
+                (Some(name), Some(parent)) => {
+                    rest.push(name.to_os_string());
+                    existing = parent;
+                }
+                _ => return false,
+            },
+        }
+    };
+    let full = rest.into_iter().rev().fold(resolved, |path, part| path.join(part));
+    full.starts_with(&root)
+}
+
+/// The first part of `relative` below `root` that is a symbolic link, with
+/// forward slashes. A write through it can go to another place. The function
+/// stops at the first part that does not exist.
+pub fn symbolic_link_on(root: &Path, relative: &str) -> Option<String> {
+    let mut current = root.to_path_buf();
+    let mut parts = Vec::new();
+    for component in Path::new(relative).components() {
+        let Component::Normal(part) = component else { continue };
+        current.push(part);
+        parts.push(part.to_string_lossy().to_string());
+        match std::fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.file_type().is_symlink() => return Some(parts.join("/")),
+            Ok(_) => {}
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
 /// Finds the problems in a plan before this module writes a file. `outputs`
 /// gives the permitted paths of each producer. A producer with no entry can
 /// write to all of the project. Only the renderer and the producers of the
 /// compiler have no entry. `previous` holds the records of the manifest from
 /// the last build.
+// piton: PluginBuild.writing
 pub fn check(
     plan: &BuildPlan,
     root: &Path,
@@ -119,7 +164,17 @@ pub fn check(
             Some(_) => {}
             None => {
                 seen.insert(&file.path, file);
-                if root.join(&file.path).exists() && !previous.contains(&file.path) {
+                // piton: PluginBuild.writing
+                if let Some(link) = symbolic_link_on(root, &file.path) {
+                    problems.push(format!(
+                        "{} plans `{}`, which goes through the symbolic link `{link}`, and a build never writes through one",
+                        producer(&file.owner),
+                        file.path
+                    ));
+                    continue;
+                }
+                // A dangling symbolic link is also a file of the user.
+                if std::fs::symlink_metadata(root.join(&file.path)).is_ok() && !previous.contains(&file.path) {
                     problems.push(format!(
                         "{} plans `{}`, which exists and wasn't written by a build; move it, or delete it if it is not needed",
                         producer(&file.owner),
@@ -166,9 +221,16 @@ pub fn paths(plan: &BuildPlan) -> Vec<String> {
 /// sense. This function writes each file to a temporary file next to it.
 /// Then it renames the temporary file to the final path. Thus a build that
 /// stops never leaves half a file.
+// piton: PluginBuild.writing
 pub fn write(plan: &BuildPlan, root: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut written = Vec::new();
     for file in unique(plan) {
+        if let Some(link) = symbolic_link_on(root, &file.path) {
+            return Err(std::io::Error::other(format!(
+                "`{}` goes through the symbolic link `{link}`",
+                file.path
+            )));
+        }
         let destination = root.join(&file.path);
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent)?;
@@ -220,11 +282,14 @@ fn make_executable(_path: &Path) -> std::io::Result<()> {
 /// write. It also removes the directories that become empty. It examines
 /// only the paths that the manifest records. Thus it never deletes a file
 /// that the build did not write.
+// piton: PluginBuild.manifest
 pub fn clean_stale(previous: &BTreeSet<String>, plan: &BuildPlan, root: &Path) -> Vec<PathBuf> {
     let current: BTreeSet<String> = paths(plan).into_iter().collect();
     let mut removed = Vec::new();
     for path in previous {
-        if current.contains(path) || !is_safe(path) {
+        // The build never wrote a symbolic link. Thus it does not remove one
+        // or a file behind one.
+        if current.contains(path) || !is_safe(path) || symbolic_link_on(root, path).is_some() {
             continue;
         }
         let target = root.join(path);
@@ -251,6 +316,8 @@ fn prune_empty_parents(root: &Path, relative: &Path) {
 
 /// The manifest for a plan, `{"generated": [paths], "targets": {id: label}}`.
 /// The paths are in order.
+// piton: PluginBuild.manifest
+// piton: PluginBuild.determinism
 pub fn manifest(plan: &BuildPlan) -> String {
     let quote = |text: &str| serde_json::Value::String(text.to_string()).to_string();
     let paths = paths(plan);
@@ -351,6 +418,43 @@ mod tests {
         assert!(problems[1].contains("not among the outputs"));
         assert!(problems[2].contains("twice, with different contents"));
         assert!(problems[3].contains("plugin `other` and plugin `docs` both plan"));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_build_never_writes_or_removes_through_a_symbolic_link() {
+        let base = std::env::temp_dir().join(format!("piton-output-links-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("project");
+        let elsewhere = base.join("elsewhere");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("kept.md"), "theirs").unwrap();
+        std::os::unix::fs::symlink(&elsewhere, root.join("out")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.join("missing.md"), root.join("dangling.md")).unwrap();
+
+        let plan = BuildPlan {
+            files: vec![file("out/a.md", "x", "A"), file("dangling.md", "x", "B")],
+            targets: Vec::new(),
+        };
+        let problems = check(&plan, &root, &BTreeSet::new(), &|_: &str| None);
+        assert_eq!(problems.len(), 2, "{problems:#?}");
+        assert!(problems[0].contains("symbolic link `out`"), "{problems:#?}");
+        assert!(problems[1].contains("symbolic link `dangling.md`"), "{problems:#?}");
+        assert!(write(&plan, &root).is_err());
+        assert!(!elsewhere.join("a.md").exists() && !elsewhere.join("missing.md").exists());
+
+        // The manifest can name a path behind a link. Cleanup leaves it.
+        let previous: BTreeSet<String> = ["out/kept.md", "dangling.md"].iter().map(|p| p.to_string()).collect();
+        let empty = BuildPlan::default();
+        assert!(clean_stale(&previous, &empty, &root).is_empty());
+        assert!(elsewhere.join("kept.md").exists());
+        assert!(std::fs::symlink_metadata(root.join("dangling.md")).is_ok());
+
+        assert!(resolves_inside(&root, &root.join("new/file.md")));
+        assert!(!resolves_inside(&root, &root.join("out/kept.md")));
+        assert!(!resolves_inside(&root, &root.join("out/new/file.md")));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

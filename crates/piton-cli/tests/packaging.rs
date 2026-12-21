@@ -974,3 +974,71 @@ fn tethering_a_source_that_fails_is_not_recorded() {
     assert!(!sandbox.exists("app/tethers/other-lib"), "a partial install was left behind");
     assert!(!sandbox.exists("app/.piton/tether.lock"));
 }
+
+#[test]
+fn untethering_never_moves_a_directory_outside_its_places() {
+    // A package that a person committed by hand needs no git.
+    let sandbox = Sandbox::new("untether-paths");
+    sandbox.write(
+        "app/piton.config.pi",
+        "use @piton/config\n\nexport piton-config App:\n    root: ./spec\n    entry: ./spec/index.pi\n",
+    );
+    sandbox.write("app/spec/index.pi", "export anchor Screen:\n    primary: none\n");
+    sandbox.write("app/tethers/dep-lib/index.pi", "export anchor Lib:\n    kind: lib\n");
+
+    for args in [
+        &["untether", "../spec", "--as", "moved"][..],
+        &["untether", "dep-lib", "--as", "../../../escaped"],
+        &["untether", "dep-lib", "--as", "vendor/../../escaped"],
+        &["untether", "dep-lib", "--as", "/absolute"],
+        &["untether", "dep-lib", "--as", "vendor//buttons"],
+        &["untether", "dep-lib", "--as", "C:escaped"],
+        &["untether", "C:dep-lib"],
+    ] {
+        let (_, stderr, code) = sandbox.piton(args);
+        assert_eq!(code, 1, "{args:?}: {stderr}");
+    }
+    assert!(sandbox.exists("app/spec/index.pi"), "the source root stayed");
+    assert!(sandbox.exists("app/tethers/dep-lib/index.pi"), "the package stayed");
+    assert!(!sandbox.exists("escaped") && !sandbox.exists("app/escaped"));
+
+    let (_, stderr, code) = sandbox.piton(&["untether", "dep-lib", "--as", "vendor/lib"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(sandbox.exists("app/spec/untethered/vendor/lib/index.pi"));
+}
+
+// piton: Tether.namedArguments
+/// `piton tether --reinstall` is the new spelling of `piton update`. It moves a
+/// package to the newest commit, takes package names, and `--force` and
+/// `--diff` need it.
+#[test]
+fn tether_reinstall_moves_a_package_as_update_does() {
+    let Some(sandbox) = fixture("reinstall") else {
+        return;
+    };
+    assert_eq!(sandbox.piton(&["tether", &sandbox.source()]).2, 0);
+    sandbox.write(
+        "repo/spec/Anchors.pi",
+        "export anchor Button as button:\n    label: Submit\n",
+    );
+    sandbox.commit("two");
+
+    let (stdout, stderr, code) = sandbox.piton(&["tether", "--reinstall", "dep-lib", "--diff"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(stdout.contains("updated dep-lib"), "{stdout}");
+    assert!(stdout.contains("1 file changed:"), "{stdout}");
+    assert!(sandbox.read("app/tethers/dep-lib/Anchors.pi").contains("Submit"));
+
+    // The old spelling gives the same answer as the new spelling.
+    let (old, stderr, code) = sandbox.piton(&["update"]);
+    assert_eq!(code, 0, "{stderr}");
+    let (new, stderr, code) = sandbox.piton(&["tether", "--reinstall"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(old, new);
+    assert!(new.contains("0 of 1 package changed"), "{new}");
+
+    let (_, stderr, code) = sandbox.piton(&["tether", "--force"]);
+    assert_eq!(code, 2, "--force needs --reinstall: {stderr}");
+    let (_, stderr, code) = sandbox.piton(&["tether", "--reinstall", "--as", "other"]);
+    assert_eq!(code, 2, "--reinstall takes no --as: {stderr}");
+}

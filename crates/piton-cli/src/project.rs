@@ -119,9 +119,10 @@ pub fn canonical_target(path: &Path) -> PathBuf {
             .unwrap_or_else(|_| PathBuf::from("."))
             .join(path)
     };
-    // `canonicalize` also resolves symlinks. Then the result does not match
-    // a graph with the written paths as keys. Normalization keeps symlinks.
-    piton_compile::module::normalize(&absolute)
+    // A full `canonicalize` resolves all symlinks. Then the result does not
+    // match a graph with the written paths as keys. Thus only a `..` goes
+    // through the file system, because after a symlink it is not lexical.
+    piton_compile::module::resolve_physical(&absolute)
 }
 
 /// Makes a path shorter for display. The path becomes relative to the project

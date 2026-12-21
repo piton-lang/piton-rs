@@ -60,6 +60,7 @@ impl FieldValue {
 }
 
 /// Encodes fields as a YAML frontmatter block, with the delimiters.
+// piton: PluginRendering.encoders
 pub fn frontmatter(fields: &Fields) -> String {
     let mut out = String::from("---\n");
     write_yaml_fields(fields, 0, &mut out);
@@ -143,6 +144,7 @@ fn toml_value(value: &FieldValue) -> String {
 /// The two forms do not permit raw control characters, other than tab and newline.
 /// Thus the encoder escapes them. It also escapes a quote at the end.
 /// If not, that quote joins the last delimiter.
+// piton: PluginRendering.encoders
 pub fn toml_string(text: &str) -> String {
     let escape = |ch: char, out: &mut String| match ch {
         '\\' => out.push_str("\\\\"),

@@ -30,6 +30,13 @@ fn edits() -> Vec<(&'static str, fn(&str) -> Option<String>)> {
             let at = text.find(": ")? + 2;
             Some(format!("{}{{NoSuchName.value}} {}", &text[..at], &text[at..]))
         }),
+        // A value that fails. The values that read it fail too, with no
+        // error of their own.
+        ("a failed value", |text| {
+            let at = text.find(": ")? + 2;
+            let end = at + text[at..].find('\n')?;
+            Some(format!("{}{{NoSuchName + 1}}{}", &text[..at], &text[end..]))
+        }),
         ("a removed property", |text| {
             let mut lines: Vec<&str> = text.lines().collect();
             let at = lines.iter().position(|line| line.starts_with("    ") && line.trim_start().contains(": "))?;

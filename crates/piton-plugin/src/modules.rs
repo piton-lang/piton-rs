@@ -28,6 +28,7 @@ thread_local! {
     /// True while a module hook runs on this thread. A hook that compiles the
     /// project then receives no modules from plugins. Thus a hook cannot call
     /// itself without end.
+    // piton: PluginModules.when
     static IN_HOOK: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -39,6 +40,7 @@ pub struct Provider {
 }
 
 impl Provider {
+    // piton: PluginModules.conflicts
     fn owner(&self, extension: &str) -> Option<&Manifest> {
         self.manifests
             .iter()
@@ -51,6 +53,7 @@ impl ModuleProvider for Provider {
         self.owner(extension).is_some()
     }
 
+    // piton: PluginModules.hook
     fn module(&self, path: &Path, text: &str) -> Result<String, String> {
         let key = (path.to_path_buf(), text.to_string());
         if let Some(found) = self.cache.lock().unwrap_or_else(|error| error.into_inner()).get(&key) {
@@ -85,6 +88,7 @@ impl ModuleProvider for Provider {
 
 /// Reads the result of a module hook: the Piton source as a string, or
 /// `{source}`.
+// piton: PluginModules.failures
 fn read(plugin: &str, value: &Json) -> Result<String, String> {
     value
         .as_str()
@@ -96,6 +100,7 @@ fn read(plugin: &str, value: &Json) -> Result<String, String> {
 /// Makes the module hooks of `manifests` the provider of modules for the
 /// compiler. When no plugin declares a module hook, the compiler loads only
 /// Piton files.
+// piton: PluginModules
 pub fn install(project: &Project, manifests: &[Manifest]) {
     if manifests.iter().all(|manifest| manifest.modules.is_empty()) {
         set_module_provider(None);

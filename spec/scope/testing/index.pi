@@ -186,8 +186,10 @@ export anchor TestConfiguration:
         ```
 
     agent:
-        Which tool judges the tests: claude, codex, opencode, or muse, the tools
-        `piton agent` launches. Claude when left out.
+        Which tool judges the tests: claude, codex, opencode, or muse, tools
+        `piton agent` launches. Claude when left out. Each runs in its own
+        read-only mode where it has one; Muse has none, so a run that Muse
+        judges warns that it can change the project.
 
     model:
         The model that judges the tests, as the tool names it. The tool's own

@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
-use crate::permissions::Mode;
-use crate::{headless, session, setup};
+use piton_chat_core::permissions::Mode;
+use piton_chat_core::{headless, session, setup};
 
 #[derive(Debug, Clone, Default)]
 pub struct Args {
@@ -46,7 +46,7 @@ pub fn main(args: Args) -> i32 {
     let root = setup::project_root(&args.root);
     // piton: BuildHandoff.command
     if let Some(note) = &args.build {
-        return match crate::handover::prepare(&root) {
+        return match piton_chat_core::handover::prepare(&root) {
             Ok(handover) => {
                 println!("{}", handover.with(note));
                 0
@@ -59,7 +59,7 @@ pub fn main(args: Args) -> i32 {
     }
     // piton: ImplementationLifecycle.reporting
     if args.outstanding {
-        return match crate::ledger::report(&root) {
+        return match piton_chat_core::ledger::report(&root) {
             Ok(text) => {
                 println!("{text}");
                 0
@@ -87,8 +87,8 @@ pub fn main(args: Args) -> i32 {
         }
         None => None,
     };
-    if !crate::workflow::IMPLEMENTATION && (args.report || args.spec_only == Some(false)) {
-        eprintln!("error: {}", crate::workflow::UNAVAILABLE);
+    if !piton_chat_core::workflow::IMPLEMENTATION && (args.report || args.spec_only == Some(false)) {
+        eprintln!("error: {}", piton_chat_core::workflow::UNAVAILABLE);
         return 2;
     }
     let options = setup::Options {
@@ -122,7 +122,7 @@ pub fn main(args: Args) -> i32 {
             }
         };
         // piton: ExecutionBrief.interface
-        let prompt = args.prompt.clone().or_else(|| args.report.then(|| crate::brief::REPORT.to_string()));
+        let prompt = args.prompt.clone().or_else(|| args.report.then(|| piton_chat_core::brief::REPORT.to_string()));
         let code = match &prompt {
             Some(prompt) => {
                 for note in &notes {
@@ -156,7 +156,7 @@ pub fn main(args: Args) -> i32 {
 /// no credential and sends nothing.
 fn dump_request(mut options: setup::Options, prompt: &str) -> i32 {
     options.ephemeral = true;
-    let offline: std::sync::Arc<dyn crate::provider::Provider> = std::sync::Arc::new(crate::provider::mock::Mock::new(Vec::new()));
+    let offline: std::sync::Arc<dyn piton_chat_core::provider::Provider> = std::sync::Arc::new(piton_chat_core::provider::mock::Mock::new(Vec::new()));
     let (mut agent, notes) = match setup::start(&options, Some(offline)) {
         Ok(started) => started,
         Err(error) => {
@@ -174,8 +174,8 @@ fn dump_request(mut options: setup::Options, prompt: &str) -> i32 {
     agent.conversation.push(message);
     let request = agent.request();
     let protocol = agent.config.providers.get(&agent.model.provider).map(|p| p.protocol.clone()).unwrap_or_default();
-    let body = crate::provider::serialize(&protocol, &request);
-    let text = crate::secrets::redact(&serde_json::to_string_pretty(&body).unwrap_or_default(), &agent.ctx.secret_values);
+    let body = piton_chat_core::provider::serialize(&protocol, &request);
+    let text = piton_chat_core::secrets::redact(&serde_json::to_string_pretty(&body).unwrap_or_default(), &agent.ctx.secret_values);
     println!("{text}");
     eprintln!(
         "{} request for {} ({}), profile {}: ~{} tokens of system prompt, {} tools. Nothing was sent.",
@@ -183,21 +183,21 @@ fn dump_request(mut options: setup::Options, prompt: &str) -> i32 {
         agent.model.id,
         agent.model_name,
         agent.config.harness.name,
-        crate::usage::estimate_tokens(&request.system),
+        piton_chat_core::usage::estimate_tokens(&request.system),
         request.tools.len()
     );
     0
 }
 
 fn list_profiles(root: &std::path::Path, selected: Option<&str>) -> i32 {
-    let config = match crate::config::Config::load_with(root, &crate::config::Overrides { profile: selected.map(str::to_string) }) {
+    let config = match piton_chat_core::config::Config::load_with(root, &piton_chat_core::config::Overrides { profile: selected.map(str::to_string) }) {
         Ok(config) => config,
         Err(error) => {
             eprintln!("error: {error}");
             return 1;
         }
     };
-    for (name, profile) in crate::profile::all(&config.user_profiles) {
+    for (name, profile) in piton_chat_core::profile::all(&config.user_profiles) {
         let mark = if name == config.harness.name { "*" } else { " " };
         let origin = if config.user_profiles.contains_key(&name) { "user" } else { "built in" };
         println!("{mark} {name:<12} {origin:<9} {}", profile.description.unwrap_or_default());
@@ -236,7 +236,7 @@ fn show_session(root: &std::path::Path, id: &str) -> i32 {
     println!("- project: {}\n- model: {}\n- file: {}\n", loaded.root, loaded.model, found.path.display());
     for message in &loaded.conversation.messages {
         for block in &message.content {
-            use crate::provider::Block;
+            use piton_chat_core::provider::Block;
             match block {
                 Block::Text { text } if text.starts_with("[Session note") => {}
                 Block::Text { text } => println!("**{:?}:** {text}\n", message.role),

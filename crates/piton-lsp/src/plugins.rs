@@ -21,6 +21,7 @@ use piton_plugin::quiet::Quiet;
 /// user saves a file, as for the build plans. When a plugin cannot supply
 /// them, the result does not include that plugin. The other plugins still
 /// count.
+// piton: Lsp.features.unusedSymbolDetection
 pub fn reached(project: &Project, parses: &Arc<ParseCache>) -> Vec<(std::path::PathBuf, String)> {
     if project.config_path.is_none() {
         return Vec::new();

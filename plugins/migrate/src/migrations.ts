@@ -81,6 +81,7 @@ function itemLines(lines: string[], at: number, indent: number): string[] {
  * configuration. Gives null when the text has no `frameworks:` key. When it
  * has one, the text that it gives never has the key: each key can hold its
  * items as a block or as an inline list. */
+// piton: FrameworksToPlugins.edit
 export function frameworksToPlugins(text: string): string | null {
   const lines = text.split("\n");
   const at = lines.findIndex((line) => /^\s+frameworks:/.test(line));
@@ -147,6 +148,7 @@ function namedPaths(lines: string[], at: number): string[] {
  * A skill is vendored when a folder that its `files` names holds a
  * SKILL.md. An agent is vendored when it has a `file`. `hasSkillFile` tells
  * if a folder, as the file writes it, holds a SKILL.md. */
+// piton: VendoredKeywords.edit
 export function vendoredKeywords(text: string, hasSkillFile: (written: string) => boolean): string | null {
   const lines = text.split("\n");
   let changed = false;
@@ -177,6 +179,7 @@ const SHAPE_NAMES: [string, string][] = [
 
 /** Gives true if the line starts a Belay settings anchor: a `belay-config`
  * declaration, or an anchor that extends `BelayConfig`. */
+// piton: ShapeToInstruction.detects
 function isBelaySettings(line: string): boolean {
   return (
     /^(export )?belay-config\s/.test(line) ||
@@ -199,6 +202,7 @@ function renameWords(text: string, names: [string, string][]): string {
  * `@piton/belay` gets the new name. When the file binds the old name, each
  * use in an expression gets the new name too. An alias stays, because the
  * file gives that name itself. Prose outside braces does not change. */
+// piton: ShapeToInstruction.edit
 export function shapeToInstruction(text: string): string | null {
   const lines = text.split("\n");
   let changed = false;
@@ -250,6 +254,7 @@ export function shapeToInstruction(text: string): string | null {
 /** Every Piton file below the source root, relative to the project root.
  * Installed packages belong to their own projects, so the list leaves out
  * `tethers/`. */
+// piton: VendoredKeywords.detects
 function sourceFiles(ctx: Context, sourceRoot: string): string[] {
   if (ctx.stat(sourceRoot === "" ? "." : sourceRoot)?.kind !== "directory") return [];
   return ctx
@@ -263,6 +268,7 @@ function sourceFiles(ctx: Context, sourceRoot: string): string[] {
  * Two migrations can change one file. Each migration reads the contents
  * that the migrations before it gave, so the last edit of a file holds all
  * the changes. */
+// piton: Migration.adding
 export function findings(ctx: Context): Finding[] {
   const out: Finding[] = [];
   if (ctx.stat(CONFIG)?.kind !== "file") return out;

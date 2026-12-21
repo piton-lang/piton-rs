@@ -21,6 +21,7 @@ pub enum Segment {
 }
 
 /// A string value. It can contain references.
+// piton: ReferenceExpression.evaluation
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Text {
     segments: Vec<Segment>,

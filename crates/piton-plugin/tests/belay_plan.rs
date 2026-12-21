@@ -623,6 +623,129 @@ fn opencode_still_needs_muse_command_skills_hidden() {
     assert!(built.diagnostic("cross-discovery-activation").message.contains("OpenCodeAdapter"));
 }
 
+// piton: AntigravityAdapter
+#[test]
+fn antigravity_scopes_guidance_with_a_glob_rule_and_leaves_commands_out() {
+    let sandbox = Sandbox::new("antigravity");
+    sandbox.configure(&["AntigravityAdapter"], "").mkdir("src/button").write(
+        "spec/instructions/button/Button.pi",
+        "use @piton/belay\n\nexport instruction ButtonShape:\n    prompt: Keep it small.\n",
+    ).write(
+        "spec/index.pi",
+        "use @piton/belay\nfrom ./instructions/button/Button export *\n\nexport agent Reviewer:\n    description: Reviews.\n    role: careful reviewer\n    model: flash\n\nexport skill Tidy:\n    description: Tidies.\n    useWhen: asked\n    prompt: Run @{Release}, or ask @{Reviewer}.\n\nexport command Release:\n    description: Releases.\n",
+    );
+    let built = sandbox.plan();
+    // The scope holds through a glob rule, not a nested AGENTS.md.
+    let rule = built.file(".agents/rules/src-button.md");
+    assert!(rule.starts_with("---\ntrigger: glob\nglobs: src/button/**\n---\n"), "{rule}");
+    assert!(rule.contains("Keep it small."), "{rule}");
+    assert!(!built.has("src/button/AGENTS.md"), "{:?}", built.paths());
+    assert!(!built.codes().contains(&"unguaranteed-instruction-scope".to_string()), "{:?}", built.codes());
+    // A command has no form that keeps its activation.
+    let warning = built.diagnostic("unsupported-construct");
+    assert!(!warning.is_error() && warning.message.contains("`Release`"), "{}", warning.message);
+    assert!(!built.paths().iter().any(|path| path.contains("x-release")), "{:?}", built.paths());
+    let agent = built.file(".agents/agents/reviewer.md");
+    assert!(agent.contains("name: reviewer") && agent.contains("model: flash"), "{agent}");
+    let skill = built.file(".agents/skills/tidy/SKILL.md");
+    assert!(skill.contains("../../reference/index.md#release"), "{skill}");
+    assert!(skill.contains("../../agents/reviewer.md"), "{skill}");
+    assert!(built.has(".agents/reference/index.md"), "{:?}", built.paths());
+}
+
+#[test]
+fn antigravity_and_muse_write_their_shared_skills_once() {
+    let spec = "use @piton/belay\n\nexport skill Tidy:\n    description: Tidies.\n    useWhen: asked\n";
+    for order in [["MuseAdapter", "AntigravityAdapter"], ["AntigravityAdapter", "MuseAdapter"]] {
+        let sandbox = Sandbox::new(&format!("antigravity-muse-{}", order[0]));
+        sandbox.configure(&order, "").write("spec/index.pi", spec);
+        let built = sandbox.plan();
+        built.assert_clean();
+        assert!(built.has(".agents/skills/tidy/SKILL.md"), "{order:?}: {:?}", built.paths());
+    }
+}
+
+#[test]
+fn antigravity_needs_the_command_skills_of_codex_accepted() {
+    let sandbox = Sandbox::new("antigravity-codex");
+    let spec = "use @piton/belay\n\nexport skill Tidy:\n    description: Tidies.\n    useWhen: asked\n    prompt: Run @{Release}.\n\nexport command Release:\n    description: Releases.\n";
+    sandbox.configure(&["CodexAdapter", "AntigravityAdapter"], "").write("spec/index.pi", spec);
+    let built = sandbox.plan();
+    let error = built.diagnostic("cross-discovery-activation");
+    assert!(error.message.contains("AntigravityAdapter") && error.help.as_deref().unwrap_or("").contains("cannot hide"), "{}", error.message);
+    sandbox.configure(&["CodexAdapter", "AntigravityAdapter"], "    crossDiscovery: allow\n");
+    let built = sandbox.plan();
+    built.assert_clean();
+    // The command skill of Codex serves the link of Antigravity too.
+    assert!(built.file(".agents/skills/tidy/SKILL.md").contains("../x-release/SKILL.md"));
+}
+
+#[test]
+fn antigravity_gives_each_scope_its_own_rule() {
+    // `a/b` and `a-b` are two scopes. Their guidance stays in two rules.
+    let sandbox = Sandbox::new("antigravity-scopes");
+    sandbox
+        .configure(&["AntigravityAdapter"], "")
+        .mkdir("src/a/b")
+        .mkdir("src/a-b")
+        .write("spec/instructions/a/b/Nest.pi", "use @piton/belay\n\nexport instruction Nest:\n    prompt: Nested guidance.\n")
+        .write("spec/instructions/a-b/Dash.pi", "use @piton/belay\n\nexport instruction Dash:\n    prompt: Dashed guidance.\n")
+        .write(
+            "spec/index.pi",
+            "use @piton/belay\nfrom ./instructions/a/b/Nest export *\nfrom ./instructions/a-b/Dash export *\n",
+        );
+    let built = sandbox.plan();
+    built.assert_clean();
+    let nested = built.file(".agents/rules/src-a-b.md");
+    assert!(nested.contains("globs: src/a/b/**") && nested.contains("Nested guidance.") && !nested.contains("Dashed"), "{nested}");
+    let dashed = built.file(".agents/rules/src-a--b.md");
+    assert!(dashed.contains("globs: src/a-b/**") && dashed.contains("Dashed guidance.") && !dashed.contains("Nested"), "{dashed}");
+}
+
+#[test]
+fn an_adapter_anchor_can_move_the_rules_and_state_unsupported_constructs() {
+    // The rule directory and the support of commands come from the anchor
+    // that the project configures, not only from the table of the plugin.
+    let sandbox = Sandbox::new("antigravity-anchor");
+    sandbox
+        .write(
+            "piton.config.pi",
+            "use @piton/config\nuse @piton/belay\n\nfrom @piton/belay import AntigravityAdapter\n\nexport piton-config Sandbox:\n    root: ./spec\n    entry: ./spec/index.pi\n\n    plugins:\n        - {SandboxBelay}\n\nbelay-config SandboxBelay:\n    codeRoot: ./src\n    instructionRoot: ./spec/instructions\n    adapters:\n        - {Agy}\n\nanchor Agy extends AntigravityAdapter:\n    instruction:\n        scopedRule:\n            output: .agents/guides/<scope>.md\n    command:\n        support: translated to a skill\n",
+        )
+        .mkdir("src/button")
+        .write("spec/instructions/button/Button.pi", "use @piton/belay\n\nexport instruction ButtonShape:\n    prompt: Keep it small.\n")
+        .write(
+            "spec/index.pi",
+            "use @piton/belay\nfrom ./instructions/button/Button export *\n\nexport command Release:\n    description: Releases.\n",
+        );
+    let built = sandbox.plan();
+    assert!(built.has(".agents/guides/src-button.md"), "{:?}", built.paths());
+    assert!(built.has(".agents/skills/x-release/SKILL.md"), "{:?}", built.paths());
+    assert!(!built.codes().contains(&"unsupported-construct".to_string()), "{:?}", built.codes());
+}
+
+#[test]
+fn separate_trees_cannot_share_the_skill_directory() {
+    let spec = "use @piton/belay\n\nexport skill Tidy:\n    description: Tidies.\n    useWhen: asked\n";
+    for pair in [["CodexAdapter", "AntigravityAdapter"], ["CodexAdapter", "MuseAdapter"]] {
+        let sandbox = Sandbox::new(&format!("separate-{}", pair[1]));
+        sandbox.configure(&pair, "    crossDiscovery: separate\n").write("spec/index.pi", spec);
+        let built = sandbox.plan();
+        let error = built.diagnostic("inseparable-adapters");
+        assert!(error.is_error(), "{}", error.message);
+        assert!(
+            error.message.contains(pair[0]) && error.message.contains(pair[1]) && error.message.contains("`.agents/skills`"),
+            "{}",
+            error.message
+        );
+    }
+    // Claude Code and Codex write their skills apart, so they can be
+    // deployed apart.
+    let sandbox = Sandbox::new("separate-claude-codex");
+    sandbox.configure(&["ClaudeCodeAdapter", "CodexAdapter"], "    crossDiscovery: separate\n").write("spec/index.pi", spec);
+    sandbox.plan().assert_clean();
+}
+
 #[test]
 fn the_target_versions_are_recorded() {
     let sandbox = Sandbox::new("record");
