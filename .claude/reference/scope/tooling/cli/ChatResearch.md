@@ -95,4 +95,6 @@ A retrieved document has a kind. A later kind, such as an image or a PDF, adds a
 
 ## Implementation
 
-crates/piton-chat-web/src, crates/piton-chat-core/src/tools/web.rs, crates/piton-chat-core/src/tools/docs.rs
+- crates/piton-chat-web/src
+- crates/piton-chat-core/src/tools/web.rs
+- crates/piton-chat-core/src/tools/docs.rs

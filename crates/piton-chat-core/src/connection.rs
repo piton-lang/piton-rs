@@ -319,43 +319,6 @@ fn around<'a>(symbols: &'a [Symbol], line: usize) -> Option<&'a Symbol> {
     symbols.iter().filter(|s| s.line <= line && line <= s.end_line).min_by_key(|s| s.end_line - s.line)
 }
 
-/// The regions of a changed file. With the earlier text only the parts that
-/// differ from it count, and also the symbols that are gone.
-// piton: ImplementationLifecycle.grounding
-pub fn changed_regions(path: &str, before: Option<&Option<String>>, after: Option<&str>) -> Vec<Region> {
-    let old = before.and_then(|b| b.as_deref()).unwrap_or("");
-    let new = after.unwrap_or("");
-    let (old_lines, new_lines): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
-    let (old_outline, new_outline) = (outline(path, old), outline(path, new));
-    let known = before.is_some();
-    let text_of = |lines: &[&str], s: &Symbol| symbol_lines(lines, s).join("\n");
-    let earlier: BTreeMap<String, String> = old_outline.symbols.iter().map(|s| (s.qualified(), text_of(&old_lines, s))).collect();
-    let mut out: Vec<Region> = new_outline.symbols.iter().filter(|s| !known || earlier.get(&s.qualified()) != Some(&text_of(&new_lines, s))).map(|s| region_of(path, &new_lines, &new_outline.symbols, s)).collect();
-    // A container that changed only inside its members is no place of its own.
-    let parents: BTreeSet<String> = new_outline.symbols.iter().filter_map(|s| s.parent.clone()).collect();
-    if known {
-        out.retain(|r| r.symbol.as_ref().is_none_or(|s| !parents.contains(s) || !earlier.contains_key(s)));
-    }
-    let names: BTreeSet<String> = new_outline.symbols.iter().map(Symbol::qualified).collect();
-    out.extend(old_outline.symbols.iter().filter(|s| !names.contains(&s.qualified())).map(|s| region_of(path, &old_lines, &old_outline.symbols, s)));
-    // The lines outside each symbol.
-    let mut left: BTreeMap<&str, usize> = BTreeMap::new();
-    old_lines.iter().for_each(|l| *left.entry(l.trim()).or_default() += 1);
-    for (at, line) in new_lines.iter().enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        if let Some(count) = left.get_mut(line.trim()).filter(|n| **n > 0 && known) {
-            *count -= 1;
-            continue;
-        }
-        if around(&new_outline.symbols, at + 1).is_none() && (!comment(line) || line.contains("piton:")) {
-            out.push(line_region(path, &new_lines, at));
-        }
-    }
-    out
-}
-
 /// The region of a text in a file, or of a symbol with that name.
 pub fn cited_regions(path: &str, text: &str, cited: &str) -> Vec<Region> {
     let lines: Vec<&str> = text.lines().collect();
@@ -539,12 +502,6 @@ pub fn connect(profiles: &Profiles, keys: &[String], regions: &[Region]) -> BTre
     out
 }
 
-/// True when a text has the distinctive words of the name of a declaration.
-pub fn names(profiles: &Profiles, key: &str, text: &str) -> bool {
-    let text: BTreeSet<String> = words(text).into_iter().collect();
-    profiles.of.get(key).is_some_and(|p| if p.named.is_empty() { p.whole.iter().all(|w| holds(&text, w)) } else { p.named.iter().any(|w| holds(&text, w)) })
-}
-
 /// What is missing, for a declaration without a connection.
 pub fn missing(key: &str, regions: &[Region], places: &[String]) -> String {
     let mut looked: Vec<String> = regions.iter().map(Region::describe).collect();
@@ -556,7 +513,7 @@ pub fn missing(key: &str, regions: &[Region], places: &[String]) -> String {
         (false, 0) => looked.join(", "),
         (false, n) => format!("{} and {n} more", looked.join(", ")),
     };
-    format!("no connection between {} and {looked}: no landmark, association, name, value or group of terms of it is there. Cite the exact symbol or property that carries it, or state it open", short(key))
+    format!("no connection between {} and {looked}: no landmark, association, name, value or group of terms of it is there. Cite the exact symbol or property that carries it", short(key))
 }
 
 #[cfg(test)]
@@ -570,14 +527,4 @@ mod tests {
         assert!(!alike("date", "data") && !alike("main", "maintain") && !alike("port", "portal") && !alike("tag", "tagged"));
     }
 
-    #[test]
-    fn only_the_changed_part_of_a_file_is_a_place() {
-        let old = "fn title() { 1 }\nfn tags() { 1 }\n";
-        let new = "fn title() { 2 }\nfn tags() { 1 }\nconst LIMIT: u8 = 3;\n";
-        let names: Vec<_> = changed_regions("src/a.rs", Some(&Some(old.into())), Some(new)).into_iter().filter_map(|r| r.symbol).collect();
-        assert!(names.contains(&"title".into()) && !names.contains(&"tags".into()), "{names:?}");
-        let gone = changed_regions("src/a.rs", Some(&Some(old.into())), Some("fn title() { 1 }\n"));
-        assert!(gone.iter().any(|r| r.symbol.as_deref() == Some("tags")), "a removed symbol is a place");
-        assert!(changed_regions("src/a.rs", None, Some(new)).len() >= 2, "without the earlier text the whole file counts");
-    }
 }

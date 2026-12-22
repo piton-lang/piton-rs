@@ -12,9 +12,6 @@ export anchor ChatLimits:
         unknownWindowTokens:: number: 128_000
         discoveries:: number: 12
         failedApproaches:: number: 8
-        savedFailures:: number: 3
-        savedPatterns:: number: 6
-        savedCommands:: number: 3
     waits:
         streamIdleSeconds:: number: 90
         requestTimeoutSeconds:: number: 1200
@@ -24,9 +21,6 @@ export anchor ChatLimits:
     drafts:
         count:: number: 8
         megabytes:: number: 1
-    monitor:
-        repeats:: number: 3
-        stallCalls:: number: 60
     loop:
         parallelReads:: number: 8
     permissions:
@@ -41,11 +35,6 @@ export anchor ChatLimits:
         ordinaryTokens:: number: 5000
         substantialTokens:: number: 12_000
         complexTokens:: number: 20_000
-    review:
-        rounds:: number: 2
-        autoFiles:: number: 4
-        autoLines:: number: 200
-        autoDeclarations:: number: 3
     research:
         searchResults:: number: 20
         pageCharacters:: number: 12_000

@@ -21,12 +21,12 @@ Piton Chat compares the implementation of a project with its specification. It i
 - The author compares the named declarations with the evidence of the area. The comparison of [ImportAdoption.fidelity](./ImportAdoption.md#fidelity) applies, so the texts and values of the code that no declaration says are found without a model.
 - A declaration that the code fulfils is adopted, with its places. Its record keeps the result of earlier tests: only a declaration that was outstanding gets the record of an adoption.
 - Where the code and a declaration disagree, or the code lacks what a declaration says, the author records a difference. A difference is a question of [ImportQuestions](./ImportQuestions.md#import-questions) that names its declarations and says what each side does. The declaration stays as it is, needs no item in `undecided`, and is not adopted while the difference is open.
-- The user answers a difference. When the specification is right, the code must change: the declaration stays outstanding, and the next implementation changes the code. When the code is right, the author changes the declaration and adopts it. A detail can also become free.
+- The user answers a difference. When the specification is right, the code must change: the declaration stays outstanding, and the next build changes the code. When the code is right, the author changes the declaration and adopts it. A detail can also become free.
 - A comparison changes only the specification and its state. It never changes the code.
 
 ## Handoff
 
-- A difference that the user did not decide for the code is work for an implementer, since the specification is the authority. Each one goes with its declarations and the text of the difference, because the specification alone does not show what the code does wrong.
+- A difference that the user did not decide for the code is work for a coding agent, since the specification is the authority. Each one goes with its declarations and the text of the difference, because the specification alone does not show what the code does wrong.
 - Build in the Implementation menu sends them in its prompt, see [BuildHandoff.prompt](./BuildHandoff.md#prompt).
 - In the conversation, the author names the differences that wait and says that Build gives them to a coding agent. Piton Chat does not change the code itself.
 - A difference ends when its declarations are recorded as implemented after it was found, such as by a build that the user records as complete. The report and the progress no longer show it.

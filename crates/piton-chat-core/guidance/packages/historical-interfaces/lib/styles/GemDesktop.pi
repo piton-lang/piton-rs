@@ -11,7 +11,7 @@ export practice GemDesktop:
         Use black lines on white, a flat menu bar at the top and simple icons
         with a white label in capitals. The ground is one flat colour or a dot
         pattern.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [gem desktop, atari st, atari tos, digital research gem]
     structure:
         - The menu bar goes across the full top of the screen, and starts with

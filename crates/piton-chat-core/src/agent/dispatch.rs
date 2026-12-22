@@ -9,8 +9,8 @@ pub struct Reliability {
     /// Failed calls by their normalized key: the count and the first line
     /// of the last failure.
     pub(super) failures: BTreeMap<String, (usize, String)>,
-    /// Calls that did not run because they repeated a failure, in the
-    /// context that runs.
+    /// Calls of this user message that did not run because they repeated a
+    /// failure.
     pub(super) blocked: usize,
     /// The number of successful changes of files in the session. A change
     /// makes earlier failures new.
@@ -94,8 +94,8 @@ impl Agent {
             // piton: ChatLimits.loop
             // A run of read-only calls goes in parallel.
             let group: Vec<usize> = {
-                let workflow = [crate::workflow::TRANSITION, crate::workflow::REPAIR, crate::workflow::RETURN, crate::accounting::TOOL, crate::brief::TOOL, crate::review::TOOL, crate::memory::TOOL, crate::import::UPDATE, crate::import::ADOPT];
-                let parallel = |name: &str| !workflow.contains(&name) && self.registry.get(name).is_some_and(|tool| tool.read_only());
+                let own = [crate::memory::TOOL, crate::import::UPDATE, crate::import::ADOPT];
+                let parallel = |name: &str| !own.contains(&name) && self.registry.get(name).is_some_and(|tool| tool.read_only());
                 let mut group = vec![index];
                 if parallel(&calls[index].1) {
                     while group.len() < crate::limits::LOOP_PARALLEL_READS && index + group.len() < calls.len() && parallel(&calls[index + group.len()].1) {
@@ -106,35 +106,23 @@ impl Agent {
             };
             for i in &group {
                 let (id, name, mut input) = calls[*i].clone();
-                // piton: Chat.specificationFirst
-                // The harness does the workflow calls itself. Their result is
-                // ready before the run, as a refusal is.
-                use crate::workflow::{Context, REPAIR, RETURN, TRANSITION};
-                let context = self.workflow.context();
-                let check = if let Some(refused) = self.beyond_report(&name) {
-                    Err(refused)
+                // The harness does some calls itself. Their result is ready
+                // before the run, as a refusal is.
+                let check = if !self.history.repository && self.writes(&name) {
+                    // piton: ImplementationLifecycle.state
+                    Err(ToolOutput::error(name.clone(), history::NO_REPOSITORY))
                 } else if self.spec.blank && name.starts_with("piton_") {
-                    // piton: Chat.specificationFirst.mandatory
+                    // piton: AuthoringWorkflow.mandatory
                     // Nothing is there to read, and that is not an error.
                     Err(ToolOutput::ok(name.clone(), "This project has no Piton specification yet, so there is nothing to read or to correct."))
-                } else if self.spec_first() && context == Context::Specification && (name == TRANSITION || name == REPAIR) {
-                    Err(self.handoff(&id, &name, &input, approver, events).await)
-                } else if self.spec_first() && context == Context::Implementation && name == RETURN {
-                    Err(self.give_back(&input))
-                } else if self.spec_first() && context == Context::Implementation && name == crate::accounting::TOOL {
-                    Err(self.account(&input))
-                } else if self.spec_first() && context == Context::Specification && name == "piton_outstanding" && input.get("targets").is_none_or(|t| t.as_array().is_some_and(|a| a.is_empty())) {
+                } else if self.spec_first() && name == "piton_outstanding" && input.get("targets").is_none_or(|t| t.as_array().is_some_and(|a| a.is_empty())) {
                     Err(self.list_obligations().await)
-                } else if self.spec_first() && context == Context::Specification && name == crate::brief::TOOL {
-                    Err(self.set_brief_from(&input))
-                } else if self.spec_first() && context == Context::Review && name == crate::review::TOOL {
-                    Err(self.submit_review(&input))
-                } else if self.spec_first() && context == Context::Specification && name == crate::import::UPDATE {
+                } else if self.spec_first() && name == crate::import::UPDATE {
                     Err(self.import_update(&input, events).await)
-                } else if self.spec_first() && context == Context::Specification && name == crate::import::ADOPT {
+                } else if self.spec_first() && name == crate::import::ADOPT {
                     Err(self.import_adopt(&input).await)
                 } else if name == crate::memory::TOOL {
-                    Err(self.take_note(&input))
+                    Err(self.take_note(&input).await)
                 } else if name == "edit" {
                     // piton: ExecutionReliability.drafts
                     // An edit that names a draft gets its content before
@@ -152,49 +140,20 @@ impl Agent {
                 } else {
                     self.check(&name, &input, approver, events).await
                 };
-                // piton: ImplementationLifecycle.completionBoundary
-                // The user can end the work while a question waits.
-                let check = match check {
-                    Ok(()) => self.beyond_report(&name).map_or(Ok(()), Err),
-                    refused => refused,
-                };
                 planned.push((id, name, input, check));
             }
-            // piton: ExecutionReliability.checks
-            // A change by an editor or a background process comes before
-            // this command, so its result counts for the changed files.
-            if self.spec_first() && !self.workflow.reviewing() && planned[group[0]].1 == "run" {
-                self.reconcile().await;
-            }
-            if self.spec_first() {
-                // The status line shows a check while it runs.
-                for i in &group {
-                    let (_, name, input, check) = &planned[*i];
-                    if check.is_ok() && self.workflow.implementing() {
-                        let checking = name == "run" && crate::tools::arg(input, "command").is_some_and(|c| crate::checks::is_check_in(c, &self.ctx.checks));
-                        let label = if checking { crate::workflow::VERIFICATION } else { self.work_label() };
-                        self.show(label, events);
-                    }
-                }
-                // Commands of the implementation cannot change the
-                // specification.
-                let confinement = if self.workflow.reviewing() {
-                    self.review_confinement()
-                } else if self.workflow.implementing() {
-                    self.confinement()
-                } else {
-                    None
-                };
-                *self.ctx.confine.lock().unwrap() = confinement;
-            } else {
-                *self.ctx.confine.lock().unwrap() = None;
-            }
+            *self.ctx.confine.lock().unwrap() = None;
             // piton: Chat.permissions
             if std::mem::take(&mut self.approval.auto_confine) {
-                let base = self.ctx.confine.lock().unwrap().take();
-                *self.ctx.confine.lock().unwrap() = crate::tools::shell::Confinement::auto(&self.ctx.root, base);
+                *self.ctx.confine.lock().unwrap() = crate::tools::shell::Confinement::auto(&self.ctx.root);
             }
             *self.ctx.role.lock().unwrap() = self.current_role();
+            // piton: ImplementationLifecycle.state
+            // The first write of the round starts the state from the
+            // specification at the start of the round.
+            if group.iter().any(|i| planned[*i].3.is_ok() && self.writes(&planned[*i].1)) {
+                self.keep_state().await;
+            }
             let futures = group.iter().map(|i| {
                 let (id, name, input, check) = &planned[*i];
                 let _ = events.send(AgentEvent::ToolRunning { id: id.clone(), name: name.clone(), input: input.clone() });
@@ -229,14 +188,7 @@ impl Agent {
                     (id.clone(), name.clone(), output, started.elapsed().as_millis() as u64)
                 }
             });
-            let batch = std::time::Instant::now();
             let outputs = futures::future::join_all(futures).await;
-            // piton: ExecutionRecord.end
-            // The wall time of the batch counts once, whatever its calls
-            // overlap.
-            if let Some(active) = self.workflow.active.as_mut() {
-                active.progress.metrics.tool_wall_ms += batch.elapsed().as_millis() as u64;
-            }
             // piton: ExecutionReliability.drafts
             // A draft that an edit applied leaves.
             let applied: Vec<String> = outputs.iter().filter(|(id, name, output, _)| name == "edit" && !output.is_error && drafted.contains_key(id)).flat_map(|(id, ..)| drafted[id].clone()).collect();
@@ -302,7 +254,7 @@ impl Agent {
                 Some(rid) => format!("Unchanged: {} shows the same text at the same revision, and the context above still holds it.", rid),
                 None => shown,
             };
-            // piton: ProgressAwareness.observation
+            // piton: ContextRenewal.growth
             // A search whose result the context holds already gives a
             // reference to it, not the same text again.
             const SEARCHES: &[&str] = &["search", "list", "outline", "find_symbol", "docs", "piton_query", "piton_context", "piton_search", "piton_relations"];
@@ -342,9 +294,8 @@ impl Agent {
                 text.push_str(&format!("\n[{note}]"));
             }
             if self.spec_first() {
-                // piton: Chat.specificationFirst
+                // piton: AuthoringWorkflow.validity
                 // Each edit of a specification reports its errors at once.
-                // piton: Chat.specificationFirst.validity
                 let specified: std::collections::BTreeSet<String> = output.changes.iter().filter(|c| crate::workflow::is_specification(&c.path)).map(|c| c.path.clone()).collect();
                 if !specified.is_empty() && !output.is_error {
                     self.workflow.specified = true;
@@ -354,31 +305,11 @@ impl Agent {
                     self.spec.unformatted.extend(output.changes.iter().filter(|c| c.action != "deleted" && specified.contains(&c.path)).map(|c| c.path.clone()));
                     let mut errors = self.specification_errors().await;
                     if errors.is_empty() {
-                        // piton: SpecificationOnlyMode.behaviour
-                        let next = if self.spec_only { String::new() } else { format!(" Call {} when the specification expresses the requested behaviour.", crate::workflow::TRANSITION) };
-                        text.push_str(&format!("\n[Specification check: the whole specification has no errors.{next}]"));
+                        text.push_str("\n[Specification check: the whole specification has no errors.]");
                     } else {
                         let changed = |e: &String| specified.iter().any(|f| e.strip_prefix(f.as_str()).is_some_and(|rest| rest.starts_with(':')));
                         errors.sort_by_key(|e| !changed(e));
                         text.push_str(&format!("\n[Specification check: {}]", error_list(&errors)));
-                    }
-                }
-                if self.workflow.reviewing() {
-                    if let Some(note) = self.review_progress(name) {
-                        text.push_str(&format!("\n[{note}]"));
-                    }
-                } else if self.workflow.implementing() && planned[index].3.is_ok() {
-                    // A refused call did not run, so it is not progress.
-                    if let Some(note) = self.record_progress(name, input, output, &recorded.rid, *elapsed) {
-                        text.push_str(&format!("\n[{note}]"));
-                        if note.starts_with("Harness: the check exited successfully") {
-                            if let Some(next) = self.recover("zero-tests", &recorded.rid) {
-                                text.push_str(&format!("\n{next}"));
-                            }
-                        }
-                    }
-                    for note in self.monitor(name, input, output, *elapsed) {
-                        text.push_str(&format!("\n{note}"));
                     }
                 }
             }
@@ -400,11 +331,11 @@ impl Agent {
             if matches!(name.as_str(), "read" | "find_symbol" | "outline") && !output.is_error {
                 let library = self.ctx.library();
                 let role = self.current_role();
-                let tools = self.tool_names(role);
+                let tools = self.tool_names();
                 for (path, _) in &output.observed {
                     for entry in library.for_path(role, path, Some(&tools)) {
-                        let key = format!("{}|{}|path|{}", role.as_str(), self.workflow.handoffs, entry.name);
-                        if self.knowledge.delivered.contains(&key) || self.current_system().contains(entry.text_for(role)) {
+                        let key = format!("path|{}", entry.name);
+                        if self.knowledge.delivered.contains(&key) || self.system.contains(entry.text_for(role)) {
                             continue;
                         }
                         self.knowledge.delivered.insert(key);
@@ -457,49 +388,22 @@ impl Agent {
                 self.refresh_recall();
             }
         }
-        // piton: ContextRenewal.objectives
-        if self.workflow.implementing() && !self.workflow.reviewing() {
-            let mut names = crate::renewal::touched_names(&landmarks);
-            for (_, name, input) in &calls {
-                if name.starts_with("piton_") {
-                    for key in ["target", "name", "declaration", "key"] {
-                        names.extend(input.get(key).and_then(Value::as_str).map(|t| t.rsplit('#').next().unwrap_or(t).to_string()));
-                    }
-                    for item in input.get("targets").and_then(Value::as_array).into_iter().flatten() {
-                        names.extend(item.as_str().map(|t| t.rsplit('#').next().unwrap_or(t).to_string()));
-                    }
-                }
-            }
-            // A call without a landmark shows its subject by its files.
-            if names.is_empty() {
-                let keys = self.workflow.active.as_ref().map(|a| a.handoff.keys()).unwrap_or_default();
-                for (_, name, input) in &calls {
-                    for path in crate::renewal::paths_of(name, input) {
-                        names.extend(crate::renewal::named_by_path(&keys, &path));
-                    }
-                }
-            }
-            self.touch(names);
-        }
-        let _ = &mut results;
-        // piton: Chat.interface
-        // Queued messages of the user go to the model with the results, in
-        // the specification context only. The implementer never gets them.
-        // Changed settings reach the model of each context.
+        // Changed settings reach the model with the results.
         self.apply_live();
         for note in std::mem::take(&mut self.turn.live_notes) {
             content.push(Block::Text { text: format!("[{note}]") });
         }
         // piton: InstructionLibrary.placement
-        // A change of activity in the implementation can need other
+        // In conventional coding, what the agent does can need other
         // knowledge: it comes with the results, once.
-        if !cancelled && self.workflow.implementing() && !self.workflow.reviewing() {
-            let said = self.conversation.messages.iter().rev().find(|m| m.role == Role::Assistant).map(|m| m.text()).unwrap_or_default();
-            if let Some(block) = self.activity_guidance(&activity, &landmarks, &said) {
+        if !cancelled && !self.spec_first() {
+            if let Some(block) = self.activity_guidance(&activity, &landmarks) {
                 content.push(Block::Text { text: block });
             }
         }
-        if !cancelled && self.workflow.pending.is_none() && !self.workflow.implementing() {
+        // piton: ChatInterface.conversation
+        // Queued messages of the user go to the model with the results.
+        if !cancelled {
             let queued: Vec<String> = std::mem::take(&mut *self.steer.lock().unwrap());
             if !queued.is_empty() {
                 let text = queued.iter().map(|q| format!("[The user sent this while you worked]\n{q}")).collect::<Vec<_>>().join("\n\n");
@@ -511,20 +415,8 @@ impl Agent {
             }
         }
         let message = Message { role: Role::User, content };
-        if self.workflow.pending.is_some() && !cancelled {
-            // The results wait: the result of the handoff gets the report
-            // of the implementation.
-            self.turn.held = Some(message);
-        } else {
-            self.workflow.pending = None;
-            self.conversation.push(message.clone());
-            self.save(Entry::Message { message });
-        }
-        // piton: ContextRenewal.memory
-        // The results of this step are recorded: the saved state follows.
-        if self.workflow.implementing() {
-            self.save_operations();
-        }
+        self.conversation.push(message.clone());
+        self.save(Entry::Message { message });
         !cancelled
     }
 
@@ -538,7 +430,7 @@ impl Agent {
         let (count, diagnostic) = self.reliability.blocks(name, input)?;
         self.event("repeated_call", json!({"tool": name, "count": count, "blocked": self.reliability.blocked}));
         let mut text = format!("Not run: this exact call failed {count} times with the same input, and nothing it depends on changed. The last failure: {diagnostic}");
-        if let Some((_, next)) = self.ctx.library().recovery("repeated-blocked", Some(&self.tool_names(self.current_role()))) {
+        if let Some((_, next)) = self.ctx.library().recovery("repeated-blocked", Some(&self.tool_names())) {
             text.push_str(&format!("\n[Harness: {next}]"));
         }
         Some(ToolOutput::error(format!("{name} not run"), text))
@@ -552,21 +444,20 @@ impl Agent {
         }
         let diagnostic = self.reliability.record(name, input, output)?;
         let mut note = format!("Harness: the same call failed twice against the same inputs. Both runs report: {diagnostic}");
-        if let Some((_, next)) = self.ctx.library().recovery("repeated-failure", Some(&self.tool_names(self.current_role()))) {
+        if let Some((_, next)) = self.ctx.library().recovery("repeated-failure", Some(&self.tool_names())) {
             note.push_str(&format!(" {next}"));
         }
         Some(note)
     }
 
     // piton: InstructionLibrary.tools
-    /// The recovery of an event, once for its role, handoff, event and
-    /// subject. `None` when it was delivered or the library has none.
+    /// The recovery of an event, once for its event and subject. `None` when it was delivered or the library has none.
     pub(super) fn recover(&mut self, event: &str, subject: &str) -> Option<String> {
-        let key = format!("{}|{}|{event}|{subject}", self.current_role().as_str(), self.workflow.handoffs);
+        let key = format!("{event}|{subject}");
         if self.knowledge.delivered.contains(&key) {
             return None;
         }
-        let (name, next) = self.ctx.library().recovery(event, Some(&self.tool_names(self.current_role())))?;
+        let (name, next) = self.ctx.library().recovery(event, Some(&self.tool_names()))?;
         self.knowledge.delivered.insert(key);
         self.event("recovery", json!({"event": event, "subject": subject, "guidance": name}));
         self.inspector.lock().unwrap().correction(self.current_role().as_str(), &name, event, subject);
@@ -574,12 +465,12 @@ impl Agent {
     }
 }
 
-/// Marks text from a tool that looks like a note of the harness, so that
-/// the model can tell it apart.
 /// The size above which the arguments of a finished edit or command
 /// become a reference.
 pub(super) const OPEN_ARGUMENT_LIMIT: usize = 4000;
 
+/// Marks text from a tool that looks like a note of the harness, so that
+/// the model can tell it apart.
 pub(super) fn neutralize(text: &str) -> String {
     if !text.contains("[Harness") && !text.contains("[Session note") {
         return text.to_string();

@@ -37,7 +37,7 @@ export practice PitonTools:
             keyword or path.
         - piton_relations shows what a declaration uses and what uses it.
         - piton_diff shows the structural changes and what they affect;
-            piton_outstanding shows changes that wait for implementation.
+            piton_outstanding shows changes that the code does not have yet.
         - piton_check gives every error that stops the specification from
             building.
         - piton_associations shows the files that a declaration names.

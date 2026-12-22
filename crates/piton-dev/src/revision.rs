@@ -85,7 +85,7 @@ pub fn snapshot(workspace: &Workspace, source: &Source) -> Result<SpecSnapshot, 
         Source::Baseline => {
             let baseline = crate::baseline::Baseline::load(&workspace.root)?
                 .ok_or("this project has no implementation baseline; start one with `piton baseline init`")?;
-            Ok(baseline.snapshot())
+            Ok(baseline.origin())
         }
         Source::Empty => Ok(SpecSnapshot::default()),
         Source::Directory(path) => {

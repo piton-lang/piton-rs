@@ -11,7 +11,7 @@ export practice MacAqua:
         Make controls look like drops of coloured glass on a white surface with
         fine grey pinstripes. Use round caps, a light reflection in the top half
         and a soft glow at the bottom. Put large icons in a Dock.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [aqua style, aqua look, aqua interface, early mac os x, old mac os x, brushed metal, gel buttons]
     structure:
         - The menu bar is white and at the top of the screen. The Dock is a

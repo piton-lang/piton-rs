@@ -1,4 +1,3 @@
-from ./ChatExecution import ImplementationLifecycle
 from ./ChatGuidance import InstructionLibrary
 
 // How Piton Chat finds what it needs to know, however much there is.
@@ -116,16 +115,6 @@ export anchor KnowledgeTree:
             not.
         - The items are context and not work: no declaration or file enters the
             scope of the work because it was chosen.
-
-    roles:
-        - The author gets the selection of each message.
-        - The implementer gets its own selection at a handoff, from the resolved
-            specification of the work and the brief, and never from the
-            conversation. The declarations that the task already holds are not
-            repeated. A repair of the same work reuses it.
-        - The reviewer gets the items of the selection of the implementation
-            with their state at the start of the review, and makes no request.
-            @{ImplementationLifecycle.independence} stays.
 
     freshness:
         - The harness compares the size and the time of each file before a

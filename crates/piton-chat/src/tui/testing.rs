@@ -526,7 +526,7 @@ impl App {
 
     /// An entry of the user with an edit, so that an undo finds it.
     pub(super) fn record_edit(&mut self, text: String, id: &str, summary: String, changes: Vec<piton_source::edit::FileChange>) {
-        self.transcript.push(Body::User { text, steered: false }, false);
+        self.transcript.push(Body::User { text, steered: false });
         let tool = Tool {
             id: id.into(),
             name: "edit".into(),
@@ -540,7 +540,7 @@ impl App {
             content: String::new(),
             changes,
         };
-        self.transcript.push(Body::Tools(vec![tool]), false);
+        self.transcript.push(Body::Tools(vec![tool]));
         self.transcript.to_bottom();
         self.load_spec();
     }
@@ -693,7 +693,7 @@ impl App {
         self.screens.tests.judged = stamp(&self.shared.root);
         let label = handover::AGENTS.iter().find(|(name, _)| *name == agent).map_or(agent.as_str(), |(_, label)| label);
         let entry = Progress::new(self.screens.tests.generation, label, listing.tests.iter().map(|t| t.name.clone()));
-        self.transcript.push(Body::Tests(entry), false);
+        self.transcript.push(Body::Tests(entry));
         self.transcript.to_bottom();
         // A run of every test replaces the results.
         if listing.targets.is_empty() {

@@ -6,7 +6,7 @@ from ./design import
     InterfaceEvolution,
     KnowledgeBoundaries,
     NamesAndComments
-from ./evidence import DiscriminatingTests, ReviewFindings
+from ./evidence import DiscriminatingTests
 from ./runtime import StaleResults
 from ./worked import WorkedSharedPolicy
 
@@ -24,9 +24,9 @@ export domain-guidance CleanChange:
         similar code only when it must change together, because repetition with
         different owners is cheaper than a shared function that grows flags. Do
         not restyle code outside the task.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [refactor, refactoring, cleanup, abstraction, abstractions, duplication, duplicated, maintainable, maintainability]
-    see: [@{ChangeKinds}, @{PreparatoryRefactoring}, @{AccidentalSimilarity}, @{KnowledgeBoundaries}, @{AuthoritativeState}, @{NamesAndComments}, @{TraceTheOperation}, @{DiscriminatingTests}, @{ReviewFindings}]
+    see: [@{ChangeKinds}, @{PreparatoryRefactoring}, @{AccidentalSimilarity}, @{KnowledgeBoundaries}, @{AuthoritativeState}, @{NamesAndComments}, @{TraceTheOperation}, @{DiscriminatingTests}]
     practice:
         Clean code is code whose next likely change is cheap and safe. Before
         you restructure, name the change that becomes easier and the invariant
@@ -40,10 +40,6 @@ export domain-guidance CleanChange:
     behaviourChange:
         A cleanup that changes what users or callers observe is a behaviour
         change, and the specification states it first.
-    reviewer:
-        A restyle outside the task, or a refactor mixed with a change of
-        behaviour, is a finding. A structure that you would write differently is
-        not.
 
 // Finding the place of the change before the edit.
 export practice TraceTheOperation:
@@ -59,7 +55,7 @@ export practice TraceTheOperation:
         points wrong. Look for an existing path, sibling command or extension
         point before adding a parallel one. A reviewer traces the same path and
         flags any second entry point the diff missed.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [trace, codepath, entrypoint, invariant, handler, dispatch]
     see: [@{EveryPathOfAFeature}, @{AuthoritativeState}]
     trace:
@@ -108,7 +104,7 @@ export practice FailureDiagnosis:
         Revert each failed fix before trying the next, since stacked patches
         change the system you diagnose. Stop only when the explanation covers
         every observation, including why it worked before.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [diagnose, diagnosis, hypothesis, hypotheses, repro, reproduce, diverges]
     see: [@{TraceTheOperation}, @{DiscriminatingTests}]
     method:
@@ -161,9 +157,9 @@ export practice ChangeKinds:
         second, or say which hunks are structural. Leave code outside the task
         unrenamed and unformatted, report defects you notice, and check that
         every hunk of your diff traces back to the task.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [reviewable, restyle, reformat, unrelated, churn]
-    see: [@{PreparatoryRefactoring}, @{InterfaceEvolution}, @{ReviewFindings}]
+    see: [@{PreparatoryRefactoring}, @{InterfaceEvolution}]
     kinds:
         - A local fix makes the code do what the specification already says. It
             is small, sits at the owner of the invariant, and comes with a
@@ -208,7 +204,7 @@ export practice PreparatoryRefactoring:
         finish it with checks green before changing behaviour, and prove the
         checks reach the code. Watch for side-effect order, short-circuiting,
         error kinds, hash iteration order and laziness.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [preparatory, restructure, extract, inline, equivalence, characterization]
     see: [@{ChangeKinds}, @{AccidentalSimilarity}, @{WorkedSharedPolicy}]
     whenItPays:
@@ -254,7 +250,7 @@ export practice EveryPathOfAFeature:
         toolbar respects is not a rule. Decide which write wins when the user
         edits meanwhile. Reviewers test a path the diff did not touch, such as
         reload or the API.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [undo, reload, roundtrip, reopen, scripting, collaborative, concurrent]
     see: [@{TraceTheOperation}, @{AuthoritativeState}, @{StaleResults}]
     propagation:
@@ -285,6 +281,3 @@ export practice EveryPathOfAFeature:
     implementer:
         Find every reader and writer of the value. A new required field or enum
         variant lets the compiler list the sites that need a decision.
-    reviewer:
-        Pick a path that the diff does not touch, such as reload or the API, and
-        check the behaviour there.

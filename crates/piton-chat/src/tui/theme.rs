@@ -15,17 +15,6 @@ pub struct Look {
     pub appearance: piton_chat_core::config::Appearance,
 }
 
-impl Look {
-    /// The theme with the bar colour of the mode.
-    pub fn shown(&self, spec_only: bool) -> Theme {
-        if spec_only {
-            self.theme.clone().spec_only()
-        } else {
-            self.theme.clone()
-        }
-    }
-}
-
 /// The marks of the interface.
 #[derive(Debug, Clone)]
 pub struct Glyphs {
@@ -43,7 +32,6 @@ pub struct Glyphs {
     pub arrow: &'static str,
     pub down: &'static str,
     pub ellipsis: &'static str,
-    pub handoff: &'static str,
     pub rule: &'static str,
     pub quote: &'static str,
     pub gutter: &'static str,
@@ -64,7 +52,6 @@ const UNICODE: Glyphs = Glyphs {
     arrow: "→",
     down: "↓",
     ellipsis: "…",
-    handoff: "◆",
     rule: "─",
     quote: "│",
     gutter: "▏",
@@ -85,7 +72,6 @@ const ASCII: Glyphs = Glyphs {
     arrow: "->",
     down: "v",
     ellipsis: "...",
-    handoff: "*",
     rule: "-",
     quote: "|",
     gutter: "|",
@@ -157,8 +143,8 @@ pub struct Surfaces {
     pub bright: Style,
     pub secondary: Style,
     pub author: Style,
-    pub implementer: Style,
-    pub reviewer: Style,
+    /// The agent of conventional coding.
+    pub agent: Style,
     pub frame: super::palette::Frame,
 }
 
@@ -220,7 +206,7 @@ impl Theme {
             status: fg("text"),
             accent: fg("accent"),
             specification: fg("author"),
-            implementation: fg("implementer"),
+            implementation: fg("agent"),
             selection: bg("selection").fg(c("bright")),
             search: blend("accent", 0.35),
             search_current: Style::default().bg(c("accent")).fg(c("background")),
@@ -240,22 +226,10 @@ impl Theme {
                 bright: fg("bright"),
                 secondary: fg("secondary"),
                 author: fg("author"),
-                implementer: fg("implementer"),
-                reviewer: fg("reviewer"),
+                agent: fg("agent"),
                 frame: frame.clone(),
             },
         }
-    }
-
-    /// The theme while only the specification is written: the bars take the
-    /// accent colour. The plain theme has no colour to change.
-    // piton: SpecificationOnlyMode.interface
-    pub fn spec_only(mut self) -> Theme {
-        if let Some(accent) = self.accent.fg {
-            self.ws.bar = self.ws.bar.bg(accent);
-            self.ws.bar_key = self.ws.bar_key.bg(accent);
-        }
-        self
     }
 
     /// Only bold, italic, dim and reverse.
@@ -311,8 +285,7 @@ impl Theme {
                 bright: bold,
                 secondary: none,
                 author: bold,
-                implementer: none,
-                reviewer: none,
+                agent: none,
                 frame: frame_marks(),
             },
         }
@@ -380,22 +353,5 @@ fn frame_marks() -> super::palette::Frame {
             closed: ">".into(),
             prompt: "===>".into(),
         },
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The bars change in spec-only mode, and their text stays.
-    #[test]
-    fn spec_only_bars_take_the_accent() {
-        let themes = super::super::palette::themes().unwrap();
-        let theme = Theme::from_palette(&themes.palettes[&themes.default], &themes.unicode);
-        let shown = theme.clone().spec_only();
-        assert_ne!(theme.ws.bar.bg, shown.ws.bar.bg);
-        assert_eq!((shown.ws.bar.bg, shown.ws.bar_key.bg), (theme.accent.fg, theme.accent.fg));
-        assert_eq!((shown.ws.bar.fg, shown.ws.bar_key.fg), (theme.ws.bar.fg, theme.ws.bar_key.fg));
-        assert_eq!(Theme::plain().spec_only().ws.bar, Theme::plain().ws.bar);
     }
 }

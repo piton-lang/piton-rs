@@ -17,7 +17,7 @@ export domain-guidance RustBuild:
         features. Never run cargo clean, delete the target directory or edit
         global Cargo configuration to diagnose. Claim faster builds only with
         before and after measurements of the same build kind.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [relink, relinking, rebuild, rebuilds, rebuilding, recompile, recompiles, recompiling, incremental, timings, rustflags, linker, compile time, compilation takes, compile takes, slow build, build time]
     practice:
         Measure what Cargo did before you change anything. Name the build kind
@@ -32,9 +32,6 @@ export domain-guidance RustBuild:
         configuration to diagnose. Ordinary feature work does not justify a
         build-tuning campaign. Tune when the user asks or when the build blocks
         the task.
-    reviewer:
-        Ask for before and after measurements of the same build kind, and read a
-        claim of faster builds without them as a guess.
     see: [@{BuildAnatomy}, @{CargoInvestigation}, @{CargoTimings}, @{RebuildCauses}, @{TargetDirectory}, @{CompileCost}, @{BuildScripts}, @{SpecDataInBuild}]
 
 export practice BuildAnatomy:
@@ -51,7 +48,7 @@ export practice BuildAnatomy:
         every dependent crate and relinks every binary, so it costs more than
         the same edit in the binary crate. A slow cargo test can be a fast build
         followed by slow tests.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [codegen, linking, monomorphization]
     phases:
         - Resolution and download read Cargo.lock and fetch crates. They cost
@@ -112,7 +109,7 @@ export practice CargoInvestigation:
         cargo tree shows why a feature is on, not its cost, and --timings shows
         what compiled, not why. Never switch toolchain to get a flag, because
         that makes the build cold.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [rustflags, toolchain]
     inspect:
         Read the setup before you run anything that changes it.
@@ -174,7 +171,7 @@ export practice CargoTimings:
         serial chain, and units waiting for a CPU mean saturation, so remove
         work instead of adding parallelism. A report of an unchanged build that
         shows units is already a finding.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [timings]
     reading:
         cargo build --timings writes target/cargo-timings/cargo-timing.html and
@@ -225,7 +222,7 @@ export practice RebuildCauses:
         timestamps or unstable order, and switching between package and
         workspace builds. Duplicate dependency versions do not cause rebuilds.
         Never erase the warm cache with cargo clean.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [rebuild, rebuilds, rebuilding, recompiles, fingerprint]
     situations: [edit build, edit compile, unchanged build, change recompile, build again, complete build, full build, entire build]
     whenEveryTinyEditIsSlow:
@@ -276,7 +273,7 @@ export practice RebuildCauses:
         only the run that it records.
 
 export practice TargetDirectory:
-    roles: [implementer, reviewer]
+    roles: [implementer]
     discipline: BuildSpeed
     summary:
         A large or growing Rust target directory: incremental compilation versus
@@ -340,7 +337,7 @@ export practice CompileCost:
         cargo tree -e features before disabling a default feature. Do not switch
         generics to dyn or split modules into crates by default, and measure the
         build kind a change should improve before and after.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [monomorphization, instantiation, generics, compile time, dependencies, dependency]
     costs:
         - Public API churn. A change to what a crate exports makes rustc run
@@ -405,7 +402,7 @@ export practice BuildScripts:
         deterministic bytes and no timestamps. A script rerun, a regeneration, a
         recompilation and a relink are separate events, so observe each before
         claiming work is skipped.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [rerun, buildscript]
     situations: [compile time data, compile time constant, build time data, build generate]
     inputs:
@@ -471,7 +468,7 @@ export practice SpecDataInBuild:
         Keep a snapshot only when the project decided to build without the Piton
         compiler; then commit it with every spec edit the build reads. Show a
         changed value in the generated constant.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [palette, shortcuts, snapshot]
     when:
         Use build-time generation for structured data that the specification

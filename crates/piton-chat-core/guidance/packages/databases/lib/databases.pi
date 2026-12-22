@@ -10,7 +10,7 @@ export domain-guidance Databases:
     summary:
         SQL, PostgreSQL and SQLite: constraints, transactions, concurrent
         updates, query plans and migrations.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     dependencies: [sqlx, diesel, rusqlite, sea-orm, postgres, tokio-postgres, prisma, typeorm, drizzle-orm, knex, sqlalchemy, alembic, django, psycopg, psycopg2, asyncpg, better-sqlite3, pgx]
     words: [database, sql, postgres, postgresql, sqlite, migration, migrations]
     see: [@{ConstraintsAndTransactions}, @{ConcurrentUpdates}, @{QueryPlans}, @{MigrationOrder}, @{QueryShapes}]

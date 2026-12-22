@@ -7,7 +7,7 @@ export domain-guidance Networking:
     summary:
         HTTP and API clients: contracts, timeouts, retries, pagination and
         partial failure.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     dependencies: [reqwest, hyper, axum, actix-web, tonic, tokio-tungstenite, express, fastify, koa, aiohttp, httpx, requests, fastapi, flask]
     words: [http, https, websocket, endpoint, grpc]
     see: [@{HttpContracts}, @{RetryDecisions}]

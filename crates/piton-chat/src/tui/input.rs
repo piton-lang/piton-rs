@@ -301,12 +301,12 @@ impl App {
                 // command starts with it (/model and /models). A command that
                 // the user selected in the list comes first.
                 let moved = self.completion.selected > 0;
-                if !moved && views::commands().any(|(n, _, _)| *n == typed) {
+                if !moved && views::COMMANDS.iter().any(|(n, _, _)| *n == typed) {
                     return false;
                 }
                 let Some(item) = self.completion.accept(&mut self.composer) else { return false };
                 match item.kind {
-                    ItemKind::Command if views::commands().any(|(n, a, _)| *n == item.label && a.starts_with('<')) => self.completion.update(&self.composer),
+                    ItemKind::Command if views::COMMANDS.iter().any(|(n, a, _)| *n == item.label && a.starts_with('<')) => self.completion.update(&self.composer),
                     ItemKind::Command | ItemKind::Value => {
                         let text = self.composer.submit();
                         self.submit(text.trim().to_string()).await;
@@ -475,7 +475,7 @@ impl App {
                     drag.to = to;
                 }
             }
-            // piton: Chat.interface.conversation
+            // piton: ChatInterface.conversation
             // A drag selects text and copies it. A click neither selects nor
             // expands an entry: the keyboard does that.
             MouseEventKind::Up(MouseButton::Left) => {

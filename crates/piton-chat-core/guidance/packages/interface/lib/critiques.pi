@@ -24,7 +24,7 @@ export practice CritiqueBilingualMenu:
         give Thai enough line height for stacked marks, and replace colour dots
         with labels or icons with text alternatives. Verify at the narrowest
         width, at 200 percent text zoom and in greyscale.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [bilingual, restaurant, thai]
     see: [@{NumbersAndAlignment}, @{TypographySystem}, @{ImageryAndAssets}]
     before:
@@ -85,7 +85,7 @@ export practice CritiqueEditorWorkspace:
         object's values. Draw selection, hover and keyboard focus differently,
         and route keys by focus so Delete in a text field never deletes a shape.
         Keep shadows for what floats, such as menus and drag previews.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [inspector, inspectors, canvas, toolbar, sidebar]
     see: [@{CompositionPatterns}, @{ColorRoles}, @{DepthAndEdges}]
     before:
@@ -146,7 +146,7 @@ export practice CritiqueAnimatedTaskList:
         jumps, do not move the next checkbox under the pointer during rapid
         clicks, honour reduced motion, and move focus to the next task after a
         deletion.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     // Animation alone is not the situation of this critique: the list is.
     words: [animated list, animated lists, animated task, animated tasks, task list, task lists, todo, checklist]
     before:
@@ -203,7 +203,7 @@ export practice RestraintRemoveUi:
         control that does something no other control does, or change when
         settings save, as part of a cleanup; that removes a feature, so raise it
         with the author.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [bloated, declutter, decluttering, minimalism, simplify, simpler, too busy, fewer controls]
     see: [@{GroupingAndClutter}, @{GeneratedUiFailures}]
     before:

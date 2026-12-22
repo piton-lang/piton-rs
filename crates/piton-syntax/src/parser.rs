@@ -39,6 +39,7 @@ pub fn parse(source: &str, path: &Path) -> Parse {
         file: path.to_path_buf(),
         lines: lines.lines,
         pos: 0,
+        depth: 0,
         events: Vec::new(),
         diagnostics: lines.diagnostics,
     };
@@ -233,11 +234,17 @@ enum Event {
 // Parser
 // ---------------------------------------------------------------------------
 
+/// The largest number of blocks and inline lists around one value. Each level
+/// uses stack, also in the stages after the parser.
+const MAX_NESTING: usize = 100;
+
 struct Parser<'a> {
     source: &'a str,
     file: PathBuf,
     lines: Vec<Line>,
     pos: usize,
+    /// The number of blocks and inline lists around the position.
+    depth: usize,
     events: Vec<Event>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -728,8 +735,49 @@ impl<'a> Parser<'a> {
 
     // -- blocks ---------------------------------------------------------
 
-    /// Parses each line that has more indentation than `parent_indent`.
+    /// Parses each line that has more indentation than `parent_indent`. A
+    /// block below the largest depth is an error, and the parser skips it.
+    // piton: Whitespace.nesting
     fn parse_block(&mut self, parent_indent: usize) -> Block {
+        if self.depth >= MAX_NESTING {
+            return self.skip_block(parent_indent);
+        }
+        self.depth += 1;
+        let block = self.parse_block_items(parent_indent);
+        self.depth -= 1;
+        block
+    }
+
+    /// Reports a block that is too deep, and goes to the first line after it.
+    fn skip_block(&mut self, parent_indent: usize) -> Block {
+        while self.peek().is_some_and(|line| line.blank) && self.more_below(parent_indent) {
+            self.pos += 1;
+        }
+        let Some(first) = self.peek().filter(|line| line.indent > parent_indent).cloned() else {
+            return Block { span: Span::new(self.source.len(), self.source.len()), items: Vec::new() };
+        };
+        self.too_deep(first.code_span);
+        self.enter(SyntaxKind::ERROR, first.start);
+        let mut end = first.end;
+        while let Some(line) = self.peek() {
+            let literal = matches!(line.escape, EscapeRole::Body | EscapeRole::Close);
+            let inside = if line.blank { self.more_below(parent_indent) } else { line.indent > parent_indent };
+            if !literal && !inside {
+                break;
+            }
+            end = line.end;
+            self.pos += 1;
+        }
+        self.leave(end);
+        Block { span: Span::new(first.start, end), items: Vec::new() }
+    }
+
+    fn too_deep(&mut self, span: Span) {
+        let message = format!("this nests more than {MAX_NESTING} levels deep");
+        self.diagnostics.push(Diagnostic::error("too-deep", message, &self.file, span).with_help("split it into variables or anchors"));
+    }
+
+    fn parse_block_items(&mut self, parent_indent: usize) -> Block {
         let start = self.peek().map(|l| l.start).unwrap_or(self.source.len());
         let mut items: Vec<BlockItem> = Vec::new();
         let mut paragraph: Vec<ProseLine> = Vec::new();
@@ -1083,6 +1131,12 @@ impl<'a> Parser<'a> {
     /// expressions. Thus, bare words stay prose.
     // piton: Lists.description
     fn parse_inline_list(&mut self, text: &str, start: usize) -> Vec<ValueNode> {
+        // piton: Whitespace.nesting
+        if self.depth >= MAX_NESTING {
+            self.too_deep(Span::new(start, start + text.len()));
+            return Vec::new();
+        }
+        self.depth += 1;
         self.enter(SyntaxKind::INLINE_LIST, start);
         self.token(SyntaxKind::L_BRACKET, Span::new(start, start + 1));
         let inner = &text[1..text.len() - 1];
@@ -1125,6 +1179,7 @@ impl<'a> Parser<'a> {
         let end = start + text.len();
         self.token(SyntaxKind::R_BRACKET, Span::new(end - 1, end));
         self.leave(end);
+        self.depth -= 1;
         items
     }
 

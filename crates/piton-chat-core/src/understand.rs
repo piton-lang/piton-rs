@@ -10,16 +10,24 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::guidance::Library;
+use crate::provider::{Block, Message, Role};
 
 /// The start of the block that the author gets.
 pub const BRIEFED: &str = "[Harness: the brief for this message.]";
 /// The most topics of one request, and the most pages for each one.
 // piton: TopicResearch.research
-pub const TOPICS: usize = 4;
-pub const SOURCES: usize = 6;
+pub const TOPICS: usize = 2;
+pub const SOURCES: usize = 4;
 /// The most searches for one topic, and the most requests to the model.
-pub const SEARCHES: usize = 6;
-pub const STEPS: usize = 14;
+pub const SEARCHES: usize = 4;
+pub const STEPS: usize = 10;
+/// The requests for one valid answer.
+pub const TRIES: usize = 2;
+/// The messages and the characters of the recent conversation.
+const RECENT: usize = 6;
+const EACH: usize = 1_500;
+/// The most alternatives of an approach.
+const ALTERNATIVES: usize = 3;
 /// The bounds of one brief.
 const PARTS: usize = 6;
 const LINES: usize = 8;
@@ -50,7 +58,7 @@ pub enum Choice {
 impl Choice {
     /// Each choice with its value, its name and what it does.
     pub const ALL: [(Choice, &'static str, &'static str, &'static str); 3] = [
-        (Choice::Auto, "auto", "Automatic", "an open request gets a study, research and a comparison; a clear one does not"),
+        (Choice::Auto, "auto", "Automatic", "an open request gets a brief and research; a clear one does not"),
         (Choice::NoResearch, "no-research", "Without web research", "the same, but it uses only what it knows already"),
         (Choice::Off, "off", "Write at once", "starts from your words; faster and cheaper"),
     ];
@@ -78,7 +86,17 @@ pub struct Topic {
     pub questions: Vec<String>,
 }
 
-/// The valid answer of the first request, and of the one after research.
+/// The way that the brief recommends, where good ways differ.
+// piton: RequestBrief.content
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Approach {
+    pub choice: String,
+    pub why: String,
+    /// Each other way with the reason against it.
+    pub alternatives: Vec<(String, String)>,
+}
+
+/// The valid answer of the request for a brief.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Brief {
     pub meaning: String,
@@ -86,6 +104,9 @@ pub struct Brief {
     #[serde(default)]
     pub said: Vec<String>,
     pub parts: Vec<Part>,
+    /// `None` when the request has no fork that matters.
+    #[serde(default)]
+    pub approach: Option<Approach>,
     pub knowledge: Vec<String>,
     pub assumptions: Vec<String>,
     pub offers: Vec<String>,
@@ -181,6 +202,33 @@ impl Researched {
     }
 }
 
+/// The JSON object in the text of an answer.
+pub fn object(text: &str) -> Result<Value, String> {
+    let start = text.find('{').ok_or("the answer has no JSON object")?;
+    let end = text.rfind('}').filter(|e| *e > start).ok_or("the answer has no whole JSON object")?;
+    serde_json::from_str(&text[start..=end]).map_err(|e| format!("the answer is not JSON: {e}"))
+}
+
+/// The recent conversation, without the blocks of the harness.
+pub fn recent(messages: &[Message]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for message in messages.iter().rev() {
+        let own: Vec<&str> = message.content.iter().filter_map(|b| if let Block::Text { text } = b { Some(text.trim()) } else { None }).filter(|t| !t.is_empty() && !t.starts_with('[')).collect();
+        if own.is_empty() {
+            continue;
+        }
+        let text = own.join("\n");
+        let short: String = text.chars().take(EACH).collect();
+        let cut = if short.len() < text.len() { " (shortened)" } else { "" };
+        out.push(format!("{}: {short}{cut}", if message.role == Role::User { "User" } else { "Agent" }));
+        if out.len() == RECENT {
+            break;
+        }
+    }
+    out.reverse();
+    if out.is_empty() { "none".into() } else { out.join("\n\n") }
+}
+
 fn clean(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -233,11 +281,20 @@ fn work(part: &Value, spoken: &str, offers: &mut Vec<String>) -> Vec<String> {
     out
 }
 
+/// The approach of an answer. One without a reason or without an
+/// alternative is no choice, so it is left out.
+fn approach(value: &Value) -> Option<Approach> {
+    let value = value.get("approach")?;
+    let alternatives: Vec<(String, String)> = items(value, "alternatives").map(|a| (line(a, "name"), line(a, "why"))).filter(|(name, why)| !name.is_empty() && !why.is_empty()).take(ALTERNATIVES).collect();
+    let (choice, why) = (line(value, "choice"), line(value, "why"));
+    (!choice.is_empty() && !why.is_empty() && !alternatives.is_empty()).then_some(Approach { choice, why, alternatives })
+}
+
 /// Reads the answer of a request for a brief. `known` says whether a name
 /// is in the knowledge, and `message` holds the words of the user.
 // piton: RequestBrief.control
 pub fn reading(text: &str, message: &str, known: impl Fn(&str) -> bool) -> Result<Reading, String> {
-    let value = crate::strategy::object(text)?;
+    let value = object(text)?;
     match line(&value, "kind").as_str() {
         "other" => return Ok(Reading::Other),
         "clear" => return Ok(Reading::Clear),
@@ -267,6 +324,7 @@ pub fn reading(text: &str, message: &str, known: impl Fn(&str) -> bool) -> Resul
         meaning,
         said: lines(&value, "said", LINES).into_iter().filter(|s| holds(&spoken, s)).collect(),
         parts,
+        approach: approach(&value),
         knowledge: lines(&value, "knowledge", LINES).into_iter().filter(|n| known(n)).collect(),
         assumptions: lines(&value, "assumptions", LINES),
         offers,
@@ -286,7 +344,7 @@ fn declaration(name: &str) -> String {
 /// that it could choose from, and `read` the pages that it read.
 // piton: RequestBrief.control
 pub fn learned(text: &str, candidates: &[String], read: &std::collections::BTreeSet<String>) -> Result<Learned, String> {
-    let value = crate::strategy::object(text)?;
+    let value = object(text)?;
     let status = match line(&value, "status").as_str() {
         "known" => Status::Known,
         "partial" => Status::Partial,
@@ -319,7 +377,7 @@ pub fn learned(text: &str, candidates: &[String], read: &std::collections::BTree
 /// Reads the answer of the last check: the index of each missing item with
 /// the reason.
 pub fn missing(text: &str, count: usize) -> Result<Vec<(usize, String)>, String> {
-    let value = crate::strategy::object(text)?;
+    let value = object(text)?;
     value.get("missing").and_then(Value::as_array).ok_or("missing is not a list")?;
     let mut out: Vec<(usize, String)> = Vec::new();
     for item in items(&value, "missing") {
@@ -331,19 +389,16 @@ pub fn missing(text: &str, count: usize) -> Result<Vec<(usize, String)>, String>
     Ok(out)
 }
 
-/// The system prompt and the text of the request for a brief. After the
-/// research, the findings and the first brief follow the facts.
-pub fn ask(library: &Library, facts: &str, knowledge: &str, done: Option<(&Brief, &[Researched])>) -> Option<(String, String)> {
+/// The system prompt and the text of the request for a brief.
+pub fn ask(library: &Library, facts: &str, knowledge: &str) -> Option<(String, String)> {
     let form = json!({
         "kind": "open, clear or other", "meaning": "<text>", "said": ["<words of the message>"],
         "parts": [{"name": "<2 to 5 words>", "work": [{"question": "<question>", "words": "<words of the user>", "adds": "<empty, or a feature>"}], "method": ["<one line>"]}],
+        "approach": {"choice": "<empty, or one or two sentences>", "why": "<one sentence>", "alternatives": [{"name": "<short>", "why": "<the reason against it>"}]},
         "knowledge": ["<name>"], "assumptions": ["<short>"], "offers": ["<short>"], "question": "<empty, or one question>",
         "topics": [{"name": "<1 to 5 words>", "why": "<one sentence>", "questions": ["<question>"]}],
     });
-    let mut text = format!("Form of the answer:\n{form}\n\nKnowledge that the author can use:\n{}\n\n{facts}", if knowledge.trim().is_empty() { "none" } else { knowledge.trim_end() });
-    if let Some((brief, researched)) = done {
-        text.push_str(&format!("\n\nYour first brief:\n{}\n\nFindings on its topics:\n{}", json!(brief), findings(researched)));
-    }
+    let text = format!("Form of the answer:\n{form}\n\nKnowledge that the author can use:\n{}\n\n{facts}", if knowledge.trim().is_empty() { "none" } else { knowledge.trim_end() });
     Some((library.get("RequestBriefWriter")?.text.clone(), text))
 }
 
@@ -426,6 +481,10 @@ impl Brief {
                 out.push_str(&format!("\nHow to do it well:\n- {}\n", part.method.join("\n- ")));
             }
         }
+        if let Some(approach) = &self.approach {
+            let others: String = approach.alternatives.iter().map(|(name, why)| format!("- Not {name}: {why}\n")).collect();
+            out.push_str(&format!("\n## Recommended approach\n\n{} {}\n\n{others}", approach.choice, approach.why));
+        }
         if !researched.is_empty() {
             out.push_str(&format!("\n## What was learned\n\n{}\n", findings(researched)));
         }
@@ -443,6 +502,10 @@ impl Brief {
     /// The lines that the user sees.
     pub fn notice(&self, researched: &[Researched]) -> String {
         let mut out = format!("Understood as: {}", self.meaning);
+        if let Some(approach) = &self.approach {
+            let others: Vec<&str> = approach.alternatives.iter().map(|(name, _)| name.as_str()).collect();
+            out.push_str(&format!("\nApproach: {} {} (not: {})", approach.choice, approach.why, others.join("; ")));
+        }
         if !self.assumptions.is_empty() {
             out.push_str(&format!("\nAssumed: {}", self.assumptions.join("; ")));
         }

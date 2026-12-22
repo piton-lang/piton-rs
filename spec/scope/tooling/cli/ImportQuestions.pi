@@ -14,7 +14,7 @@ export anchor ImportQuestions:
         - The question names these declarations. The harness does not adopt a
             declaration of an open question that has no such item. A question
             about a document or a test alone names none.
-        - An implementer builds what the item says for now, does not extend it,
+        - A coding agent builds what the item says for now, does not extend it,
             and names it as open in its report.
         - A difference of @{CodeComparison} has no such item: the declaration
             keeps what it says, and the question names it.

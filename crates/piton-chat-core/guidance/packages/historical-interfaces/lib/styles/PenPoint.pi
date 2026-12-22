@@ -10,7 +10,7 @@ export practice PenPoint:
     brief:
         Make the whole interface one notebook. Show documents as numbered pages,
         the contents as the first page and sections as tabs at the right edge.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [penpoint, penpoint os, go penpoint]
     structure:
         - The title is centred at the top of the page, with the page number at

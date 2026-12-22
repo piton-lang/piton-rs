@@ -170,11 +170,6 @@ pub struct Limits {
     pub request_timeout: u64,
     /// The most seconds without data while a response streams.
     pub stream_idle: u64,
-    /// The emergency safeguard of the progress monitor: the calls in a row
-    /// that find nothing new before the harness stops a handoff. 0 turns
-    /// the safeguard off. The patterns of the monitor act before it.
-    // piton: ProgressAwareness.safeguard
-    pub stall_calls: usize,
     /// Stop a turn when the known cost of the session passes this many US
     /// dollars. Unknown costs are reported, never counted as zero.
     pub max_cost: Option<f64>,
@@ -198,7 +193,6 @@ impl Default for Limits {
             command_timeout: 120,
             request_timeout: crate::limits::WAITS_REQUEST_TIMEOUT_SECONDS,
             stream_idle: crate::limits::WAITS_STREAM_IDLE_SECONDS,
-            stall_calls: crate::limits::MONITOR_STALL_CALLS,
             max_cost: None,
         }
     }
@@ -223,10 +217,8 @@ pub struct PermissionConfig {
     pub allow_paths: Vec<String>,
     /// Sites that web retrieval reaches without a question.
     pub allow_sites: Vec<String>,
-    /// Actions that do not ask: `acknowledge`, `repair`, `web-search`.
+    /// Actions that do not ask: `acknowledge`, `web-search`.
     pub allow_actions: Vec<String>,
-    /// Repairs ask in auto mode too.
-    pub confirm_repairs: bool,
 }
 
 /// Display preferences of the terminal interface.
@@ -282,10 +274,6 @@ pub struct UserFile {
     /// The agents of the user for a build: a name and its command.
     // piton: BuildHandoff.destinations
     pub agents: BTreeMap<String, crate::handover::AgentCommand>,
-    /// The model of each role: `author`, `implementer`, `reviewer`.
-    pub roles: BTreeMap<String, String>,
-    /// The independent review. See [`crate::review`].
-    pub review: crate::review::ReviewConfig,
 }
 
 /// The project file. Unknown keys are an error, so that a project cannot
@@ -311,8 +299,8 @@ pub struct ProjectFile {
     pub guidance_activation: Option<String>,
     /// The only bundled packages that activation may add, such as `rust`.
     pub guidance_packages: Option<Vec<String>>,
-    /// The checks of the project: each with a command, a kind (test, build
-    /// or lint), and required when it must pass on the final files.
+    /// The checks of the project: each with a command and a kind (test,
+    /// build or lint).
     // piton: ExecutionReliability.checks
     pub checks: Vec<crate::checks::ProjectCheck>,
 }
@@ -333,7 +321,6 @@ pub struct Config {
     pub allow_paths: Vec<String>,
     pub allow_sites: Vec<String>,
     pub allow_actions: Vec<String>,
-    pub confirm_repairs: bool,
     pub limits: Limits,
     pub user_instructions: Option<String>,
     pub project_instructions: Option<String>,
@@ -453,7 +440,10 @@ fn read_toml<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> Result<T, S
 
 /// Reads the user file. A missing file is an empty file.
 pub fn read_user(path: &Path) -> Result<UserFile, String> {
-    let mut user: UserFile = read_toml(path)?;
+    let mut user: UserFile = match read_toml(path) {
+        Ok(user) => user,
+        Err(why) => without_retired(path).ok_or(why)?,
+    };
     // piton: ContextRenewal.window
     // A model without a window in the file has the default, which nobody
     // stated.
@@ -465,6 +455,24 @@ pub fn read_user(path: &Path) -> Result<UserFile, String> {
         }
     }
     Ok(user)
+}
+
+/// The keys that earlier versions knew, in a profile and in
+/// `[permissions]`.
+const RETIRED: &[&str] = &["roles", "review", "reviewer", "reviewer_file", "implementation", "implementation_file", "strategies", "confirm_repairs"];
+/// The user file without the retired keys, so that a file of an earlier
+/// version still loads. `None` when it does not load without them either.
+// piton: ChatConfiguration.files
+fn without_retired(path: &Path) -> Option<UserFile> {
+    let mut raw: toml::Table = read_toml(path).ok()?;
+    let strip = |table: &mut toml::Value| {
+        if let Some(table) = table.as_table_mut() {
+            table.retain(|key, _| !RETIRED.iter().any(|r| *r == key));
+        }
+    };
+    raw.get_mut("permissions").into_iter().for_each(strip);
+    raw.get_mut("profiles").and_then(|p| p.as_table_mut()).into_iter().flat_map(|p| p.iter_mut()).for_each(|(_, profile)| strip(profile));
+    raw.try_into().ok()
 }
 
 /// Settings that a run gives on the command line.
@@ -511,7 +519,7 @@ impl Config {
         let name = if known.contains_key(&name) { name } else { "default".into() };
         config.origins.insert("profile".into(), origin.into());
         let mut harness = profile::resolve(&name, &user.profiles, &base_dir)?;
-        // piton: Chat.specificationFirst
+        // piton: AuthoringWorkflow
         // Only the user turns the workflow off. A profile that the project
         // file selects keeps it on.
         if origin == "the project file" && !harness.spec_first {
@@ -524,24 +532,6 @@ impl Config {
             let path = if path.is_absolute() { path.clone() } else { base_dir.join(path) };
             let text = std::fs::read_to_string(&path).map_err(|error| format!("the system_prompt file {} cannot be read: {error}", path.display()))?;
             harness.base = Some(profile::Text { text, source: format!("file {}", path.display()) });
-        }
-        // The roles and the review of the user file; a profile wins.
-        for (role, model) in &user.roles {
-            if crate::guidance::Role::parse(role).is_none() {
-                return Err(format!("roles.{role} is not author, implementer or reviewer"));
-            }
-            harness.roles.entry(role.clone()).or_insert_with(|| model.clone());
-        }
-        for model in harness.roles.values() {
-            if !config.models.contains_key(model) {
-                return Err(format!("roles names model `{model}`, which is not configured"));
-            }
-        }
-        if harness.review.mode.is_none() {
-            harness.review.mode = user.review.mode;
-        }
-        if harness.review.rounds.is_none() {
-            harness.review.rounds = user.review.rounds;
         }
         if let Some(model) = &harness.model {
             if project.model.is_none() {
@@ -652,7 +642,6 @@ impl Config {
             allow_paths: user.permissions.allow_paths.clone(),
             allow_sites: user.permissions.allow_sites.clone(),
             allow_actions: user.permissions.allow_actions.clone(),
-            confirm_repairs: user.permissions.confirm_repairs,
             limits,
             user_instructions: user.instructions.clone(),
             project_instructions: project.instructions.clone(),
@@ -760,6 +749,21 @@ mod tests {
         assert_eq!(config.model("claude-opus-5-5").unwrap().id, "claude-opus-5-5");
         assert_eq!(config.provider_kind(config.model("deepseek").unwrap()), Kind::DeepSeek);
         assert_eq!(config.provider_kind(config.model("mine").unwrap()), Kind::Generic);
+    }
+
+    // piton: ChatConfiguration.files
+    /// A file of an earlier version loads without its retired keys. A key
+    /// that no version knew is still an error.
+    #[test]
+    fn a_file_of_an_earlier_version_still_loads() {
+        let path = std::env::temp_dir().join(format!("piton-retired-{}.toml", std::process::id()));
+        std::fs::write(&path, "model = \"sonnet\"\n[permissions]\nmode = \"ask\"\nconfirm_repairs = true\n[profiles.mine]\nstrategies = true\nreview = {mode = \"always\"}\nroles = {reviewer = {model = \"opus\"}}\nbrief = false\n").unwrap();
+        let user = read_user(&path).unwrap();
+        assert_eq!(user.model.as_deref(), Some("sonnet"));
+        assert!(user.profiles.contains_key("mine"));
+        std::fs::write(&path, "[profiles.mine]\nstrategies = true\nnonsense = 1\n").unwrap();
+        assert!(read_user(&path).unwrap_err().contains("strategies") || read_user(&path).unwrap_err().contains("nonsense"));
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

@@ -21,9 +21,10 @@
 #   piton-edge-vscode-X.Y.N.vsix          (the VS Code extension)
 #
 # `piton --version` prints the version it was released as. The tests run
-# first, on Linux and macOS, with a check of the project's own specification
-# and of the plugins' TypeScript. Each platform's binary checks the
-# specification before it is packaged. Nothing is published unless all pass.
+# first, on Linux, macOS and Windows, with a check of the project's own specification
+# and of the plugins' TypeScript. Only a failure on Linux stops a release so far.
+# Each platform's binary checks the
+# specification before it is packaged.
 #
 # The macOS binaries are not signed or notarized yet. Clear the quarantine
 # flag after unzipping: `xattr -d com.apple.quarantine piton`.
@@ -33,6 +34,8 @@ name: Edge
 on:
   push:
     branches: [main]
+  # A pull request runs the tests. It builds and publishes nothing.
+  pull_request:
   # Lets you publish by hand from the Actions tab.
   workflow_dispatch:
 
@@ -41,7 +44,7 @@ permissions:
 
 # Builds publish one at a time, in order.
 concurrency:
-  group: edge
+  group: edge-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: false
 
 env:
@@ -72,11 +75,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    # The macOS tests have not run in CI before. They report, but do not stop a
-    # release, until they pass once; then remove this line.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    # The macOS and Windows tests report, but do not stop a release, until they
+    # pass once; then take the system out of this line.
+    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -113,6 +116,7 @@ jobs:
 
   build:
     needs: [version, test]
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -209,6 +213,7 @@ jobs:
 
   vscode:
     needs: [version, test]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -244,6 +249,7 @@ jobs:
 
   publish:
     needs: [version, build, vscode]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       # Creating the release and its tag.

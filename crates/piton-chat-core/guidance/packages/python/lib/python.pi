@@ -4,7 +4,7 @@ from ./pitfalls import PythonPitfalls
 
 export language-guidance Python:
     discipline: PythonEngineering
-    roles: [implementer, reviewer]
+    roles: [implementer]
     summary:
         Python in this project: its interpreter and versions, type hints,
         specific exceptions, asyncio and common pitfalls.

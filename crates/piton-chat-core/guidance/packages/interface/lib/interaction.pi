@@ -6,7 +6,6 @@ from ./states import
     Localization,
     ResponsiveLayout,
     StateCatalogue
-from ./verification import InterfaceReview
 
 // Interaction: commands, focus, text input, forms, lists, search and scrolling.
 export practice CommandsAndMenus:
@@ -355,7 +354,7 @@ export practice ListsAndTables:
 
 export practice StableRowIdentity:
     discipline: InteractionDesign
-    roles: [implementer, reviewer]
+    roles: [implementer]
     verifiedBy: [DefectVerification]
     companions: [EguiIds, KeyboardFocus, AuthoritativeState]
     summary:
@@ -371,7 +370,7 @@ export practice StableRowIdentity:
         identities. Give unsaved items a client identity mapped to the server
         one, and reproduce defects with two rows that share a label.
     words: [reorder, reordered, reordering, sorting, sorted, draft, drafts, wrong row, wrong item, wrong task, edit the wrong, focus jumps, after sorting, sort, stable identity, stable ids]
-    see: [@{EditableRowsAuthor}, @{EditableRowsImplementation}, @{EditableRowsReview}, @{KeyboardFocus}, @{ListsAndTables}]
+    see: [@{EditableRowsAuthor}, @{EditableRowsImplementation}, @{KeyboardFocus}, @{ListsAndTables}]
     text:
         Any state that concerns one item and lives longer than one frame belongs
         to the item's stable identity, never to its position. This covers a
@@ -520,44 +519,6 @@ export practice EditableRowsImplementation:
         Write a test that begins an edit, changes the sort, and commits, with
         two records that share a display name. Assert by identity which record
         changed. Repeat with the record removed before the commit.
-
-export practice EditableRowsReview:
-    discipline: InteractionDesign
-    summary:
-        Reviewing an editable or reorderable list: prove by record id which item
-        a save changed after a sort or reorder.
-    brief:
-        Prove by identity which record an edit changed; row counts, sorted
-        snapshots and success messages cannot. Use three records, two sharing a
-        display name, edit the middle one, re-sort with the draft open, save,
-        and check that only it changed. Repeat with the record deleted or
-        filtered out, and with a Delete confirmed after a re-sort. Without a
-        running app, trace the target from capture to commit and flag an index
-        or a read of the current selection there.
-    roles: [reviewer]
-    words: [reorder, reorderable, sortable, draft, drafts, editable]
-    see: [@{StableRowIdentity}, @{InterfaceReview}]
-    text:
-        The question is whether an edit can reach a record other than the one
-        the user edited. A row count, a snapshot of the sorted order or a
-        message that the save succeeded cannot answer it.
-
-        The discriminating check needs at least three records, two of them with
-        the same display name and different identities. Begin editing the middle
-        one, change the sort while the draft is open, and save. Verify by
-        identity that exactly that record changed and its namesake did not.
-        Repeat with the record deleted or filtered out during the draft, and
-        compare the result with the specified policy. Then press Delete on one
-        row, re-sort before confirming, and check which record went.
-
-        When you cannot run the application, read the path from the start of the
-        edit to the save. Find where the target is captured and where the save
-        resolves it. An index, or a read of the current selection at commit
-        time, is a defect when a sort or a refresh can happen in between: cite
-        the lines and the sequence that triggers it. When the path uses the
-        identity throughout, approve it. An index in a list that can never
-        reorder is not a defect, and a missing test is not one either unless the
-        specification asks for it.
 
 export practice SearchAndFilters:
     discipline: InteractionDesign

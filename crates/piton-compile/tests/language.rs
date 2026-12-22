@@ -1900,6 +1900,25 @@ fn deep_inputs_give_errors_and_do_not_crash() {
                 let errors = errors_of(&compilation);
                 assert!(errors.iter().any(|(code, _)| code == "too-deep"), "{name}: {errors:?}");
             }
+            // piton: Whitespace.nesting
+            let steps = |line: &dyn Fn(usize) -> String, levels: usize| (0..levels).map(|level| format!("{}{}\n", " ".repeat(level + 1), line(level))).collect::<String>();
+            let blocks = |levels: usize| {
+                [
+                    ("lists", format!("export a:\n{}export b: 2\n", steps(&|_| "- x".into(), levels))),
+                    ("properties", format!("export a:\n{}export b: 2\n", steps(&|level| if level + 1 == levels { "p: 1".into() } else { format!("p{level}:") }, levels))),
+                    ("inline", format!("export a: {}x{}\nexport b: 2\n", "[".repeat(levels), "]".repeat(levels))),
+                ]
+            };
+            for (name, source) in blocks(2_000) {
+                let (_sandbox, compilation) = compiled(name, &[("main.pi", &source)]);
+                let errors = errors_of(&compilation);
+                assert_eq!(errors.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["too-deep"], "{name}: {errors:?}");
+                assert_eq!(variable(&compilation, "b"), Value::Number(2.0), "{name}: the rest of the file is read");
+            }
+            for (name, source) in blocks(100) {
+                let (_sandbox, compilation) = compiled(name, &[("main.pi", &source)]);
+                assert!(compilation.diagnostics.is_empty(), "{name}: {:?}", compilation.diagnostics);
+            }
             let (_sandbox, compilation) = compiled("long-cycle", &[("main.pi", &cycle)]);
             let errors = errors_of(&compilation);
             assert_eq!(errors.iter().filter(|(code, _)| code == "inheritance-cycle").count(), 5_000);

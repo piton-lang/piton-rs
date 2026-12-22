@@ -19,7 +19,7 @@ export practice ErrorBoundaries:
         once where the error is handled. Tie cleanup to scope, and write
         messages naming what failed, on what, and the next step, without
         secrets.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [exception, exceptions, retryable, rethrow, swallowed, propagate, propagation]
     see: [@{ResourceOwnership}, @{WorkedPartialSave}]
     translate:
@@ -75,7 +75,7 @@ export practice ResourceOwnership:
         timeouts, never hold locks across network calls or awaits, and end every
         transaction. Make cleanup run on cancel and shutdown, then run failure
         and cancel paths and look for leftovers.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [leak, leaks, leaked, zombie, orphan, orphaned, unsubscribe, tempfile, lockfile]
     see: [@{ErrorBoundaries}, @{BoundedConcurrency}]
     principle:
@@ -133,7 +133,7 @@ export practice BoundedConcurrency:
         operations, and deadlocks with a fixed lock order. Give each task a
         cancelling owner. Force the risky interleaving deliberately, since one
         passing run proves little.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [race, deadlock, concurrency, backpressure, queue, mutex, contention, throttle]
     see: [@{StaleResults}, @{ParallelWork}, @{ResourceOwnership}]
     ownership:
@@ -182,7 +182,7 @@ export practice ParallelWork:
         failures, and parallel requests share one rate limit. Partition so no
         two workers write the same file. Verify the merged result once, collect
         every failure, and sort parallel output before comparing.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [parallel, parallelize, parallelise, fanout, workers, subagents, subtasks]
     see: [@{BoundedConcurrency}, @{CacheDesign}]
     whenItPays:
@@ -221,7 +221,7 @@ export practice StaleResults:
         For writes, let the server reject old versions with a precondition or
         compare-and-set. Test by making the first response arrive after the
         second, because a test with in-order responses cannot fail.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [stale, outdated, superseded, debounce, debounced, autocomplete, typeahead]
     see: [@{WorkedStaleSearch}, @{BoundedConcurrency}, @{AuthoritativeState}]
     symptom:

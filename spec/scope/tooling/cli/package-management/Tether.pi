@@ -1,7 +1,7 @@
 use ../../cli
 
 from ../../../package-management/Dependencies import Dependencies
-from ../ChatGuidance import GuidancePackages
+from ../GuidancePackages import GuidancePackages
 
 export cli-command Tether:
     commandName: tether

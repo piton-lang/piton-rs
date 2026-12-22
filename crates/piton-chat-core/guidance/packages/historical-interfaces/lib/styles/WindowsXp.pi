@@ -12,7 +12,7 @@ export practice WindowsXp:
         Keep the dialog surface warm cream, and make the controls flat and white
         with thin blue outlines. Use green for Start and for go, and red only
         for close.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [windows xp, winxp, luna theme, xp theme, win xp]
     structure:
         - The taskbar is a glossy blue strip with a rounded green Start button

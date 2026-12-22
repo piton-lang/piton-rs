@@ -1,22 +1,22 @@
 use @piton/guidance
 
-from guidance-graphics import Graphics
 from ./integration import EguiWgpuRendering
+from guidance-graphics import Graphics
 
 export domain-guidance Wgpu:
     discipline: WgpuDevelopment
     summary:
-        The wgpu API: devices, buffers, bind groups, pipelines, WGSL and validation
-        errors.
+        The wgpu API: devices, buffers, bind groups, pipelines, WGSL and
+        validation errors.
     brief:
         Create pipelines, bind group layouts and samplers once and update
         buffers with queue.write_buffer. Match the WGSL struct layout to a
         repr(C) bytemuck type with explicit padding, since vec3 aligns to 16
         bytes. Handle every get_current_texture result of the locked wgpu
-        version, reconfigure an outdated surface and handle a resize before
-        the next frame. Enable validation while developing and read its
-        errors. With an sRGB surface format the shader writes linear colour.
-    roles: [implementer, reviewer]
+        version, reconfigure an outdated surface and handle a resize before the
+        next frame. Enable validation while developing and read its errors. With
+        an sRGB surface format the shader writes linear colour.
+    roles: [implementer]
     dependencies: [wgpu]
     words: [wgpu, wgsl, pipeline, bind, buffer]
     includes: [@{Graphics}]
@@ -25,13 +25,13 @@ export domain-guidance Wgpu:
     practice:
         - Create pipelines, bind group layouts and samplers once. Write buffers
             with queue.write_buffer instead of a new buffer per frame.
-        - Match the WGSL struct layout to the Rust type: alignment of vec3 is
-            16 bytes. Use bytemuck with a repr(C) type and explicit padding.
+        - Match the WGSL struct layout to the Rust type: alignment of vec3 is 16
+            bytes. Use bytemuck with a repr(C) type and explicit padding.
         - Handle each result of get_current_texture in the locked release of
             wgpu. An outdated surface needs a new configuration, and a lost
             surface can need a new surface or device. Read the variants with
-            docs; they changed between releases. Handle a resize before the
-            next frame.
+            docs; they changed between releases. Handle a resize before the next
+            frame.
         - Turn on the validation layer while you develop, and read its errors;
             an uncaptured error names the failing call.
         - Keep sRGB explicit: an sRGB surface format applies the transfer

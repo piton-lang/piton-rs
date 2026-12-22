@@ -105,7 +105,7 @@ const ITSELF: &str = "PitonItself";
 
 fn entry(name: &str, level: &str, summary: String) -> Entry {
     let within = (level == "discipline").then(|| ITSELF.to_string());
-    let roles = [Role::Author, Role::Implementer, Role::Reviewer].iter().map(|r| r.as_str().to_string()).collect();
+    let roles = [Role::Author, Role::Implementer].iter().map(|r| r.as_str().to_string()).collect();
     Entry { name: name.into(), level: level.into(), summary, origin: ORIGIN.into(), file: "spec".into(), roles, order: 50.0, within, ..Entry::default() }
 }
 
@@ -127,9 +127,9 @@ fn filled(name: &str, discipline: &str, summary: String, properties: Vec<(String
 
 /// The facts about Piton Chat that the program itself holds.
 fn program() -> Vec<Entry> {
-    use crate::interface::{commands as slash, KEYS};
+    use crate::interface::{COMMANDS as SLASH, KEYS};
     let of = |name: &str, summary: &str, text: String| filled(name, &discipline(COMMANDS), summary.into(), vec![("text".into(), text.into())]);
-    let commands = slash().map(|(name, args, help)| format!("- {}: {help}\n", format!("{name} {args}").trim())).collect();
+    let commands = SLASH.iter().map(|(name, args, help)| format!("- {}: {help}\n", format!("{name} {args}").trim())).collect();
     let keys = KEYS.iter().map(|(task, keys)| format!("{task}:\n{}\n", keys.iter().map(|(key, help)| format!("- {key}: {help}\n")).collect::<String>())).collect();
     let mut out = vec![of("ChatCommands", "Each slash command that the user can type in Piton Chat, with what it does.", commands), of("ChatKeys", "Each keyboard shortcut of Piton Chat.", keys)];
     if let Ok(themes) = crate::palette::themes() {
@@ -297,7 +297,7 @@ mod tests {
             assert!(e.summary.split_whitespace().count() >= 2, "{}: {:?}", e.name, e.summary);
             assert!(e.see.iter().all(|n| names.binary_search(&n.as_str()).is_ok()), "{}", e.name);
         }
-        for name in ["piton/Belay", "piton/ProjectConfig", "piton/Tether", "piton/TestKeyword", "piton/SpecificationOnlyMode", "piton/ChatThemes", "@piton/belay/Instruction", "@piton/config"] {
+        for name in ["piton/Belay", "piton/ProjectConfig", "piton/Tether", "piton/TestKeyword", "piton/AuthoringWorkflow", "piton/ChatThemes", "@piton/belay/Instruction", "@piton/config"] {
             assert!(names.binary_search(&name).is_ok(), "{name}");
         }
         let linked = entries.iter().filter(|e| !e.see.is_empty()).count();

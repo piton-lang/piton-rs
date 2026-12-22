@@ -21,16 +21,9 @@ use crate::profile::ReasoningChoice;
 pub enum Change {
     Mode(Mode),
     Reasoning(ReasoningChoice),
-    Review(crate::review::Mode),
-    ReviewNext(crate::review::Mode),
     /// The cost budget in US dollars. None removes it.
     Budget(Option<f64>),
-    ClearBrief,
-    /// The user ended the work and wants the report.
-    Report,
-    /// Only the specification is written: on or off.
-    SpecOnly(bool),
-    /// The user file changed: limits, permissions and review apply.
+    /// The user file changed: limits and permissions apply.
     Settings(Box<Config>),
     /// What the provider says that a configured model holds, in tokens.
     Window(String, u64),
@@ -49,10 +42,6 @@ pub struct Published {
     pub config: Config,
     pub last: LastRequest,
     pub estimate: u64,
-    pub review: (crate::review::Mode, String),
-    pub rounds: usize,
-    pub reviewer: (String, ModelConfig),
-    pub outcomes: Vec<(crate::workflow::Handoff, crate::workflow::Outcome)>,
     /// The count of tool results and their time in milliseconds.
     pub results: (usize, u64),
     pub web: Option<String>,
@@ -65,11 +54,4 @@ impl Published {
         self.estimate
     }
 
-    pub fn review_mode(&self) -> (crate::review::Mode, String) {
-        self.review.clone()
-    }
-
-    pub fn review_rounds(&self) -> usize {
-        self.rounds
-    }
 }

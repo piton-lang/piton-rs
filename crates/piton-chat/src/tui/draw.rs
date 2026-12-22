@@ -505,15 +505,11 @@ impl App {
             return (text::truncate(&sentence(&self.turn.phase), 48, "…").into(), theme.ws.author);
         }
         let (state, style) = match self.turn.phase.as_str() {
-            "implementation" | "correcting findings" => ("Implementing", theme.ws.implementer),
-            "verification" => ("Checking", theme.ws.implementer),
-            "review" => ("Reviewing", theme.ws.reviewer),
             "understanding the request" => ("Understanding", theme.ws.author),
             "checking the specification against the brief" => ("Checking", theme.ws.author),
-            "strategy comparison" => ("Comparing strategies", theme.ws.author),
             _ if self.importing() => ("Importing", theme.ws.author),
             _ if self.shared.ctx.piton.is_some() => ("Authoring", theme.ws.author),
-            _ => ("Working", theme.accent),
+            _ => ("Working", theme.ws.agent),
         };
         (state.into(), style)
     }
@@ -613,18 +609,13 @@ fn facts(app: &App, theme: &Theme) -> Vec<(u8, Vec<Span<'static>>)> {
         "price unknown".into()
     };
     let used = totals.input + totals.cache_read + totals.cache_write + totals.output;
-    let mut out = vec![
+    vec![
         (9, vec![Span::styled(s.model.clone(), theme.status)]),
         (6, vec![Span::styled(format!("context ~{}{window}", short(s.tokens)), if full { theme.warning } else { theme.dim })]),
         (5, vec![Span::styled(format!("{}{} tokens", if totals.estimated > 0 { "~" } else { "" }, short(used)), theme.dim)]),
         (7, vec![Span::styled(cost, theme.dim)]),
         if s.mode == "full" { (8, vec![Span::styled("full access", theme.warning)]) } else { (4, vec![Span::styled(s.mode.clone(), theme.dim)]) },
-    ];
-    // piton: SpecificationOnlyMode.interface
-    if s.spec_only {
-        out.push((10, vec![Span::styled("Spec writing", theme.accent)]));
-    }
-    out
+    ]
 }
 
 /// The phase of a turn as a sentence: its first letter in upper case.
@@ -661,7 +652,7 @@ mod tests {
         assert_eq!(composer_width(5, &ascii), 4);
     }
 
-    // piton: Chat.interface.conversation
+    // piton: ChatInterface.conversation
     /// A drag never splits a grapheme, such as an emoji of several characters.
     #[test]
     fn a_drag_selects_whole_graphemes() {

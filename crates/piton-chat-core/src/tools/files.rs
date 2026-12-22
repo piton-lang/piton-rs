@@ -226,7 +226,6 @@ impl Tool for Read {
                 }
                 Err(error) => return ToolOutput::error(format!("read {shown}"), error.to_string()),
             };
-            // piton: ExecutionReliability.optional
             if piton_source::is_binary(&bytes) && [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".ppm"].iter().any(|e| shown.to_lowercase().ends_with(e)) {
                 return ToolOutput::error(format!("read {shown}"), format!("{shown} is an image ({} bytes). The file exists, and this reader shows only text, so you have not seen the image. The capture itself did not fail.", bytes.len()));
             }

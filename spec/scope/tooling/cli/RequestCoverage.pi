@@ -1,5 +1,5 @@
 from ./DecisionModel import DecisionModel
-from ./SpecificationOnlyMode import SpecificationOnlyMode
+
 
 // piton: RequestCoverage
 export anchor RequestCoverage:
@@ -9,8 +9,7 @@ export anchor RequestCoverage:
         requirement that the specification seems to miss or to change.
     moment:
         - It runs when the author ends its work on a changed specification that
-            has no errors: before the first handoff, else at the end of the
-            turn, also in @{SpecificationOnlyMode}.
+            has no errors, at the end of the turn.
         - Each message of the user is compared once. Messages that led to no
             change of the specification wait for the next change.
         - An import and a message of one or two words are not compared.
@@ -28,8 +27,8 @@ export anchor RequestCoverage:
         - The author gets the list with the reason for each item, and the turn
             goes on once. It corrects the specification where the list is right,
             and tells the user what it leaves out and why.
-        - A handoff with such a list is given back once. The next call goes on,
-            whatever the author decided, so the comparison never stops the work.
+        - The list comes back once, whatever the author decided, so the
+            comparison never stops the work.
         - The user sees the same list. When the model finds nothing, nothing is
             shown.
         - When the model fails, a notice says that nothing compared the request,

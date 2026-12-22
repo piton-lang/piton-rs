@@ -11,7 +11,7 @@ export practice IrixInteractive:
         Start from Motif bevels, then make them softer. Use khaki window frames,
         light grey panels, bold italic titles and menus, and dusty rose text
         fields. Put the toolchest at the top left of the screen.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [irix, sgi, silicon graphics, indigo magic, 4dwm]
     structure:
         - The toolchest is a small column of menu buttons in the top left corner

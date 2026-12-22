@@ -14,7 +14,7 @@ Client → User Server Settings**):
   "servers": {
     "piton": {
       "command": ["piton", "lsp"],
-      "url": "https://github.com/mctavishdynamics/piton",
+      "url": "https://github.com/piton-lang/piton-rs",
       "highlightingModeRegex": "^Piton$",
       "rootIndicationFileNames": ["piton.config.pi"]
     }

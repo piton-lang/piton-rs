@@ -1,5 +1,6 @@
 from ./BuildHandoff import BuildHandoff
-from ./ChatGuidance import ContextInspector
+from ./ContextInspector import ContextInspector
+
 from ./ChatLimits import ChatLimits
 from ./ChatSettings import SettingsWindow
 from ./ChatSpecification import SpecificationTools
@@ -57,10 +58,10 @@ export anchor Workstation:
         menus:
             Session:
                 new (Ctrl-N), resume (Ctrl-R) and rename; choose model,
-                reasoning, providers, access mode and spec-only mode (F6);
-                changes (Alt-C), activity (Alt-A), guidance (Alt-G), usage
-                (Alt-U) and context; compact and clear the conversation; then
-                quit (Ctrl-Q). Rules part the groups.
+                reasoning, providers and access mode; changes (Alt-C), activity
+                (Alt-A), guidance (Alt-G), usage (Alt-U) and context; compact
+                and clear the conversation; then quit (Ctrl-Q). Rules part the
+                groups.
             Project:
                 import a project (Ctrl-Shift-I) and the progress of an import,
                 as @{CodebaseImport.interface} says.
@@ -98,8 +99,8 @@ export anchor Workstation:
         commands and the command palette run the commands of the registry, and a
         command has one implementation. The menus hold the routine commands
         only. The palette (Alt-X) and the slash commands keep every
-        other capability: the review, the profile, the web research, the roles,
-        the prompts, the last request and the diagnostics.
+        other capability: the profile, the web research, the prompts, the last
+        request and the diagnostics.
     views:
         - A dialog is one raised frame with a compact title, an aligned body and
             a row of actions that stays visible when the body scrolls. Its size
@@ -133,8 +134,7 @@ export anchor Workstation:
             marked. d shows the details.
         - Keyboard shortcuts: the keys that work now, by task.
     conversation:
-        - A user message has a mark in the accent colour. The work of the
-            implementer and of the reviewer is indented under a quiet rule.
+        - A user message has a mark in the accent colour.
         - A tool call is one compact line: its state, its action, its subject
             and its time. Enter expands it; a click neither selects nor expands
             it. An error and a verification outcome keep their marks.
@@ -153,16 +153,15 @@ export anchor Workstation:
         - One status line. At its right, at rest and during a turn, it always
             shows in this order: the model; the size of the context and the
             window of the model; the tokens that the session used, input and
-            output; the price of the session; the access mode; and last the mode
-            of the session, such as Spec writing.
+            output; the price of the session; and last the access mode.
         - The values follow each request of a turn. A context that is more than
             {ChatLimits.workstation.contextWarningPercent}% full has the warning
             style.
         - At rest it also shows the end of the last turn when it failed or was
             interrupted.
-        - During a turn it shows the state (authoring, implementing, checking,
-            reviewing or stopping), the current action and its target from the
-            events, the elapsed time and the key that interrupts.
+        - During a turn it shows the state (preparing, authoring or stopping),
+            the current action and its target from the events, the elapsed time
+            and the key that interrupts.
         - Waiting for you shows only while a question waits, with the keys that
             answer it.
         - The status line leads with a legend of keys in the mnemonic colour: F2
@@ -188,9 +187,8 @@ export anchor Workstation:
         function:
             - F2 help, F1 too. F3 browses the specification and F4 shows its
                 changes. F5 builds the specification and Ctrl-F5 the
-                implementation. F6 turns spec writing on or off. F7 runs the
-                tests, Ctrl-F7 adds a test and F8 shows the results. F10 opens
-                the menu.
+                implementation.  F7 runs the tests, Ctrl-F7 adds a test and F8
+                shows the results. F10 opens the menu.
             - Each function key with Ctrl has a menu item too, because some
                 terminals do not send it.
         rule:

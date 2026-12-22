@@ -11,7 +11,7 @@ export practice AmigaWorkbench2:
         Use a mid-grey ground with one-pixel bevels of white and black. The
         frame of the active window is steel blue, and all other windows are
         grey. Four colours are enough.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [amiga, workbench 2, workbench 3, amigaos 2, amigaos 3]
     structure:
         - The screen has a title bar at the top that becomes the menu bar. Menus

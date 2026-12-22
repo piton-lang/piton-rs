@@ -33,8 +33,7 @@ ok: An operation that succeeded.
 warning: A limit near, a risky mode, or a check that did not run.
 error: A failure.
 author: The specification author.
-implementer: The implementer.
-reviewer: The independent reviewer.
+agent: The agent of conventional coding.
 selection: The background of a selected row in a list.
 highlight: The background of the selected item of a menu and of the current tab.
 highlightText: The text on highlight.
@@ -68,8 +67,7 @@ colors:
   warning: #FFB866
   error: #FF8A80
   author: #6FDCE4
-  implementer: #FFD75E
-  reviewer: #CDBBFF
+  agent: #FFD75E
   selection: #1D6E86
   highlight: #4FC9CF
   highlightText: #04121F

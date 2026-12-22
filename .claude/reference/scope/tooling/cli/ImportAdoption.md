@@ -15,14 +15,14 @@ What the specification of an import keeps of the existing software, and how the 
 
 ## Adoption
 
-- An import ends with an adoption, and no import starts an implementation or a repair. The harness refuses both while it runs, also for a late or a repeated call.
+- An import ends with an adoption and starts no implementation.
 - During an import only .pi sources and the state of the import change.
-- The specification must have no errors, see [Check](./Check.md#check). The author names for each declaration the places of the code that have the behaviour, in the call and not in the specification. The harness checks each place and its connection, as for a satisfied declaration in [ImplementationLifecycle.grounding](./ChatExecution.md#grounding).
+- The specification must have no errors, see [Check](./Check.md#check). The author names for each declaration the places of the code that have the behaviour, in the call and not in the specification. The harness checks each place and its connection as [ImplementationLifecycle.grounding](./ChatExecution.md#grounding) says.
 - A declaration with such evidence becomes adopted: its current form is the implemented form, and its record says that it came from the code and that no test confirmed it. One without evidence stays unconfirmed, with the reason.
 - An adopted declaration stays adopted when only its links to source files or tests change. Any other change needs a new adoption.
 - The author corrects a wrong declaration where it finds the error, also in an area that is adopted, and adopts it again. The declaration stays in its own area.
 - An import is not complete while a declaration that it wrote, in any of its turns, has no adoption. The harness names each one, and the author adopts it or gives the reason. The progress counts them. An import that was called complete with such declarations opens its review again.
-- A declaration of an import is never outstanding only because it is new. An earlier obligation stays. A later change of an adopted declaration is ordinary outstanding work with its ordinary scope.
+- A declaration of an import is never outstanding only because it is new. An earlier obligation stays. A later change of an adopted declaration is ordinary outstanding work.
 - When a cited file changed after the author saw it, the adoption of that area is refused and names the file.
 
 ## Durability

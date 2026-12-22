@@ -82,7 +82,7 @@ impl Tool for Run {
                 Err(error) => return ToolOutput::error("run", error),
             };
             let short: String = arg(input, "command").unwrap_or("").chars().take(80).collect();
-            let (confined, system) = ctx.confine.lock().unwrap().as_ref().map_or((false, false), |c| (true, c.system_read_only));
+            let confined = ctx.confine.lock().unwrap().is_some();
             if arg_bool(input, "background").unwrap_or(false) {
                 let mut spec = spec;
                 spec.timeout = None;
@@ -138,10 +138,8 @@ impl Tool for Run {
                     }
                     let tail = arg_u64(input, "tail").map(|n| n.clamp(1, 2000) as usize);
                     let (mut text, full) = digest(ctx, &outcome, tail);
-                    if system && outcome.output.contains("Read-only file system") {
+                    if confined && outcome.output.contains("Read-only file system") {
                         text.push_str("\n[Auto mode ran this command confined, because its check did not know it: the file system is read-only outside the project and the temporary directory. If the command must write elsewhere, ask the user to run it, or to permit it in ask or full mode.]");
-                    } else if confined && outcome.output.contains("Read-only file system") {
-                        text.push_str(&format!("\n[{} the specification, piton.config.pi and .piton/ are read-only to the implementation. If the specification must change, call {}.]", crate::workflow::REFUSAL, crate::workflow::RETURN));
                     }
                     if let Some(note) = &note {
                         text.push('\n');
@@ -162,85 +160,27 @@ impl Tool for Run {
     }
 }
 
-/// The confinement of commands in the implementation context: bubblewrap
-/// mounts the specification root, `piton.config.pi` and `.piton/`
-/// read-only. The rest of the file system does not change. This is
-/// prevention, not a later check.
+/// The confinement of a command that the check of auto mode does not know:
+/// bubblewrap mounts the file system read-only outside the project and the
+/// temporary directory.
+// piton: ChatPermissions.auto
 #[derive(Debug, Clone)]
 pub struct Confinement {
     pub root: PathBuf,
-    pub read_only: Vec<PathBuf>,
-    /// Directories that commands see empty.
-    pub hidden: Vec<PathBuf>,
-    /// Directories below a read-only path that stay writable, such as the
-    /// build output of a review.
-    pub writable: Vec<PathBuf>,
-    /// The file system outside the root and the temporary directory is
-    /// read-only. Auto mode uses this for a command that its check does not
-    /// know.
-    pub system_read_only: bool,
 }
 
 impl Confinement {
-    /// The confinement of a project. `None` when bubblewrap does not work
-    /// here.
-    pub fn of(protected: &crate::workflow::Protected) -> Option<Confinement> {
-        if !sandbox_works() {
-            return None;
-        }
-        let root = &protected.root;
-        // A mount needs a path that exists.
-        let _ = std::fs::create_dir_all(root.join(".piton"));
-        let mut read_only = vec![root.join(".piton")];
-        if protected.specification != *root && protected.specification.starts_with(root) && protected.specification.is_dir() {
-            read_only.push(protected.specification.clone());
-        }
-        if protected.config().exists() {
-            read_only.push(protected.config());
-        }
-        let hidden = protected.hidden.iter().filter(|dir| dir.is_dir()).cloned().collect();
-        Some(Confinement { root: root.clone(), read_only, hidden, writable: Vec::new(), system_read_only: false })
-    }
-
-    // piton: Chat.permissions
-    /// The confinement of auto mode for a command that the check does not
-    /// know: only the project and the temporary directory are writable.
-    /// The paths of `base` keep their protection. `None` when bubblewrap
-    /// does not work here.
-    pub fn auto(root: &Path, base: Option<Confinement>) -> Option<Confinement> {
-        if !sandbox_works() {
-            return None;
-        }
-        let mut confinement = base.unwrap_or_else(|| Confinement { root: root.to_path_buf(), read_only: Vec::new(), hidden: Vec::new(), writable: Vec::new(), system_read_only: false });
-        confinement.system_read_only = true;
-        Some(confinement)
+    /// `None` when bubblewrap does not work here.
+    pub fn auto(root: &Path) -> Option<Confinement> {
+        sandbox_works().then(|| Confinement { root: root.to_path_buf() })
     }
 
     /// The command line that runs `command` in the confinement.
     pub fn wrap(&self, command: &str, cwd: &Path) -> String {
-        let mut line = if self.system_read_only {
-            let root = quote(&self.root.to_string_lossy());
-            format!("exec bwrap --ro-bind / / --dev /dev --proc /proc --bind /tmp /tmp --bind {root} {root}")
-        } else {
-            String::from("exec bwrap --dev-bind / /")
-        };
-        for path in &self.read_only {
-            line.push_str(&format!(" --ro-bind {0} {0}", quote(&path.to_string_lossy())));
-        }
-        for path in &self.writable {
-            line.push_str(&format!(" --bind {0} {0}", quote(&path.to_string_lossy())));
-        }
-        for path in &self.hidden {
-            line.push_str(&format!(" --tmpfs {}", quote(&path.to_string_lossy())));
-        }
-        line.push_str(&format!(" --die-with-parent --chdir {} -- sh -c {}", quote(&cwd.to_string_lossy()), quote(command)));
-        line
+        let root = quote(&self.root.to_string_lossy());
+        format!("exec bwrap --ro-bind / / --dev /dev --proc /proc --bind /tmp /tmp --bind {root} {root} --die-with-parent --chdir {} -- sh -c {}", quote(&cwd.to_string_lossy()), quote(command))
     }
 
-    /// The read-only paths relative to the root, for the display.
-    pub fn describe(&self) -> String {
-        self.read_only.iter().map(|d| d.strip_prefix(&self.root).map(|p| p.display().to_string()).unwrap_or_else(|_| d.display().to_string())).collect::<Vec<_>>().join(", ")
-    }
 }
 
 /// A word for `sh` in single quotes.
@@ -535,7 +475,7 @@ mod confinement_tests {
     fn auto_confinement_keeps_the_system_read_only() {
         let root = std::env::temp_dir().join(format!("piton-auto-confine-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
-        let Some(confinement) = Confinement::auto(&root, None) else { return };
+        let Some(confinement) = Confinement::auto(&root) else { return };
         let outside = std::env::current_dir().unwrap().join(format!(".piton-auto-probe-{}", std::process::id()));
         let command = format!("touch inside.txt && touch {}", quote(&outside.to_string_lossy()));
         let line = confinement.wrap(&command, &root);

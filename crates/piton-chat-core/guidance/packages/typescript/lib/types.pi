@@ -9,7 +9,7 @@ export practice UnknownAtBoundaries:
         Data from fetch, JSON.parse or localStorage typed with any or cast
         with as: parse unknown input at the boundary, because compile-time types
         are not runtime guarantees.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [unknown, zod, valibot, cast, untyped, typeguard]
     see: [@{UnionsAndNarrowing}, @{PromiseOwnership}]
     boundary:
@@ -72,7 +72,7 @@ export practice UnionsAndNarrowing:
         State modelled with boolean flags and optional fields that allow
         impossible combinations: use discriminated unions, narrow nullable
         values, and make switches exhaustive with never.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [discriminated, union, unions, narrowing, exhaustive, nullable, nullish]
     see: [@{UnknownAtBoundaries}]
     unions:

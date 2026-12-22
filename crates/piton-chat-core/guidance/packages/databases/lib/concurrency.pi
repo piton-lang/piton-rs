@@ -4,32 +4,31 @@ use @piton/guidance
 export practice ConcurrentUpdates:
     discipline: DataStorage
     summary:
-        Concurrent updates and lost updates: isolation levels in PostgreSQL
-        and SQLite, SELECT FOR UPDATE, version columns, deadlocks and
-        serialization failures.
-    roles: [implementer, reviewer]
+        Concurrent updates and lost updates: isolation levels in PostgreSQL and
+        SQLite, SELECT FOR UPDATE, version columns, deadlocks and serialization
+        failures.
+    roles: [implementer]
     words: [isolation, serializable, deadlock, deadlocks, concurrent, concurrently, contention, overselling, oversold]
     lostUpdate:
-        The usual bug reads a value into the application, computes a new
-        value, and writes it back. Two transactions read the same stock of 1,
-        both sell, and both write 0. Read Committed, the default level of
-        PostgreSQL, does not prevent this. Choose the remedy by how long the
-        decision takes.
+        The usual bug reads a value into the application, computes a new value,
+        and writes it back. Two transactions read the same stock of 1, both
+        sell, and both write 0. Read Committed, the default level of PostgreSQL,
+        does not prevent this. Choose the remedy by how long the decision takes.
     remedies:
         - One statement, when the rule fits in SQL. A conditional UPDATE with
             the check in its WHERE clause, followed by a check of the affected
-            row count, works in both engines. PostgreSQL re-evaluates the
-            WHERE clause against the newest row version when it waited for
-            another writer.
-        - A row lock, when the application must read and decide inside one
-            short transaction. In PostgreSQL, SELECT ... FOR UPDATE makes
-            other writers wait until the commit. Lock rows in one consistent
-            order, such as by ID, because two transactions that lock in
-            opposite orders deadlock and one fails with SQLSTATE 40P01.
+            row count, works in both engines. PostgreSQL re-evaluates the WHERE
+            clause against the newest row version when it waited for another
+            writer.
+        - A row lock, when the application must read and decide inside one short
+            transaction. In PostgreSQL, SELECT ... FOR UPDATE makes other
+            writers wait until the commit. Lock rows in one consistent order,
+            such as by ID, because two transactions that lock in opposite orders
+            deadlock and one fails with SQLSTATE 40P01.
         - A version column, when the decision spans requests, such as a form
             that the user edits for minutes. Update with WHERE id = ? AND
-            version = ?, increment the version, and treat zero affected rows
-            as a conflict to show the user. No lock is held while they think.
+            version = ?, increment the version, and treat zero affected rows as
+            a conflict to show the user. No lock is held while they think.
     example:
         ```sql
         \\\
@@ -39,22 +38,23 @@ export practice ConcurrentUpdates:
         \\\
         ```
     stricterLevels:
-        In PostgreSQL, Repeatable Read and Serializable fail a transaction that conflicts,
-        with SQLSTATE 40001, instead of a silent lost update. Code that uses
-        them must retry the whole transaction from BEGIN, including its
-        reads, with a limit on attempts. Repeating only the failed statement
-        reuses stale reads. PostgreSQL accepts Read Uncommitted but runs it
-        as Read Committed.
+        In PostgreSQL, Repeatable Read and Serializable fail a transaction that
+        conflicts, with SQLSTATE 40001, instead of a silent lost update. Code
+        that uses them must retry the whole transaction from BEGIN, including
+        its reads, with a limit on attempts. Repeating only the failed statement
+        reuses stale reads. PostgreSQL accepts Read Uncommitted but runs it as
+        Read Committed.
     singleWriter:
         SQLite allows one writer at a time, and its transactions are
-        serializable, so a read and a write inside one transaction cannot
-        lose an update. A read in one transaction and a write in a later one
-        still can. Inside a transaction the failure mode is SQLITE_BUSY. A plain BEGIN is deferred: a
-        transaction that reads first and writes later may fail when it tries
-        to become a writer, and in WAL mode that failure (SQLITE_BUSY_SNAPSHOT)
-        does not go away with a busy timeout; roll back and start again. Start
-        each transaction that will write with BEGIN IMMEDIATE, and set a busy
-        timeout on each connection. SQLite has no SELECT ... FOR UPDATE.
+        serializable, so a read and a write inside one transaction cannot lose
+        an update. A read in one transaction and a write in a later one still
+        can. Inside a transaction the failure mode is SQLITE_BUSY. A plain BEGIN
+        is deferred: a transaction that reads first and writes later may fail
+        when it tries to become a writer, and in WAL mode that failure
+        (SQLITE_BUSY_SNAPSHOT) does not go away with a busy timeout; roll back
+        and start again. Start each transaction that will write with BEGIN
+        IMMEDIATE, and set a busy timeout on each connection. SQLite has no
+        SELECT ... FOR UPDATE.
     checks:
         - Interleave two connections in a test with explicit steps, not with
             sleeps that hope for a race, and assert the final value.

@@ -60,12 +60,6 @@ steps: 4
 - A file that comes whole counts as a read for an edit. An outline does not.
 - The items are context and not work: no declaration or file enters the scope of the work because it was chosen.
 
-## Roles
-
-- The author gets the selection of each message.
-- The implementer gets its own selection at a handoff, from the resolved specification of the work and the brief, and never from the conversation. The declarations that the task already holds are not repeated. A repair of the same work reuses it.
-- The reviewer gets the items of the selection of the implementation with their state at the start of the review, and makes no request. [ImplementationLifecycle.independence](./ChatExecution.md#independence) stays.
-
 ## Freshness
 
 - The harness compares the size and the time of each file before a selection, and reads again only the files that changed. The specification compiles again only when one of its files changed. The library enters again only when it changed.

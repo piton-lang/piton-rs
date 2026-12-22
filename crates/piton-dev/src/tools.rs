@@ -110,7 +110,7 @@ pub fn definitions() -> Vec<ToolDef> {
             schema: json!({"type": "object", "properties": {"from": {"type": "string", "default": "HEAD"}, "to": {"type": "string", "default": "working"}, "impact": {"type": "boolean", "default": true}, "detail": {"type": "boolean", "default": false, "description": "Show before and after values"}, "format": format}}),
             read_only: true,
         },
-        // piton: Chat.specificationFirst.validity
+        // piton: AuthoringWorkflow.validity
         ToolDef {
             name: "piton_check",
             description: "Check whether the specification builds: every error that `piton check` reports for the project, also from its configuration and its plugins, each with its file and line.",
@@ -140,7 +140,11 @@ pub fn definitions() -> Vec<ToolDef> {
 
 impl Tools {
     pub fn new(root: &Path) -> Tools {
-        let workspace = Workspace::open(root);
+        Tools::of(Workspace::open(root))
+    }
+
+    /// The tools of a workspace that is open already.
+    pub fn of(workspace: Workspace) -> Tools {
         let index = Index::new(&workspace.root);
         Tools { workspace, index }
     }
@@ -476,7 +480,7 @@ pub fn diff_report(
     let new = if *from == Source::Baseline {
         match Baseline::load(&workspace.root)? {
             Some(baseline) => {
-                old = baseline.snapshot();
+                old = baseline.origin();
                 baseline.tracked(&new)
             }
             None => new,
@@ -499,12 +503,14 @@ pub fn status_report(report: &crate::baseline::Report, keys: &[String], format: 
     if format == Format::Json {
         let items: Vec<_> = report.outstanding.iter().filter(|o| keys.is_empty() || keys.contains(&o.key)).collect();
         let changes: Vec<_> = report.diff.changes.iter().filter(|c| keys.is_empty() || keys.contains(&c.key)).collect();
-        return render::pretty(&json!({"tracked": report.tracked, "implemented": report.implemented, "outstanding": items, "unreached": report.unreached, "errors": report.errors, "changes": changes}));
+        return render::pretty(&json!({"tracked": report.tracked, "implemented": report.implemented, "outstanding": items, "unconfirmed": report.unconfirmed, "unreached": report.unreached, "errors": report.errors, "changes": changes}));
     }
     let mut doc = Doc::new(format);
     doc.heading(1, "Outstanding specification work");
+    // piton: Baseline.status
+    let unconfirmed = if report.unconfirmed.is_empty() { String::new() } else { format!(", {} unconfirmed", report.unconfirmed.len()) };
     doc.line(&format!(
-        "{} tracked declarations: {} implemented as specified, {} outstanding.",
+        "{} tracked declarations: {} implemented as specified, {} outstanding{unconfirmed}.",
         report.tracked,
         report.implemented,
         report.outstanding.len()
@@ -526,8 +532,16 @@ pub fn status_report(report: &crate::baseline::Report, keys: &[String], format: 
             doc.item(&code);
         }
     }
+    if !report.unconfirmed.is_empty() && keys.is_empty() {
+        doc.heading(2, "Unconfirmed");
+        doc.line("Nobody recorded whether the code implements these declarations. They are not outstanding until they change. An acknowledgement makes them implemented.");
+        for key in &report.unconfirmed {
+            let code = doc.code(key);
+            doc.item(&code);
+        }
+    }
     if report.outstanding.is_empty() {
-        if report.errors.is_empty() && report.unreached.is_empty() {
+        if report.errors.is_empty() && report.unreached.is_empty() && report.unconfirmed.is_empty() {
             doc.line("The implementation baseline matches the specification.");
         }
         return doc.finish();

@@ -19,7 +19,7 @@ use crate::provider::{Block, Message, Request};
 use crate::usage::estimate_tokens;
 
 /// The first line of the block of task guidance in a user message.
-pub const ACTIVITY_GUIDANCE: &str = "[Harness: guidance for the current activity of the implementation. It is advice: it grants no tool or permission, and the specification of the work wins.]";
+pub const ACTIVITY_GUIDANCE: &str = "[Harness: guidance for the current activity. It is advice: it grants no tool or permission, and the specification of the work wins.]";
 pub const TASK_GUIDANCE: &str = "[Harness: guidance for this task, selected from the words of this message. It is advice: it grants no tool or permission, and the instructions of the user win.]";
 
 /// The state of one item in a context.
@@ -63,14 +63,13 @@ pub enum Group {
     Project,
     Model,
     Retrieved,
-    Brief,
     Specification,
     Injected,
     Conversation,
 }
 
 impl Group {
-    pub const ALL: [Group; 11] = [
+    pub const ALL: [Group; 10] = [
         Group::Core,
         Group::Role,
         Group::Selected,
@@ -78,7 +77,6 @@ impl Group {
         Group::Project,
         Group::Model,
         Group::Retrieved,
-        Group::Brief,
         Group::Specification,
         Group::Injected,
         Group::Conversation,
@@ -93,7 +91,6 @@ impl Group {
             Group::Project => "Project guidance",
             Group::Model => "Model guidance",
             Group::Retrieved => "Retrieved on demand",
-            Group::Brief => "Execution brief",
             Group::Specification => "Specification context",
             Group::Injected => "Other injected instructions",
             Group::Conversation => "Conversation and tool results",
@@ -150,7 +147,7 @@ pub struct Tokens {
 /// The state of one inference context at its last request.
 #[derive(Debug, Clone)]
 pub struct View {
-    /// author, implementer or reviewer.
+    /// author or implementer.
     pub role: String,
     pub model: String,
     /// The number of the request in the session.
@@ -562,8 +559,7 @@ pub fn observe(library: &Library, request: &Request, protocol: &str, facts: Fact
             let tokens = estimate_tokens(&part.text);
             *explained.entry(index).or_default() += tokens;
             if let Some(core_part) = core_part {
-                // The part holds only the entries for the mode of the session.
-                let entries: Vec<_> = library.core(role, core_part).into_iter().filter(|e| e.mode.is_empty() || part.text.contains(e.text.as_str())).collect();
+                let entries = library.core(role, core_part);
                 let group = if core_part == "role" { Group::Role } else { Group::Core };
                 if entries.is_empty() || !entries.iter().all(|e| part.text.contains(e.text.as_str())) {
                     // A profile replaced the part.
@@ -584,7 +580,6 @@ pub fn observe(library: &Library, request: &Request, protocol: &str, facts: Fact
                         items.push(part_item("Guidance catalogue", Group::Selected, State::Core, tokens.saturating_sub(selected), "the names and summaries of the guidance on demand", ""));
                     }
                 }
-                "Execution brief" => items.push(part_item(&part.name, Group::Brief, State::Selected, tokens, &part.source, &part.text)),
                 name if name.starts_with("Guidance for this model") => items.push(part_item(name, Group::Model, State::Selected, tokens, &part.source, &part.text)),
                 name => items.push(part_item(name, Group::Injected, State::Selected, tokens, &part.source, &part.text)),
             }
@@ -719,9 +714,6 @@ pub fn observe(library: &Library, request: &Request, protocol: &str, facts: Fact
                     injected += tokens;
                 }
             }
-            // The first message of the implementer and the reviewer is the
-            // resolved specification of the work.
-            Kind::User if segment.message == Some(0) && role != Role::Author => specification += tokens,
             Kind::ToolResult if segment.tool.as_deref().is_some_and(|t| t.starts_with("piton_")) => specification += tokens,
             Kind::Harness => injected += tokens,
             Kind::TaskGuidance => task_block += tokens,
@@ -730,8 +722,7 @@ pub fn observe(library: &Library, request: &Request, protocol: &str, facts: Fact
         }
     }
     if specification > 0 {
-        let what = if role == Role::Author { "results of the Piton tools" } else { "the resolved specification of the work, and the results of the Piton tools" };
-        items.push(part_item("Specification context", Group::Specification, State::Selected, specification, what, ""));
+        items.push(part_item("Specification context", Group::Specification, State::Selected, specification, "results of the Piton tools", ""));
     }
     if injected > 0 {
         items.push(part_item("Session and harness notes", Group::Injected, State::Selected, injected, "notes of the harness in user messages", ""));

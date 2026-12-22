@@ -2,7 +2,7 @@
 
 ## Description
 
-Piton Chat brings an existing software project into Piton. The author writes an ordinary specification from evidence in the code, and the project adopts it. The application stays as it is. A fresh implementer can rebuild the software from the specification with the same observable behaviour, interfaces, data formats and architectural constraints. Private choices of the implementation can change.
+Piton Chat brings an existing software project into Piton. The author writes an ordinary specification from evidence in the code, and the project adopts it. The application stays as it is. A fresh coding agent can rebuild the software from the specification with the same observable behaviour, interfaces, data formats and architectural constraints. Private choices of the implementation can change.
 
 ## Routes
 
@@ -44,7 +44,7 @@ Discovered, analysed, specified, adopted and unresolved count apart. Coverage is
 
 ## Review
 
-The last step of a whole import reads the assembled specification as a future implementer gets it, and corrects omissions, contradictions, duplicates and broken relations.
+The last step of a whole import reads the assembled specification as a future coding agent gets it, and corrects omissions, contradictions, duplicates and broken relations.
 
 ## Guidance
 

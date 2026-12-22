@@ -29,7 +29,7 @@ exclude = ["editors/zed", "examples/orbs"]
 version = "0.3.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/mctavishdynamics/piton"
+repository = "https://github.com/piton-lang/piton-rs"
 
 [workspace.dependencies]
 piton-core = { path = "crates/piton-core" }

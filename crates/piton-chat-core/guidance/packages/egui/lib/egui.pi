@@ -22,7 +22,7 @@ export domain-guidance Egui:
         per-frame work proportional to what is visible. Read the egui version in
         Cargo.lock and check that version's docs before writing a call from
         memory, since APIs are renamed between releases.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     dependencies: [egui, eframe, egui_extras, egui-winit, egui-wgpu]
     words: [egui, eframe, immediate mode]
     see: [@{EguiIds}, @{EguiInputOwnership}, @{EguiTheme}, @{EguiDrawnSurfaces}, @{EguiPaintAndText}, @{EguiRepaintAndIdle}, @{EguiFrameCost}, @{DesktopUi}]
@@ -57,7 +57,7 @@ export practice EguiIds:
         distinct id_salt values. Treat the red id clash warning as a defect.
         Keep drafts and selection in the app struct keyed by record key, not in
         egui memory.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [clash, reorder, reorders, wrong row, sort, sorting, focus jumps, id clash, stable id]
     see: [@{EguiInputOwnership}, @{Egui}]
     cause:
@@ -121,7 +121,7 @@ export practice EguiInputOwnership:
         Escape, and hit-test drop targets against recorded rects rather than
         hovered. Inside a ScrollArea, let the wheel scroll and a modifier wheel
         or pinch zoom.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [shortcut, shortcuts, drag, dragging, zoom, pinch]
     see: [@{EguiIds}, @{CustomControlAccess}]
     shortcuts:
@@ -183,7 +183,7 @@ export practice EguiPaintAndText:
         layer order, not the panel's layer. Measure text with galleys and
         rebuild them when colour or scale changes, and choose wrap, truncate or
         extend per label in horizontal layouts.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [painter, galley, clip, wrapping, truncate]
     see: [@{PixelsAndScale}, @{EguiFrameCost}]
     allocateFirst:
@@ -247,7 +247,7 @@ export practice EguiRepaintAndIdle:
         frames for your own animation only while it runs, use
         request_repaint_after for clocks and countdowns, and draw a Spinner only
         while work actually runs.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [repaint, repaints, idle, spinner, animation]
     see: [@{UiThreadWork}, @{EguiFrameCost}]
     model:
@@ -311,7 +311,7 @@ export practice EguiFrameCost:
         inputs, such as a data revision owned by the model plus the locale,
         leave text layout to egui's galley cache, and read colours from the
         visuals each frame.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [jank, laggy, virtualize, virtualise, invalidation, drag, dragging, sluggish, slow, frame time, responsive]
     see: [@{EguiPaintAndText}, @{EguiRepaintAndIdle}, @{EguiIds}]
     intent:
@@ -406,7 +406,7 @@ export practice EguiTheme:
         selection, and the five widget states with weak_bg_fill for the face of
         a button. Give every text style a size, and bundle the font files that
         the theme names. Views name roles and never a colour or a number.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [theme, styling, palette, font, fonts, dark mode, beautiful, hardware look, skeuomorphic]
     see: [@{EguiDrawnSurfaces}, @{EguiPaintAndText}]
     why:
@@ -484,7 +484,7 @@ export practice EguiDrawnSurfaces:
         for glows, Shape::gradient_rect or a mesh with a colour at each vertex
         for gradients, and a tiled texture for grain. Put each material in one
         function that takes a rect and a state. Draw edges on whole pixels.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [gradient, bevel, shadow, glow, texture, grain, skeuomorphic, hardware look, knob, knobs, led, metal, plastic, wood, paper, glossy, realistic, 3d look, vintage, custom widget]
     see: [@{EguiPaintAndText}, @{EguiTheme}, @{CustomControlAccess}]
     materials:

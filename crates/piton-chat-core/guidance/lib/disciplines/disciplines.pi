@@ -122,7 +122,7 @@ export discipline Verification:
     summary:
         Verification of the work: tests that discriminate, evidence, checks that
         matter, failing checks and their limits.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words:
         - test
         - tests
@@ -190,7 +190,7 @@ export discipline InterfaceEvidence:
     summary:
         Evidence that an interface looks and behaves as specified: rendered
         frames, screenshots, interaction traces and visual review.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words:
         - screenshot
         - screenshots
@@ -198,4 +198,4 @@ export discipline InterfaceEvidence:
         - appearance
         - visual check
         - visual regression
-    entries: [InterfaceVerification, VisualCheckProcedure, InterfaceReview]
+    entries: [InterfaceVerification, VisualCheckProcedure]

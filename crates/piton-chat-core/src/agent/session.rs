@@ -47,26 +47,8 @@ impl Agent {
             self.turn.notes.push("Session note: this session was resumed; the files that it read have not changed since.".into());
         }
         for (kind, detail) in &loaded.events {
-            // piton: ExecutionBrief.lifecycle
-            if kind == "brief" {
-                self.workflow.brief = serde_json::from_str::<Option<crate::brief::Brief>>(detail).ok().flatten();
-                // A turn that a crash ended does not end the next work.
-                self.workflow.brief = self.workflow.brief.take().map(|b| crate::brief::Brief { report_only: false, ..b }).filter(|b| !b.is_empty());
-                self.workflow.brief_work = None;
-            }
-            // piton: SpecificationOnlyMode.control
-            if kind == "spec_only" {
-                self.apply_spec_only(serde_json::from_str(detail).unwrap_or(false));
-            }
             // piton: RequestBrief.result
             self.restore_brief(kind, detail);
-            if kind == "brief_work" {
-                self.workflow.brief_work = serde_json::from_str(detail).ok();
-            }
-            // piton: ImplementationLifecycle.readiness
-            if kind == "constraints" {
-                self.understanding.constraints = serde_json::from_str(detail).unwrap_or_default();
-            }
             // piton: InstructionLibrary.assistance
             if kind == "discovery" {
                 if let Ok(detail) = serde_json::from_str::<Value>(detail) {
@@ -81,9 +63,7 @@ impl Agent {
             // piton: ContextRenewal.memory
             if kind == "memory" {
                 if let Ok(memory) = serde_json::from_str::<crate::memory::Memory>(detail) {
-                    self.understanding.requested = memory.requests.clone();
                     self.memory = memory;
-                    self.renewal.restored_operations = !self.memory.operations.is_empty();
                 }
             }
             // piton: ExecutionReliability.drafts
@@ -96,7 +76,7 @@ impl Agent {
         // piton: ContextRenewal.policy
         // A resumed conversation larger than the working size renews at
         // its first request; a small one continues as it is.
-        self.renewal.boundary = Some(crate::renewal::Trigger::Resume);
+        self.renewal.resumed = true;
         if let Some(previous) = loaded.manifest.as_ref().and_then(|m| m.get("profile")).and_then(Value::as_str) {
             if previous != self.config.harness.name {
                 notices.push(format!("the session used profile {previous}; it continues with profile {}", self.config.harness.name));
@@ -144,7 +124,6 @@ impl Agent {
             },
             "prompt": {
                 "fingerprint": piton_source::revision(self.system.as_bytes()),
-                "implementation_fingerprint": harness.spec_first.then(|| piton_source::revision(self.implementation_system.as_bytes())),
                 "tokens": usage::estimate_tokens(&self.system),
                 "parts": parts.iter().map(|p| json!({"name": p.name, "source": p.source, "fingerprint": piton_source::revision(p.text.as_bytes())})).collect::<Vec<_>>(),
             },
@@ -161,12 +140,8 @@ impl Agent {
                 "overlay": self.ctx.library().overlay,
                 "warnings": self.ctx.library().warnings,
                 "packages": self.ctx.library().packages.iter().map(|(n, v, c)| json!({"name": n, "version": v, "entries": c})).collect::<Vec<_>>(),
-                "selected": self.assemblies.iter().map(|(role, a)| (role.clone(), json!(a.selection.selected.iter().map(|s| json!({"name": s.name, "reason": s.reason, "tokens": s.tokens})).collect::<Vec<_>>()))).collect::<serde_json::Map<_, _>>(),
+                "selected": self.assembly.selection.selected.iter().map(|s| json!({"name": s.name, "reason": s.reason, "tokens": s.tokens})).collect::<Vec<_>>(),
             },
-            "roles": self.role_models.iter().map(|(role, r)| (role.clone(), json!(r.name))).collect::<serde_json::Map<_, _>>(),
-            "review": {"mode": self.review_mode().0.as_str(), "rounds": self.review_rounds()},
-            "brief": self.workflow.brief,
-            "spec_only": self.spec_only,
         })
     }
 

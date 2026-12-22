@@ -11,7 +11,7 @@ export practice Windows2000:
         Start from the layout and bevels of Windows 95. Change the silver to a
         warm grey, the title to a gradient from navy to light blue, and the
         desktop to medium blue. Toolbars stay flat until the pointer is on them.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [windows 2000, windows me, win2k, windows classic theme, windows classic]
     structure:
         - The structure is that of Windows 95, with a row of small quick launch

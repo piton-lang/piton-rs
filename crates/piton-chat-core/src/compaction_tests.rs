@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 
 use crate::agent::Agent;
-use crate::handoff_tests::save;
+use crate::fixtures::save;
 use crate::permissions::Mode;
 use crate::provider::{Block, Message, Role};
 
@@ -164,7 +164,7 @@ fn required_reasoning_stays_exact() {
     long_turn(&mut agent, 6);
     let written: Vec<String> = agent.conversation.messages.iter().flat_map(|m| &m.content).filter_map(|b| match b { Block::Thinking { text, .. } => Some(text.clone()), _ => None }).collect();
     let rules = crate::provider::history_rules("openai");
-    agent.conversation.compact(agent.fixed_tokens(), 20_000, 6_000, 2, true, "test", rules);
+    agent.conversation.compact(agent.fixed_tokens(), 20_000, 6_000, 2, "test", rules);
     for message in &agent.conversation.messages {
         for block in &message.content {
             if let Block::Thinking { text, .. } = block {
@@ -180,14 +180,14 @@ fn required_reasoning_stays_exact() {
         let text = conversation.record_result(&format!("c{i}"), "read", "read", "x", vec![]);
         conversation.push(Message { role: Role::User, content: vec![Block::ToolResult { id: format!("c{i}"), content: text, is_error: false }] });
     }
-    conversation.compact(0, u64::MAX, 0, 1, false, "test", crate::provider::history_rules("anthropic"));
+    conversation.compact(0, u64::MAX, 0, 1, "test", crate::provider::history_rules("anthropic"));
     let signed: Vec<&String> = conversation.messages.iter().flat_map(|m| &m.content).filter_map(|b| match b { Block::Thinking { signature: Some(s), .. } => Some(s), _ => None }).collect();
     assert_eq!(signed, vec!["s2"], "only the open exchange keeps its signed thinking");
 }
 
 /// Replays a compaction snapshot of a real session, read from the path in
 /// PITON_SNAPSHOT, with the defaults of the live session: a threshold of
-/// 240k tokens, an implementation context and reasoning that goes back.
+/// 240k tokens and reasoning that goes back.
 #[test]
 #[ignore]
 fn replay_a_real_snapshot() {
@@ -195,7 +195,7 @@ fn replay_a_real_snapshot() {
     let mut conversation: crate::context::Conversation = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let fixed = 8_000;
     let before_bytes = serde_json::to_string(&conversation.messages).unwrap().len();
-    let report = conversation.compact(fixed, 120_000, 40_000, 2, true, "replay", crate::provider::history_rules("openai"));
+    let report = conversation.compact(fixed, 120_000, 40_000, 2, "replay", crate::provider::history_rules("openai"));
     let after_bytes = serde_json::to_string(&conversation.messages).unwrap().len();
     let out = format!("{}\nmessages bytes {before_bytes} → {after_bytes}\nlargest after: {:?}\n", report.describe(), conversation.largest(6));
     save("r39-compaction-replay.md", &out);

@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::expertise_tests::{asking, discoveries};
 use crate::guidance::{Role, Selection, Signals};
-use crate::knowledge_tests::{delivered, empty_project, role_of, rust_project};
+use crate::knowledge_tests::{delivered, empty_project, rust_project};
 use crate::permissions::Answer;
 use crate::provider::mock::{Mock, Step};
 use crate::renewal_tests::write;
@@ -154,9 +154,6 @@ async fn the_meaning_finds_project_knowledge() {
     let steps: Vec<Step> = vec![
         answer(&["project/GlazeSchedules"]),
         Mock::tool("a1", "edit", write("spec/plan.pi", "export anchor HeatPlan:\n    description: Two holds of the top heat that follow each other count as one.\n")),
-        Mock::tool("a2", "begin_implementation", json!({})),
-        Mock::tool("i1", "edit", write("src/plan.rs", "// piton: HeatPlan\npub fn plan() {}\n")),
-        Mock::done("Done."),
         Mock::text("Done."),
     ];
     let (mut agent, mock) = asking(&root, "auto", steps);
@@ -164,10 +161,7 @@ async fn the_meaning_finds_project_knowledge() {
     let requests = mock.requests.lock().unwrap().clone();
     assert_eq!(discoveries(&requests), 1);
     assert!(request_text(&requests[0]).contains("GlazeSchedules"), "the catalogue offers the discipline of the project");
-    for role in ["author", "implementer"] {
-        let found = requests.iter().skip(1).filter(|r| role_of(r) == role).any(|r| delivered(r).entries.iter().any(|e| e == "Cone Ledger"));
-        assert!(found, "{role}: {:?}", requests.iter().map(role_of).collect::<Vec<_>>());
-    }
+    assert!(delivered(&requests[1]).entries.iter().any(|e| e == "Cone Ledger"), "{:?}", delivered(&requests[1]).entries);
     // The near miss: the same project, another subject.
     let root = project("delivery-kiln-miss");
     let (mut agent, mock) = asking(&root, "auto", vec![answer(&[]), Mock::text("Noted.")]);

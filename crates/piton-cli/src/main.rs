@@ -359,7 +359,7 @@ enum Command {
         allow_writes: bool,
     },
 
-    /// Start Piton Chat, a coding agent in the terminal; `piton` alone opens it, and `piton chat -p` runs one prompt without the interface
+    /// Start Piton Chat, an agent in the terminal that writes the specification with you; `piton` alone opens it, and `piton chat -p` runs one prompt without the interface
     ///
     /// It talks to the model API directly. Credentials come from the
     /// environment (ANTHROPIC_API_KEY, OPENAI_API_KEY, ...). Configure models
@@ -410,22 +410,10 @@ enum Command {
         /// provider serializer. It sends nothing and needs no credential
         #[arg(long, value_name = "PROMPT")]
         dump_request: Option<String>,
-        /// Print the outstanding declarations of this project and their last
-        /// attempts. It starts no session and changes no ledger or baseline
-        #[arg(long, hide = true)]
-        outstanding: bool,
         /// Print the prompt that gives the specification to a coding agent,
         /// with a note if you give one. It calls no model
         #[arg(long, value_name = "NOTE", num_args = 0..=1, default_missing_value = "")]
         build: Option<String>,
-        /// End the work of this project: no edit and no command runs, and the
-        /// model only accounts for the outstanding declarations
-        #[arg(long, hide = true)]
-        report: bool,
-        /// Only write the specification with the model: no implementation
-        /// starts. At present this is the only mode
-        #[arg(long, hide = true, value_name = "on|off", value_parser = ["on", "off"], num_args = 0..=1, require_equals = true, default_missing_value = "on", conflicts_with = "report")]
-        spec_only: Option<String>,
     },
 
     /// Install every dependency, or add `source` to `dependencies` and install it; `--as` picks the name, `--reinstall` fetches the dependencies again
@@ -571,7 +559,7 @@ enum GuidanceCommand {
     Preview {
         /// The task, as a user would write it
         task: String,
-        /// author, implementer or reviewer
+        /// author, or implementer: the agent of conventional coding
         #[arg(long, default_value = "author")]
         role: String,
         /// Print the assembled guidance text as the model gets it
@@ -789,7 +777,7 @@ fn main() -> ExitCode {
             let root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
             match piton_chat_core::guidance::Role::parse(&role) {
                 None => {
-                    report::fail(format!("unknown role `{role}`; --role is author, implementer or reviewer"));
+                    report::fail(format!("unknown role `{role}`; --role is author or implementer"));
                     EXIT_ERRORS
                 }
                 Some(role) => match piton_chat_core::preview::run(&root, &task, &piton_chat_core::preview::Options { role, text, assisted }) {
@@ -804,7 +792,7 @@ fn main() -> ExitCode {
                 },
             }
         }
-        Command::Chat { prompt, model, mode, resume, force, ephemeral, demo, approve, json, sessions, show, profile, profiles, dump_request, outstanding, build, report, spec_only } => {
+        Command::Chat { prompt, model, mode, resume, force, ephemeral, demo, approve, json, sessions, show, profile, profiles, dump_request, build } => {
             let root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
             let code = piton_chat::cli::main(piton_chat::cli::Args {
                 root,
@@ -822,10 +810,7 @@ fn main() -> ExitCode {
                 profile,
                 profiles,
                 dump_request,
-                outstanding,
                 build,
-                report,
-                spec_only: spec_only.map(|v| v == "on"),
             });
             code.clamp(0, 255) as u8
         }

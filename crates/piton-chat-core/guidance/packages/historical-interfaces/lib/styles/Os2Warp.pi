@@ -12,7 +12,7 @@ export practice Os2Warp:
         settings. Use light grey panels with fine bevels, dark blue labels and
         cream entry fields. Put a launch pad or a bar of controls on the
         desktop.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [os/2, os2, os/2 warp, os2 warp, workplace shell]
     structure:
         - A title bar has the icon of the object at the left and two or three

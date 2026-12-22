@@ -14,10 +14,6 @@ pub enum Step {
     Fail(ProviderError),
     /// Streams the text slowly until a cancel comes.
     Hang(String),
-    /// The implementer accounts for its whole task with some changed files,
-    /// then ends with the text. Without files, the ones that it edited.
-    #[cfg(test)]
-    Done(String, Vec<String>),
     /// Runs the action, such as a change of a file outside the agent, then
     /// gives the step.
     Before(Box<dyn FnOnce() + Send>, Box<Step>),
@@ -28,14 +24,6 @@ pub struct Mock {
     steps: Mutex<VecDeque<Step>>,
     /// The requests that the provider received, for assertions.
     pub requests: Mutex<Vec<Request>>,
-    /// The final text after `Step::Done`. It also answers the one request of
-    /// the harness for a missing connection, which uses no step.
-    #[cfg(test)]
-    ended: Mutex<Option<String>>,
-    /// The answers to the selections of handoffs. Without one, nothing
-    /// fits. These requests use no step and are not in `requests`.
-    #[cfg(test)]
-    pub handoffs: Mutex<VecDeque<String>>,
     /// The answers to the first of two equal walks of a selection, each with
     /// its request. The second walk gets it too and uses no step.
     #[cfg(test)]
@@ -90,17 +78,6 @@ impl Mock {
         Step::Reply(response)
     }
 
-    /// The end of an implementer that did its whole task.
-    #[cfg(test)]
-    pub fn done(text: &str) -> Step {
-        Step::Done(text.into(), Vec::new())
-    }
-
-    #[cfg(test)]
-    pub fn done_with(text: &str, files: &[&str]) -> Step {
-        Step::Done(text.into(), files.iter().map(|f| f.to_string()).collect())
-    }
-
     /// Several tool calls in one response.
     pub fn tools(calls: &[(&str, &str, serde_json::Value)]) -> Step {
         Step::Reply(Response {
@@ -119,39 +96,6 @@ impl Mock {
     }
 }
 
-/// The accounting of every declaration that the task names. It reads all
-/// requests of the handoff, because a renewal drops the earlier ones.
-#[cfg(test)]
-fn account(requests: &[Request], mut files: Vec<String>) -> Step {
-    let start = requests.iter().rposition(|r| r.system.contains("Your role: the specification author")).map(|i| i + 1).unwrap_or(0);
-    let messages = || requests[start..].iter().filter(|r| r.system.contains("Your role: the implementer")).flat_map(|r| &r.messages);
-    let mut names: Vec<String> = Vec::new();
-    for text in messages().map(|m| m.user_text()) {
-        for line in text.lines() {
-            for label in ["Changed declarations: ", "Affected through other declarations: ", "Declarations that the code must obey: "] {
-                let Some(list) = line.strip_prefix(label) else { continue };
-                for item in list.trim_end_matches('.').split(", ") {
-                    let name = item.split([' ', '.']).next().unwrap_or(item).to_string();
-                    if !names.contains(&name) {
-                        names.push(name);
-                    }
-                }
-            }
-        }
-    }
-    if files.is_empty() {
-        let refused: Vec<&String> = messages().flat_map(|m| &m.content).filter_map(|b| match b { Block::ToolResult { id, is_error: true, .. } => Some(id), _ => None }).collect();
-        for (id, _, input) in messages().flat_map(|m| m.tool_uses()).filter(|(_, name, _)| *name == "edit") {
-            for path in input["changes"].as_array().into_iter().flatten().filter_map(|c| c["path"].as_str()) {
-                if !refused.iter().any(|r| *r == id) && !files.iter().any(|f| f == path) {
-                    files.push(path.to_string());
-                }
-            }
-        }
-    }
-    Mock::tool("account", crate::accounting::TOOL, serde_json::json!({"groups": [{"declarations": names, "state": "implemented", "explanation": "the files deliver it", "files": files}]}))
-}
-
 impl Provider for Mock {
     fn protocol(&self) -> &'static str {
         if self.protocol.is_empty() { "mock" } else { self.protocol }
@@ -164,12 +108,6 @@ impl Provider for Mock {
         on_event: &'a mut (dyn FnMut(Event) + Send),
     ) -> BoxFuture<'a, Result<Response, ProviderError>> {
         Box::pin(async move {
-            #[cfg(test)]
-            if request.messages.iter().any(|m| m.text().contains(crate::selector::WORK)) {
-                let answer = self.handoffs.lock().unwrap().pop_front().unwrap_or_else(|| r#"{"primary": []}"#.into());
-                let Step::Reply(response) = Mock::text(&answer) else { unreachable!() };
-                return Ok(response);
-            }
             #[cfg(test)]
             let walk = request.messages.first().filter(|m| m.text().contains("The map of the knowledge tree:")).map(|_| serde_json::to_string(&request.messages).unwrap());
             #[cfg(test)]
@@ -184,23 +122,10 @@ impl Provider for Mock {
                 return give(step, cancel, on_event).await;
             }
             self.requests.lock().unwrap().push(request.clone());
-            #[cfg(test)]
-            if request.messages.last().is_some_and(|m| m.user_text().contains("has claims without a connection")) {
-                let ended = self.ended.lock().unwrap().take();
-                if let Some(text) = ended {
-                    self.steps.lock().unwrap().push_front(Mock::text(&text));
-                }
-            }
             let mut step = self.steps.lock().unwrap().pop_front();
             while let Some(Step::Before(action, next)) = step {
                 action();
                 step = Some(*next);
-            }
-            #[cfg(test)]
-            if let Some(Step::Done(text, files)) = step {
-                self.steps.lock().unwrap().push_front(Mock::text(&text));
-                *self.ended.lock().unwrap() = Some(text);
-                step = Some(account(&self.requests.lock().unwrap(), files));
             }
             let Some(step) = step else {
                 return Err(ProviderError::Protocol("the mock provider has no more responses".into()));
@@ -223,8 +148,6 @@ impl Provider for Mock {
 /// Gives a step as a provider does.
 async fn give(step: Step, cancel: &Cancel, on_event: &mut (dyn FnMut(Event) + Send)) -> Result<Response, ProviderError> {
     match step {
-        #[cfg(test)]
-        Step::Done(..) => unreachable!(),
         Step::Before(..) => unreachable!(),
         Step::Fail(error) => Err(error),
         Step::Reply(response) => {

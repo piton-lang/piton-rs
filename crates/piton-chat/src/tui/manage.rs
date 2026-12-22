@@ -126,11 +126,11 @@ impl App {
         }
         if self.turn.busy.is_some() {
             // piton: Chat.interface
-            // Limits, permissions and review apply at the next step of the
+            // Limits and permissions apply at the next step of the
             // turn; the rest when the turn ends.
             self.shared.queue_change(piton_chat_core::live::Change::Settings(Box::new(self.shared.config.clone())));
             if !self.screens.manage.pending_reload {
-                self.info("  Limits, permissions and review apply at the next step; other settings when this turn ends.");
+                self.info("  Limits and permissions apply at the next step; other settings when this turn ends.");
             }
             self.screens.manage.pending_reload = true;
             return;

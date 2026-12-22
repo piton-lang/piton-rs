@@ -60,7 +60,7 @@ export practice TerminalLayout:
         Length for fixed parts and Fill for the work pane, avoid Percentage, and
         test at the breakpoint and one column under it. Mark the active pane
         without colour.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [narrow, resize, pane, panes, breakpoint]
     see: [@{ResponsiveLayout}, @{TerminalText}, @{TerminalVerification}]
     priorities:
@@ -137,7 +137,7 @@ export practice TerminalInputRouting:
         owned by the terminal, tmux or the shell, and Alt-only actions. Escape
         undoes one level per press and never quits. Use bracketed paste so
         pasted text cannot run commands.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [keybinding, keybindings, mnemonic, mnemonics, esc, tmux, keymap]
     situations: [keyboard, composer, key command, key pane]
     see: [@{KeyboardFocus}, @{TextInputAndShortcuts}, @{TerminalLifecycle}]
@@ -204,7 +204,7 @@ export practice TerminalStreaming:
         channel each tick instead of redrawing per chunk. Treat carriage returns
         as overwrites and parse or strip ANSI codes, never passing raw escapes
         into cells.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [scrollback, autoscroll, streaming]
     situations: [live output, output arrives, text arrives, log follow, tail log]
     see: [@{ReadingPosition}, @{TerminalText}, @{TerminalLifecycle}]
@@ -258,7 +258,7 @@ export practice TerminalLifecycle:
         as a key, so let the first press cancel the running operation and its
         child process group, and quit only when idle. On Ctrl+Z restore, stop
         with SIGTSTP, then re-enter and repaint fully.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [raw, sigint, sigterm, sigtstp, suspend, interrupt]
     see: [@{TerminalInputRouting}, @{TerminalStreaming}]
     cleanup:
@@ -312,7 +312,7 @@ export practice TerminalText:
         and never cut numbers. Keep emoji and ambiguous-width characters away
         from alignment, expand tabs at a known stop, and replace escape and
         carriage return in untrusted text.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [grapheme, graphemes, unicode, emoji, cjk, ellipsis, misaligned]
     see: [@{TerminalLayout}, @{TerminalColor}]
     units:
@@ -388,7 +388,7 @@ export practice TerminalColor:
         COLORTERM truecolor as a hint with a user override, and map to indexed
         colours yourself since crossterm does not convert RGB. Prefer the 16
         ANSI colours and the default background.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [monochrome, truecolor, colorterm, ansi]
     see: [@{AccessibilityBasics}, @{TerminalText}]
     rule:
@@ -433,7 +433,7 @@ export practice TerminalVerification:
         spinners. Feed key events to the handler directly. Check emoji widths,
         colours, terminal restore, signals, paste and flicker in a real terminal
         or report them unobserved.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [testbackend, insta, snapshots]
     see: [@{VisualVerification}, @{TerminalLayout}, @{TerminalLifecycle}]
     render:

@@ -4,7 +4,7 @@
   "dependencies": [
     {
       "path": "../../spec/scope/tooling/cli/ChatLimits.pi",
-      "fingerprint": "fnv1a64:f010546c8bdc65ab"
+      "fingerprint": "fnv1a64:96b5a5ae92e81713"
     }
   ],
   "value": {
@@ -15,10 +15,7 @@
         "shareTokens": 64000,
         "unknownWindowTokens": 128000,
         "discoveries": 12,
-        "failedApproaches": 8,
-        "savedFailures": 3,
-        "savedPatterns": 6,
-        "savedCommands": 3
+        "failedApproaches": 8
       },
       "waits": {
         "streamIdleSeconds": 90,
@@ -31,10 +28,6 @@
       "drafts": {
         "count": 8,
         "megabytes": 1
-      },
-      "monitor": {
-        "repeats": 3,
-        "stallCalls": 60
       },
       "loop": {
         "parallelReads": 8
@@ -54,12 +47,6 @@
         "ordinaryTokens": 5000,
         "substantialTokens": 12000,
         "complexTokens": 20000
-      },
-      "review": {
-        "rounds": 2,
-        "autoFiles": 4,
-        "autoLines": 200,
-        "autoDeclarations": 3
       },
       "research": {
         "searchResults": 20,

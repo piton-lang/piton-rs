@@ -20,48 +20,23 @@ impl Default for Approval {
 }
 
 impl Agent {
-    /// The check of the context for one action. The specification context
-    /// changes only `.pi` sources. The implementation context never changes
-    /// the specification, and stops when the specification changed.
-    pub(super) fn context_check(&mut self, action: &Action, input: &Value) -> Result<(), String> {
-        use crate::workflow::{Context, REFUSAL, RETURN, TRANSITION};
+    /// The check of the workflow for one action: the author changes only
+    /// `.pi` sources of the specification.
+    // piton: AuthoringWorkflow.author
+    pub(super) fn context_check(&self, action: &Action, input: &Value) -> Result<(), String> {
+        use crate::workflow::REFUSAL;
         let Action::Edit { paths, .. } = action else { return Ok(()) };
-        match self.workflow.context() {
-            Context::Specification => {
-                let Some(protected) = &self.spec.protected else {
-                    return Err(format!("{REFUSAL} this directory has no Piton specification, so nothing can change here."));
-                };
-                let deleted: Vec<String> = input
-                    .get("changes")
-                    .and_then(Value::as_array)
-                    .map(|changes| changes.iter().filter(|c| crate::tools::arg(c, "op") == Some("delete")).filter_map(|c| crate::tools::arg(c, "path")).map(|p| p.trim_start_matches("./").to_string()).collect())
-                    .unwrap_or_default();
-                for path in paths {
-                    if let Some(why) = protected.specification_refusal(path, deleted.contains(path)) {
-                        return Err(format!(
-                            "{REFUSAL} the specification context changes only .pi specification sources, and {why}. Express the behaviour in the specification, then call {TRANSITION}."
-                        ));
-                    }
-                }
-                Ok(())
-            }
-            Context::Review => Err(format!("{REFUSAL} the reviewer does not change files.")),
-            Context::Implementation => {
-                let Some(protected) = self.spec.protected.clone() else { return Ok(()) };
-                if let Some(path) = paths.iter().find(|p| protected.guards(p)) {
-                    return Err(format!("{REFUSAL} {path} belongs to the specification, which the implementation cannot change. If it must change, call {RETURN} with the problem."));
-                }
-                let now = protected.state();
-                if let Some(active) = self.workflow.active.as_mut() {
-                    let changed = crate::workflow::differ(&active.handoff.state, &now);
-                    if !changed.is_empty() {
-                        let why = format!("the specification changed during the implementation ({}), so the task is out of date and the edit did not run.", changed.join(", "));
-                        active.progress.invalidated = Some(changed);
-                        return Err(format!("{REFUSAL} {why}"));
-                    }
-                }
-                Ok(())
-            }
+        let Some(protected) = &self.spec.protected else {
+            return Err(format!("{REFUSAL} this directory has no Piton specification, so nothing can change here."));
+        };
+        let deleted: Vec<String> = input
+            .get("changes")
+            .and_then(Value::as_array)
+            .map(|changes| changes.iter().filter(|c| crate::tools::arg(c, "op") == Some("delete")).filter_map(|c| crate::tools::arg(c, "path")).map(|p| p.trim_start_matches("./").to_string()).collect())
+            .unwrap_or_default();
+        match paths.iter().find_map(|path| protected.specification_refusal(path, deleted.contains(path))) {
+            None => Ok(()),
+            Some(why) => Err(format!("{REFUSAL} you change only .pi specification sources, and {why}. Express the behaviour in the specification. The user gives it to a coding agent with /build.")),
         }
     }
 
@@ -122,9 +97,7 @@ impl Agent {
             first_event_ms: None,
             cost: crate::usage::cost(&response.usage, model.pricing.as_ref()),
             role: Some("permission review".into()),
-            handoff: None,
         };
-        let record = self.tag(record);
         self.ledger.push(record.clone());
         self.save(Entry::Usage { record });
         let text = response.message.text();
@@ -147,28 +120,16 @@ impl Agent {
         if let Some(refused) = self.repeated_call(name, input) {
             return Err(refused);
         }
-        // piton: Chat.specificationFirst
-        // Each context has its own tools. The check is in the dispatch, not
-        // only in the tool definitions that the model gets.
+        // piton: AuthoringWorkflow.author
+        // The check of the tools is in the dispatch, not only in the tool
+        // definitions that the model gets.
         if self.config.harness.tools_off.iter().any(|t| t == name) {
             self.event("context_refusal", json!({"tool": name, "reason": "tools_off"}));
             return Err(self.keep_draft(name, input, ToolOutput::error(format!("{name} refused"), format!("{} {name} is not available in this session; the profile takes it away.", crate::workflow::REFUSAL))));
         }
-        if self.spec_first() && !self.workflow.context().tools().contains(&name) {
-            let context = self.workflow.context().label();
-            self.event("context_refusal", json!({"tool": name, "context": context}));
-            return Err(self.keep_draft(name, input, ToolOutput::error(format!("{name} refused"), format!("{} {name} is not a tool of the {context} context.", crate::workflow::REFUSAL))));
-        }
-        // The implementation context cannot read the conversation.
-        if self.workflow.implementing() {
-            if let Some(protected) = &self.spec.protected {
-                let path = ["path", "file"].iter().find_map(|key| crate::tools::arg(input, key));
-                if let Some(path) = path.filter(|path| protected.hides(path)) {
-                    self.event("context_refusal", json!({"tool": name, "path": path}));
-                    let why = format!("{} {path} holds the conversation of the specification context. The task is the specification.", crate::workflow::REFUSAL);
-                    return Err(ToolOutput::error(format!("{name} refused"), why));
-                }
-            }
+        if self.spec_first() && !crate::workflow::SPECIFICATION_TOOLS.contains(&name) {
+            self.event("context_refusal", json!({"tool": name}));
+            return Err(self.keep_draft(name, input, ToolOutput::error(format!("{name} refused"), format!("{} {name} is not a tool of the specification author.", crate::workflow::REFUSAL))));
         }
         let Some(tool) = self.registry.get(name) else {
             return Err(self.keep_draft(name, input, ToolOutput::error(name, format!("there is no tool `{name}`"))));
@@ -181,39 +142,9 @@ impl Agent {
         // piton: InstructionLibrary.tools
         // A context without process has no background processes, also when
         // a model sends the argument that its schema does not name.
-        if name == "run" && input.get("background").and_then(Value::as_bool) == Some(true) && !self.tool_specs_for(self.workflow.context()).iter().any(|s| s.name == "process") {
-            self.event("brief_refusal", json!({"action": action.describe(), "reason": "background without process"}));
+        if name == "run" && input.get("background").and_then(Value::as_bool) == Some(true) && !self.tool_specs().iter().any(|s| s.name == "process") {
+            self.event("context_refusal", json!({"action": action.describe(), "reason": "background without process"}));
             return Err(ToolOutput::error("run refused", "Not permitted in this context: a background process needs the process tool, which this context does not have. Run the command in the foreground, or name it as a check that you could not run."));
-        }
-        // piton: ExecutionBrief.enforcement
-        // The brief and the review context restrict before the permission
-        // check. They never permit more than the policy.
-        if self.spec_first() && self.workflow.implementing() {
-            let reviewing = self.workflow.reviewing();
-            let refusal = match &action {
-                Action::Run { command } => {
-                    let checking = crate::checks::is_check_in(command, &self.ctx.checks);
-                    // piton: IndependentReview.permissions
-                    // Only a confinement prevents a write. A comparison after
-                    // the command only detects it.
-                    if reviewing && self.review_confinement().is_none() {
-                        Some("the reviewer runs commands only where the project is read-only, and this machine has no such confinement (bubblewrap). Review with the read tools and the recorded checks, and name the checks that you could not run".to_string())
-                    } else if reviewing && !checking {
-                        Some("the reviewer runs only check commands (builds, tests, lints); it reads the code with the read tools".to_string())
-                    } else if reviewing && crate::permissions::is_compound(command.trim()) {
-                        Some("the reviewer runs one check command at a time, without other commands around it".to_string())
-                    } else {
-                        self.workflow.brief.as_ref().and_then(|b| b.refuse_command(command, &self.ctx.checks))
-                    }
-                }
-                Action::Edit { .. } if reviewing => Some("the reviewer does not change files".to_string()),
-                Action::Edit { paths, .. } => self.workflow.brief.as_ref().and_then(|b| paths.iter().find_map(|p| b.refuse_path(p))),
-                _ => None,
-            };
-            if let Some(why) = refusal {
-                self.event("brief_refusal", json!({"action": action.describe(), "reason": why}));
-                return Err(ToolOutput::error(format!("{name} refused"), format!("Not permitted in this operation: {why}.")));
-            }
         }
         // The check of the context runs before the permission question: a
         // refused call needs no answer of the user.
@@ -221,23 +152,6 @@ impl Agent {
             if let Err(why) = self.context_check(&action, input) {
                 self.event("context_refusal", json!({"action": action.describe(), "reason": why}));
                 return Err(ToolOutput::error(format!("{name} refused"), why));
-            }
-        }
-        // piton: IndependentReview.context
-        // The harness keeps the text of each implementation file before its
-        // first edit. The reviewer gets the exact differences from it.
-        if let (Action::Edit { paths, .. }, Some(active)) = (&action, self.workflow.active.as_mut()) {
-            for path in paths {
-                if !active.originals.contains_key(path) {
-                    let file = self.ctx.root.join(path);
-                    let text = match std::fs::metadata(&file) {
-                        Ok(meta) if meta.len() <= 2_000_000 => std::fs::read(&file).ok().map(|b| String::from_utf8_lossy(&b).into_owned()),
-                        _ => None,
-                    };
-                    if text.is_some() || !file.exists() {
-                        active.originals.insert(path.clone(), text);
-                    }
-                }
             }
         }
         // The user can answer with a mode. The harness then decides the
@@ -252,7 +166,7 @@ impl Agent {
                 // piton: Chat.permissions
                 // Auto mode runs a command that its check does not know. A
                 // confinement keeps it from lasting harm outside the project.
-                Decision::Review(why) if matches!(action, Action::Run { .. }) && crate::tools::shell::Confinement::auto(&self.ctx.root, None).is_some() => {
+                Decision::Review(why) if matches!(action, Action::Run { .. }) && crate::tools::shell::Confinement::auto(&self.ctx.root).is_some() => {
                     let command = match &action {
                         Action::Run { command } => command.clone(),
                         _ => String::new(),
@@ -281,12 +195,7 @@ impl Agent {
                     _ => Some(why),
                 },
             };
-            let asked = std::time::Instant::now();
             let answered = approver.ask(&action, reason.as_deref()).await;
-            // piton: ExecutionRecord.end
-            if let Some(active) = self.workflow.active.as_mut() {
-                active.progress.metrics.permission_wait_ms += asked.elapsed().as_millis() as u64;
-            }
             match answered {
                 // The same mode again cannot change the decision; it would
                 // ask for ever. It counts as a denial.

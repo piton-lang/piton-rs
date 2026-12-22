@@ -18,7 +18,7 @@ export domain-guidance HistoricalStyle:
         theme declaration all of the appearance, and let each screen refer to
         the roles of the theme. Keep modern behaviour where the old system was
         worse. Draw new icons, and do not copy logos or artwork.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [retro style, retro look, look retro, feel retro, make it retro, vintage interface, retro interface, operating system style]
     see: [@{VisualDirection}, @{ColorRoles}, @{TypographySystem}, @{AccessibilityBasics}]
     identify:

@@ -32,16 +32,24 @@ pub struct Options {
     pub approve: bool,
     /// Print each event as one JSON line, not text.
     pub json: bool,
-    /// The user ended the work: only the final accounting runs.
-    pub report: bool,
 }
 
 pub async fn run(agent: &mut Agent, prompt: &str, options: &Options) -> i32 {
     // A denial must not tell the model to ask a person who is not there.
     agent.approval.interactive = options.approve;
-    // piton: ImplementationLifecycle.completionBoundary
-    if options.report {
-        agent.end_work();
+    // piton: ImplementationLifecycle.state
+    // The offer of git init is a question. Here it gets the fixed answer of
+    // --approve; without it the run answers and writes nothing.
+    if !agent.history.repository && crate::setup::offers_git_init(&agent.ctx.root.clone()) {
+        let text = match options.approve {
+            true => crate::setup::init_repository(agent).unwrap_or_else(|why| why),
+            false => "No git repository here: --approve starts one with git init.".to_string(),
+        };
+        if options.json {
+            println!("{}", serde_json::json!({"type": "notice", "text": text}));
+        } else {
+            eprintln!("{text}");
+        }
     }
     let cancel = Cancel::new();
     {
@@ -58,20 +66,12 @@ pub async fn run(agent: &mut Agent, prompt: &str, options: &Options) -> i32 {
         let mut stdout = std::io::stdout();
         let mut stderr = std::io::stderr();
         let mut in_text = false;
-        // The text of the implementation context is not the answer to the
-        // user. It goes to stderr.
-        let mut implementing = false;
         while let Some(event) = receiver.recv().await {
             if json {
                 let _ = writeln!(stdout, "{}", event_json(&event));
                 continue;
             }
             match event {
-                AgentEvent::Text(text) if implementing => {
-                    for line in text.lines() {
-                        let _ = writeln!(stderr, "  │ {line}");
-                    }
-                }
                 AgentEvent::Text(text) => {
                     let _ = write!(stdout, "{text}");
                     let _ = stdout.flush();
@@ -101,11 +101,7 @@ pub async fn run(agent: &mut Agent, prompt: &str, options: &Options) -> i32 {
                     let _ = writeln!(stderr, "{text}");
                 }
                 AgentEvent::Phase(phase) => {
-                    implementing = phase != crate::workflow::Context::Specification.label();
                     let _ = writeln!(stderr, "◆ {phase}");
-                }
-                AgentEvent::Workflow(text) => {
-                    let _ = writeln!(stderr, "◇ {text}");
                 }
                 AgentEvent::Status(text) => {
                     let _ = writeln!(stderr, "status: {text}");
@@ -182,10 +178,7 @@ pub(crate) fn event_json(event: &AgentEvent) -> serde_json::Value {
         AgentEvent::Renewed(report) => json!({"type": "renewed", "report": report}),
         AgentEvent::Notice(text) => json!({"type": "notice", "text": text}),
         AgentEvent::Phase(phase) => json!({"type": "phase", "phase": phase}),
-        AgentEvent::Workflow(text) => json!({"type": "workflow", "text": text}),
         AgentEvent::Status(text) => json!({"type": "status", "text": text}),
-        AgentEvent::Handoff(scope) => json!({"type": "handoff", "scope": scope}),
-        AgentEvent::HandoffDone(result) => json!({"type": "handoff_done", "result": result}),
         AgentEvent::Steered(messages) => json!({"type": "steered", "messages": messages}),
         AgentEvent::Formatted(files) => json!({"type": "formatted", "files": files.iter().map(|f| &f.path).collect::<Vec<_>>()}),
         AgentEvent::Context => json!({"type": "context"}),

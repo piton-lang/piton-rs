@@ -11,7 +11,7 @@ export practice AppleLisa:
         Use pure black and white with a dotted grey desktop. Put objects of an
         office on the desktop, not programs. Give window titles a black tag with
         short vertical bars at each side.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [apple lisa, lisa office]
     structure:
         - The menu bar is at the top of the screen. Tools and disks stand in a

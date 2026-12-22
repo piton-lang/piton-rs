@@ -37,8 +37,9 @@ impl App {
         }
         if rest == "done" {
             let (root, sender, shared) = (self.shared.root.clone(), self.channels.background.clone(), self.shared.ctx.import.clone());
+            let timeout = std::time::Duration::from_secs(self.shared.config.limits.command_timeout.max(1));
             tokio::task::spawn_blocking(move || {
-                let result = handover::complete(&root);
+                let result = handover::complete(&root, timeout);
                 // piton: CodeComparison.handoff
                 shared.settle_differences(&root);
                 let _ = sender.send(Background::Recorded(result));
@@ -47,6 +48,11 @@ impl App {
         }
         if self.turn.busy.is_some() {
             self.info("The author still works on the specification. Build when the turn ends, or press Esc to interrupt it.");
+            return;
+        }
+        // piton: ImplementationLifecycle.state
+        if !piton_chat_core::history::repository(&self.shared.root) {
+            self.info("A build needs a git repository, because its record and its code go into a commit. git init starts one.");
             return;
         }
         self.dialogs.overlay = Some(Overlay::Busy(overlay::Busy { title: READING.into(), text: "Reading the specification".into(), since: std::time::Instant::now() }));
@@ -112,7 +118,9 @@ impl App {
             }
             "file" => {
                 let path = self.shared.root.join(handover::FILE);
-                let written = std::fs::create_dir_all(path.parent().unwrap_or(&self.shared.root)).and_then(|_| std::fs::write(&path, &prompt));
+                // piton: ImplementationLifecycle.state
+                // Git ignores the directory of the files of this computer.
+                let written = piton_chat_core::ledger::chat_dir(&self.shared.root).and_then(|_| std::fs::write(&path, &prompt));
                 if let Err(error) = written {
                     return self.error(format!("{}: {error}", handover::FILE));
                 }
@@ -165,10 +173,17 @@ impl App {
         self.dialogs.overlay = Some(Overlay::Picker(picker));
     }
 
-    pub(super) fn recorded(&mut self, result: Result<usize, String>) {
+    pub(super) fn recorded(&mut self, result: Result<handover::Recorded, String>) {
         match result {
-            Ok(0) => self.info("Recorded as built. Nothing waits."),
-            Ok(left) => self.info(format!("Recorded as built. {} changed since then and still wait{}; /build gives them.", super::text::plural(left, "declaration"), if left == 1 { "s" } else { "" })),
+            Ok(recorded) => {
+                match recorded.left {
+                    0 => self.info("Recorded as built. Nothing waits."),
+                    left => self.info(format!("Recorded as built. {} changed since then and still wait{}; /build gives them.", super::text::plural(left, "declaration"), if left == 1 { "s" } else { "" })),
+                }
+                if let Some(commit) = recorded.commit {
+                    self.info(commit);
+                }
+            }
             Err(why) => self.error(why),
         }
     }

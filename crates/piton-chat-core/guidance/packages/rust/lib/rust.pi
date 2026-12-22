@@ -12,12 +12,12 @@ from ./performance import
     RustHotPaths,
     RustMeasurement,
     RustSharedData
-from ./review import RustChecks, RustReview
+from ./review import RustChecks
 
 // The entry point of the Rust package. Every request of a Rust project carries it.
 export language-guidance Rust:
     discipline: RustEngineering
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [rust, idiomatic rust]
     summary:
         Idiomatic Rust in this project: ownership, types, errors, focused cargo
@@ -43,7 +43,6 @@ export language-guidance Rust:
         - @{UnsafeChanges}
         - @{RustSharedData}
         - @{RustMeasurement}
-        - @{RustReview}
     practice:
         Follow the edition, toolchain, lints and error style that the crate
         already uses. When the compiler rejects a borrow, read which two uses

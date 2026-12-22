@@ -11,7 +11,7 @@ export practice Windows95:
         Make all surfaces silver and give each control a bevel of two lines,
         light at the top left. The active title is navy with bold text at the
         left. Put the taskbar with the Start button and a clock at the bottom.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [windows 95, windows 98, win95, win98, windows 9x]
     structure:
         - The taskbar has the Start button at the left, one button for each

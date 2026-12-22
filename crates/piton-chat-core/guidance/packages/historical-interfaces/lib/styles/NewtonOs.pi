@@ -11,7 +11,7 @@ export practice NewtonOs:
         Use black ink on a paper ground and no grey surfaces. Content is a page
         with dotted lines. Tools are small outlined shapes at the bottom edge,
         and choices come as small slips above the page.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [newton os, apple newton, messagepad]
     structure:
         - One application fills the screen in portrait format. A row of icons

@@ -89,7 +89,7 @@ pub fn file_path() -> PathBuf {
 }
 
 /// True when the system keyring can store a key.
-// piton: Chat.credentials
+// piton: ChatProviders.credentials
 pub fn keyring_available() -> bool {
     static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *AVAILABLE.get_or_init(|| {
@@ -306,7 +306,7 @@ pub fn remove(name: &str) -> Result<(), String> {
 /// Keeps a key in a store and removes the other copies of the provider.
 /// A failure to remove an old copy does not stop the save. The result then
 /// holds a warning. A session key does not remove the stored copies.
-// piton: Chat.credentials
+// piton: ChatProviders.credentials
 pub fn replace(name: &str, provider: &ProviderConfig, key: &str, target: Target) -> Result<Option<String>, String> {
     let warning = match target {
         Target::Session => None,

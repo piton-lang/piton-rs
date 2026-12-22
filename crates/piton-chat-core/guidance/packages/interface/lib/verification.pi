@@ -1,6 +1,5 @@
 use @piton/guidance
-from ./access import AccessibilityBasics
-from ./interaction import EditableRowsReview, KeyboardFocus
+from ./interaction import KeyboardFocus
 from ./states import
     MotionDesign,
     ResponsiveLayout,
@@ -19,9 +18,9 @@ export verification-guidance VisualVerification:
         and trigger one failure and its recovery. A saved screenshot is not a
         seen one, so claim a visual result only for an image you looked at, and
         in a headless session name the visual claims that remain unobserved.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [screenshot, screenshots, pixel, pixels, visual, visually, rendering, rendered]
-    see: [@{VisualCheckProcedure}, @{MotionEvidence}, @{InterfaceReview}]
+    see: [@{VisualCheckProcedure}, @{MotionEvidence}]
     text:
         Judge the interface by what it renders, not by the code that should
         render it. Capture the normal state and the state most likely to break:
@@ -51,7 +50,7 @@ export practice VisualCheckProcedure:
         a diff before updating the reference. Without images, use layout dumps
         or the accessibility tree, and never describe the appearance as
         verified.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [screenshot, screenshots, headless, snapshot, golden]
     see: [@{VisualVerification}, @{StateCatalogue}, @{ResponsiveLayout}, @{KeyboardFocus}]
     text:
@@ -104,9 +103,9 @@ export practice MotionEvidence:
         operations. Also check a second trigger, reduced motion, and that the
         final state does not wait for the animation. After source inspection
         alone, state which visual claim remains unobserved.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [animation, animations, ripple, frames, keyframe, transition, flicker]
-    see: [@{MotionDesign}, @{VisualVerification}, @{InterfaceReview}]
+    see: [@{MotionDesign}, @{VisualVerification}]
     text:
         Choose an observation that tells the specified effect apart from the
         likely wrong one. When the specification asks for a ripple that is a
@@ -135,50 +134,6 @@ export practice MotionEvidence:
         which visual claim remains unobserved. Do not add a permanent testing
         requirement merely to close that gap.
 
-export practice InterfaceReview:
-    discipline: InterfaceEvidence
-    summary:
-        Reviewing interface work against the specification: discriminating
-        checks, evidence by state and input, approving clean work, and not
-        reporting design preferences as defects.
-    brief:
-        Review against the specification, then the request, with checks that
-        separate correct from plausible, such as duplicate names for identity, a
-        throttled network for pending states, a mid-effect frame for motion and
-        the keyboard alone for focus. Report a defect only for a broken
-        requirement, lost work, misleading state, blocked keyboard or assistive
-        use, or a regression, with reproduction steps. Taste is not a defect.
-        Approve clean work plainly and say which claims rest on source alone.
-    roles: [reviewer]
-    words: [review, reviewing, ux, usability]
-    see: [@{VisualVerification}, @{MotionEvidence}, @{EditableRowsReview}, @{AccessibilityBasics}]
-    text:
-        Review against the specification and the request, in that order. For
-        each requirement that concerns the interface, find the evidence that
-        could fail if the work were wrong. A screenshot of the default state
-        confirms layout; it says nothing about a reorder, a failure or a
-        keyboard path. Pick the check that separates correct from plausible:
-        duplicate names for identity, a throttled network for pending states, a
-        mid-effect frame for motion, the keyboard alone for focus.
-
-        Report a defect when the work breaks a stated requirement, loses user
-        work, misleads the user about state, blocks keyboard or assistive
-        technology use where the project supports it, or regresses behaviour
-        that existed. Give the reproduction: the starting state, the steps and
-        what happened against what was specified.
-
-        A different spacing, color or wording that you would have chosen is not
-        a defect. Mention it as a suggestion only when it serves the stated
-        goal, and label it as optional. Guidance entries are advice: a pattern
-        from this library that the work does not follow is a finding only if it
-        causes one of the problems above.
-
-        When the evidence covers the requirements and you found no defect,
-        approve plainly. Do not invent concerns to appear thorough, and do not
-        require tests or screenshots that the specification and the brief do not
-        ask for. When you could not run or see the interface, say which claims
-        you checked in source and which remain unobserved.
-
 export practice LookAgainstTheme:
     discipline: InterfaceEvidence
     summary:
@@ -193,7 +148,7 @@ export practice LookAgainstTheme:
         the contrast of text, and measure gaps and alignment from the edges.
         Report what you measured and what nobody has seen. Stop when the list
         passes, not when it compiles.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [theme, look, appearance, styling, visual design, beautiful, screenshot, pixel, skeuomorphic, hardware look, palette, colours, colors]
     see: [@{VisualCheckProcedure}, @{StateCatalogue}]
     steps:

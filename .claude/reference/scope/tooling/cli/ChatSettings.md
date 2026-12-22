@@ -24,7 +24,7 @@ Advanced: the log of requests, the configuration file in the editor, and the not
 ## Selection
 
 - The window shows only what a user changes in ordinary work. Each other setting is for the file, and shows under Advanced only while the file has it, so that the user can see it and remove it.
-- A setting that only serves commands or an implementation does not show while neither is available.
+- A setting that only serves commands does not show while the agent has no command tool.
 
 ## Changes
 

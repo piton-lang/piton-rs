@@ -26,8 +26,6 @@ pub struct Options {
     pub demo: bool,
     /// The harness profile. `None` uses the profile of the configuration.
     pub profile: Option<String>,
-    /// Start in spec-only mode.
-    pub spec_only: Option<bool>,
     /// Use and keep the permission mode of the directory. Only the interface
     /// does this.
     pub remember_mode: bool,
@@ -95,13 +93,30 @@ pub fn tool_context(root: &Path, config: &Config) -> ToolContext {
     ctx
 }
 
+/// The note of a start outside a git repository.
+pub const NO_REPOSITORY: &str = "This directory is not in a git repository. Piton Chat keeps its work in git, so until a repository exists it answers questions and writes nothing.";
+
+/// True when the start can offer git init here: not in the home directory
+/// and not at the root of the file system.
+// piton: ImplementationLifecycle.state
+pub fn offers_git_init(root: &Path) -> bool {
+    root.parent().is_some() && std::env::var_os("HOME").is_none_or(|home| Path::new(&home) != root) && !crate::history::repository(root)
+}
+
+/// Starts a git repository for the session, at the request of the user.
+pub fn init_repository(agent: &mut Agent) -> Result<String, String> {
+    crate::history::init(&agent.ctx.root)?;
+    agent.history.repository = true;
+    Ok(format!("Started a git repository in {}. Each round that changes files ends with a commit.", agent.ctx.root.display()))
+}
+
 /// Builds the agent. `provider` replaces the configured provider, for tests
 /// and `--mock`.
 pub fn start(options: &Options, provider: Option<Arc<dyn Provider>>) -> Result<(Agent, Vec<String>), String> {
     let root = options.root.canonicalize().unwrap_or_else(|_| options.root.clone());
     let mut config = Config::load_with(&root, &crate::config::Overrides { profile: options.profile.clone() })?;
     let mut notes = std::mem::take(&mut config.notes);
-    // piton: Chat.specificationFirst.mandatory
+    // piton: AuthoringWorkflow.mandatory
     // The first change writes the specbase. The start writes nothing.
     let blank = config.harness.spec_first && !options.demo && crate::workflow::new_specbase(&root).is_some();
     if blank {
@@ -126,7 +141,6 @@ pub fn start(options: &Options, provider: Option<Arc<dyn Provider>>) -> Result<(
         );
         config.model = "demo".into();
         config.harness.brief = false;
-        config.harness.strategies = false;
         provider = Some(provider.unwrap_or_else(|| Arc::new(crate::provider::mock::Demo)));
         notes.push("offline demo: no model sees your messages. Try !read <path>, !run <command> or !write <path> <text>.".into());
     }
@@ -179,8 +193,10 @@ pub fn start(options: &Options, provider: Option<Arc<dyn Provider>>) -> Result<(
         },
     };
     let mut ctx = tool_context(&root, &config);
-    if blank && ctx.piton.is_none() {
-        ctx.piton = Some(Arc::new(piton_dev::tools::Tools::new(&root)));
+    // The specification of a directory above is not the one of this project.
+    // piton: AuthoringWorkflow.mandatory
+    if blank {
+        ctx.piton = Some(Arc::new(piton_dev::tools::Tools::of(piton_dev::Workspace::at(&root))));
     }
     let ctx = Arc::new(ctx);
     let secrets = ctx.secret_values.clone();
@@ -190,11 +206,8 @@ pub fn start(options: &Options, provider: Option<Arc<dyn Provider>>) -> Result<(
         crate::tree::warm(&agent.ctx);
     }
     agent.spec.blank = blank;
-    // piton: SpecificationOnlyMode.availability
-    agent.spec.implementation = crate::workflow::IMPLEMENTATION;
     agent.window.asks_window = !options.demo && !given;
     agent.approval.mode_file = remembers.then(|| mode_file(&root));
-    let new = resumed.is_none();
     match resumed {
         Some((path, loaded)) => {
             notes.push(format!("resumed session {} ({} messages)", loaded.id, loaded.conversation.messages.len()));
@@ -211,32 +224,21 @@ pub fn start(options: &Options, provider: Option<Arc<dyn Provider>>) -> Result<(
         },
         None => {}
     }
-    // piton: SpecificationOnlyMode.control
-    // A new session starts in the mode. A resumed one keeps its own choice.
-    match options.spec_only {
-        Some(on) => agent.set_spec_only(on)?,
-        None if agent.spec_first() && (new || !agent.spec.implementation) => agent.set_spec_only(true)?,
-        None => {}
-    }
     notes.extend(agent.settings.warnings.iter().cloned());
     notes.extend(agent.ctx.library().warnings.iter().map(|w| format!("guidance: {w}")));
     // piton: ImplementationLifecycle.state
-    // The user sees at the start what waits for implementation.
-    let state = agent.ctx.piton.clone().map(|tools| (tools, crate::ledger::Ledger::load(&agent.ctx.root)));
-    if let Some((_, Err(fault))) = &state {
-        notes.push(fault.clone());
+    // The user hears about a fault of the state at the start.
+    if let (Some(_), Err(fault)) = (&agent.ctx.piton, crate::ledger::Ledger::load(&agent.ctx.root)) {
+        notes.push(fault);
     }
     // piton: Build.entry
     // A project without its entry is broken. The user hears it at the start.
-    let broken = state.as_ref().filter(|_| !blank).and_then(|(tools, _)| tools.health().1.missing_entry);
-    notes.extend(broken.iter().cloned());
-    if let Some((tools, Ok(Some(ledger)))) = state.filter(|_| broken.is_none() && !blank) {
-        let open = ledger.obligations(&tools.snapshot());
-        if !open.is_empty() && !agent.spec_only {
-            let names: Vec<&str> = open.iter().take(6).map(|o| crate::ledger::short(&o.key)).collect();
-            let more = if open.len() > 6 { format!(" and {} more", open.len() - 6) } else { String::new() };
-            notes.push(format!("{} specification change{} wait for implementation: {}{more}. Ask to continue, or /outstanding for details.", open.len(), if open.len() == 1 { "" } else { "s" }, names.join(", ")));
-        }
+    notes.extend(agent.ctx.piton.as_ref().filter(|_| !blank).and_then(|tools| tools.health().1.missing_entry));
+    // piton: ImplementationLifecycle.state
+    // Without a git repository the session answers questions and writes
+    // nothing. The interface offers git init; a run without it says how.
+    if !agent.history.repository {
+        notes.push(NO_REPOSITORY.into());
     }
     // piton: GuidancePackages.recommendation
     // Only the inspector lists the recommended packages. The conversation

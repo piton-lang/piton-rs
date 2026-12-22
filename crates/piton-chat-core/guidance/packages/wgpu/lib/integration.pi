@@ -8,57 +8,50 @@ export practice EguiWgpuRendering:
     discipline: WgpuDevelopment
     summary:
         Custom wgpu rendering in an eframe and egui application: paint
-        callbacks, shared resources, offscreen passes, the backdrop of a
-        panel, scaling and resizing.
+        callbacks, shared resources, offscreen passes, the backdrop of a panel,
+        scaling and resizing.
     brief:
-        Create pipelines once from the wgpu render state of the creation
-        context and keep them in the callback resources of the renderer. A
-        paint callback prepares before egui's render pass, where it can encode
-        offscreen passes, and paints inside that pass, where it cannot read
-        the target that it draws into. Render the backdrop into a texture
-        first, and convert the rect from points to physical pixels.
-    roles: [implementer, reviewer]
+        Create pipelines once from the wgpu render state of the creation context
+        and keep them in the callback resources of the renderer. A paint
+        callback prepares before egui's render pass, where it can encode
+        offscreen passes, and paints inside that pass, where it cannot read the
+        target that it draws into. Render the backdrop into a texture first, and
+        convert the rect from points to physical pixels.
+    roles: [implementer]
     dependencies: [egui-wgpu]
     words: [paint callback, egui_wgpu, egui-wgpu, custom shader, callback resources, offscreen, backdrop]
     specializes: [@{BackdropMaterial}]
     verifiedBy: [@{GraphicsVerification}]
     see: [@{BackdropMaterial}]
     integration:
-        - With the wgpu renderer, the creation context of eframe gives the
-            wgpu render state: the device, the queue, the target format and
-            the renderer. Create pipelines, bind group layouts and samplers
-            there once, and store them in the callback resources of the
-            renderer.
-        - Each frame, a paint callback with a rect in points carries the
-            values of that frame. Its prepare step runs before the render pass
-            of egui. Write uniforms there, and encode offscreen passes with
-            the encoder that it receives. Its paint step draws into egui's render
-            pass, in the order of the shapes, with a viewport and a clip rect.
-        - The paint step cannot read the target that it draws into. The
-            backdrop of a panel must exist as a texture before that pass:
-            render the background into an offscreen texture in prepare, draw
-            that texture to the window, and let the panel sample it. Widgets
-            that egui paints under the panel are not in that texture.
-        - The paint information gives the viewport and the clip rect in
-            physical pixels, with the pixels per point and the screen size in
-            pixels. Convert once, and size offscreen targets in physical
-            pixels.
+        - With the wgpu renderer, the creation context of eframe gives the wgpu
+            render state: the device, the queue, the target format and the
+            renderer. Create pipelines, bind group layouts and samplers there
+            once, and store them in the callback resources of the renderer.
+        - Each frame, a paint callback with a rect in points carries the values
+            of that frame. Its prepare step runs before the render pass of egui.
+            Write uniforms there, and encode offscreen passes with the encoder
+            that it receives. Its paint step draws into egui's render pass, in
+            the order of the shapes, with a viewport and a clip rect.
+        - The paint step cannot read the target that it draws into. The backdrop
+            of a panel must exist as a texture before that pass: render the
+            background into an offscreen texture in prepare, draw that texture
+            to the window, and let the panel sample it. Widgets that egui paints
+            under the panel are not in that texture.
+        - The paint information gives the viewport and the clip rect in physical
+            pixels, with the pixels per point and the screen size in pixels.
+            Convert once, and size offscreen targets in physical pixels.
     practice:
         - Read the versions of egui, egui-wgpu and wgpu in Cargo.lock. The
             callback trait and the lifetime of the render pass change between
             releases, so check the signatures in the source or docs of that
             version before you write them.
-        - Recreate offscreen targets and their bind groups when the screen
-            size in pixels changes, and keep them otherwise.
+        - Recreate offscreen targets and their bind groups when the screen size
+            in pixels changes, and keep them otherwise.
         - Keep the order of BackdropMaterial: the background, the blur, the
-            panel material, then the text and controls that egui draws after
-            the callback.
+            panel material, then the text and controls that egui draws after the
+            callback.
         - Drive motion from the time step of the input, and request a repaint
             only while something moves.
         - Turn on wgpu validation while you develop. A callback that fails
             validation can leave the panel blank with no other sign.
-    reviewer:
-        Check that the panel samples a texture of the current frame, that
-        offscreen targets follow a resize and a change of scale factor, and
-        that the text of the panel draws after the material. Ask for the
-        validation output before a conclusion about a blank panel.

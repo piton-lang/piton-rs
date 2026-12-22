@@ -64,24 +64,22 @@ async fn a_topic_is_researched_once_for_a_project() {
         Mock::text(&brief(true, "ONE")),
         Mock::tool("w", "web_fetch", json!({"url": url})),
         Mock::text(&answer("unknown", "", "USE", &url)),
-        Mock::text(&brief(false, "TWO")),
         Mock::text("Written."),
     ];
     let (requests, notices, agent) = turn(&root, ASK, first, |_| {}).await;
-    assert_eq!(requests.len(), 5);
+    assert_eq!(requests.len(), 4);
     // The research sees the topic, and nothing of the message.
     let research = request_text(&requests[1]);
     assert!(research.contains("What makes a thing feel cozy?") && !research.contains("plan my week") && !research.contains("Board"), "{research}");
     let mut tools: Vec<&str> = requests[1].tools.iter().map(|t| t.name.as_str()).collect();
     tools.sort();
     assert_eq!(tools, ["web_fetch", "web_find", "web_search"]);
-    assert!(request_text(&requests[3]).contains("SO-USE"));
-    let author = request_text(&requests[4]);
-    for part in [BRIEFED, "MEANING-TWO", "METHOD-TWO", "WORK:", "SO-USE", &url, "- plan my week", "ASSUMED", "OFFER", "- DataModeling"] {
+    let author = request_text(&requests[3]);
+    for part in [BRIEFED, "MEANING-ONE", "METHOD-ONE", "WORK:", "SO-USE", &url, "- plan my week", "ASSUMED", "OFFER", "- DataModeling"] {
         assert!(author.contains(part), "{part}: {author}");
     }
     assert!(!author.contains("INVENTED") && !author.contains("INVENTED WORDS") && !author.contains("NoSuchEntry"));
-    assert!(notices.iter().any(|n| n.contains("MEANING-TWO") && n.contains(&format!("researched, 1 source, kept in {FILE}"))), "{notices:?}");
+    assert!(notices.iter().any(|n| n.contains("MEANING-ONE") && n.contains(&format!("researched, 1 source, kept in {FILE}"))), "{notices:?}");
     // piton: TopicResearch.interface
     let shown = url.trim_start_matches("http://").to_string();
     assert!(notices.iter().any(|n| n.starts_with("Research · cozy interfaces: looking in the knowledge") || n == "Research · cozy interfaces: nothing in the knowledge is near it"), "{notices:?}");
@@ -95,9 +93,9 @@ async fn a_topic_is_researched_once_for_a_project() {
 
     // Another session of the project has the answer and reads no page.
     let before = loads.load(std::sync::atomic::Ordering::SeqCst);
-    let second = vec![Mock::text(&brief(true, "ONE")), Mock::text(&answer("known", "CozyInterfaces", "USE", "")), Mock::text(&brief(false, "TWO")), Mock::text("Written.")];
+    let second = vec![Mock::text(&brief(true, "ONE")), Mock::text(&answer("known", "CozyInterfaces", "USE", "")), Mock::text("Written.")];
     let (requests, notices, _) = turn(&root, "Give the diary of the cook a cozy look when I plan my week.", second, |_| {}).await;
-    assert_eq!(requests.len(), 4);
+    assert_eq!(requests.len(), 3);
     assert!(request_text(&requests[1]).contains("### CozyInterfaces") && request_text(&requests[1]).contains("SO-USE"));
     assert!(notices.iter().any(|n| n.contains("cozy interfaces: known from CozyInterfaces")), "{notices:?}");
     assert_eq!((loads.load(std::sync::atomic::Ordering::SeqCst), std::fs::read_to_string(root.join(FILE)).unwrap()), (before, held.clone()));
@@ -108,7 +106,6 @@ async fn a_topic_is_researched_once_for_a_project() {
         Mock::text(&brief(true, "ONE")),
         Mock::tool("w", "web_fetch", json!({"url": url})),
         Mock::text(&answer("partial", "CozyInterfaces", "PACE", &url).replace("SO-PACE", &format!("SO-PACE {LONG}"))),
-        Mock::text(&brief(false, "TWO")),
         Mock::text("Written."),
     ];
     let (_, notices, agent) = turn(&root, "Make the reader cozy at night when I plan my week.", third, |_| {}).await;
@@ -136,7 +133,7 @@ async fn the_harness_checks_the_specification_against_the_brief() {
         Mock::text(&gap),
         Mock::text("I settled it."),
     ];
-    let (requests, notices, _) = turn(&root, ASK, steps, |a| a.spec_only = true).await;
+    let (requests, notices, _) = turn(&root, ASK, steps, |_| {}).await;
     assert_eq!(requests.len(), 5, "{notices:?}");
     let check = request_text(&requests[3]);
     assert!(requests[3].tools.is_empty() && check.contains("1. The user said:") && check.contains("plan my week") && check.contains("2. WORK:") && check.contains("Recipes of one person"), "{check}");
@@ -147,11 +144,10 @@ async fn the_harness_checks_the_specification_against_the_brief() {
 #[tokio::test]
 async fn small_and_other_messages_pass_without_a_brief() {
     let root = empty_project("brief-pass");
-    let (requests, notices, _) = turn(&root, "Make the button blue.", vec![Mock::text(r#"{"kind": "clear"}"#), Mock::text("Done.")], |a| a.config.harness.strategies = true).await;
+    let (requests, notices, _) = turn(&root, "Make the button blue.", vec![Mock::text(r#"{"kind": "clear"}"#), Mock::text("Done.")], |_| {}).await;
     assert_eq!((requests.len(), notices.len()), (2, 0), "{notices:?}");
     assert!(!request_text(&requests[1]).contains(BRIEFED));
-    // Without something to choose, no strategies follow.
-    let (requests, _, _) = turn(&root, "What does the board show?", vec![Mock::text(r#"{"kind": "other"}"#), Mock::text("This.")], |a| a.config.harness.strategies = true).await;
+    let (requests, _, _) = turn(&root, "What does the board show?", vec![Mock::text(r#"{"kind": "other"}"#), Mock::text("This.")], |_| {}).await;
     assert_eq!(requests.len(), 2);
     // A failure never stops the work.
     let (requests, notices, _) = turn(&root, ASK, vec![Mock::text("no"), Mock::text("no"), Mock::text("Done.")], |_| {}).await;
@@ -191,13 +187,12 @@ async fn the_choice_of_the_user_decides_what_runs_before_the_author() {
     assert!(Choice::ALL.iter().all(|c| Choice::parse(c.0.as_str()) == Some(c.0) && serde_json::to_value(c.0).unwrap() == c.1));
     let root = empty_project("brief-choice");
     let (requests, _, _) = turn(&root, ASK, vec![Mock::text("Done.")], |a| {
-        a.config.harness.strategies = true;
         a.config.before_writing = Choice::Off;
     })
     .await;
     assert_eq!(requests.len(), 1);
     // Without the web the knowledge still answers a topic.
-    let steps = vec![Mock::text(&brief(true, "ONE")), Mock::text(&answer("known", "IntentAndEmphasis", "USE", "")), Mock::text(&brief(false, "TWO")), Mock::text("Done.")];
+    let steps = vec![Mock::text(&brief(true, "ONE")), Mock::text(&answer("known", "IntentAndEmphasis", "USE", "")), Mock::text("Done.")];
     let (requests, _, _) = turn(&root, "Say what the intent and the emphasis of a cozy app are when I plan my week.", steps, |a| a.config.before_writing = Choice::NoResearch).await;
     assert!(requests[1].tools.is_empty() && request_text(&requests[1]).contains("The web is not available"));
 }
@@ -209,17 +204,14 @@ async fn the_discovery_decides_whether_a_request_needs_the_steps() {
     for kind in ["clear", "solution"] {
         let mut steps = vec![Mock::text(&json!({"kind": kind, "primary": [], "supporting": []}).to_string())];
         if kind == "solution" {
-            steps.extend([Mock::text(&brief(false, "ONE")), Mock::text("no"), Mock::text("no")]);
+            steps.push(Mock::text(&brief(false, "ONE")));
         }
         steps.push(Mock::text("Done."));
         let (mut agent, mock) = asking(&root, "auto", steps);
         agent.config.harness.brief = true;
-        agent.config.harness.strategies = true;
         let _ = run(&mut agent, "Name the button of the recipe form Keep.", Answer::Once).await;
         let requests = mock.requests.lock().unwrap().clone();
-        for step in ["Write the brief that an expert", "Define exactly three"] {
-            assert_eq!(requests.iter().any(|r| r.system.contains(step)), kind == "solution", "{kind}: {step}");
-        }
+        assert_eq!(requests.iter().any(|r| r.system.contains("Write the brief that an expert")), kind == "solution", "{kind}");
     }
 }
 
@@ -268,7 +260,7 @@ async fn the_answer_to_the_question_of_a_brief_starts_no_new_one() {
 #[tokio::test]
 async fn the_lookup_of_a_topic_sees_the_knowledge_of_the_request() {
     let root = empty_project("brief-chosen");
-    let steps = vec![Mock::text(&brief(true, "ONE")), Mock::text(&answer("known", "DataModeling", "USE", "")), Mock::text(&brief(false, "TWO")), Mock::text("Done.")];
+    let steps = vec![Mock::text(&brief(true, "ONE")), Mock::text(&answer("known", "DataModeling", "USE", "")), Mock::text("Done.")];
     let (requests, _, _) = turn(&root, ASK, steps, |a| a.config.before_writing = Choice::NoResearch).await;
     assert!(request_text(&requests[1]).contains("### DataModeling"), "{}", request_text(&requests[1]));
 }

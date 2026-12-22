@@ -30,6 +30,13 @@ impl Workspace {
         Workspace { root, config, cache: Arc::new(ParseCache::default()) }
     }
 
+    /// The project at `root` itself, also when a directory above it has a
+    /// configuration. The project can get its configuration later.
+    pub fn at(root: &Path) -> Workspace {
+        let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        Workspace { config: config::find_config(&root), root, cache: Arc::new(ParseCache::default()) }
+    }
+
     /// True when the project has a configuration or `.pi` files.
     pub fn has_specifications(&self) -> bool {
         self.config.is_some() || !piton_compile::module::sources_up_to(&self.root, 1).is_empty()

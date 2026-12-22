@@ -11,7 +11,7 @@ export practice WindowsLonghorn:
         Join the title bar, the menu and the toolbar in one blue gradient. Use
         pale blue panels, orange links and large header pictures. Put a dark
         blue sidebar with tiles at the right edge of the screen.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [longhorn, windows longhorn, plex theme]
     structure:
         - The sidebar is as high as the screen. It holds a clock, search, quick

@@ -14,7 +14,7 @@ use crate::import::state::{AreaState, DecisionKind, State, Status};
 use crate::ledger::Ledger;
 use crate::permissions::Answer;
 use crate::provider::mock::{Mock, Step};
-use crate::tests::{request_text, run, spec_agent, tool_names};
+use crate::tests::{request_text, run, spec_agent};
 use piton_source::process::Cancel;
 
 const CANCELLATION: &str = "export anchor Cancellation:\n    description:\n        A customer can cancel an order that the kitchen did not accept. An accepted\n        order can be cancelled until 90 seconds after its acceptance, also at\n        second 90.\n    late: An order that is too late to cancel fails with `order ID is too late to cancel`.\n    effect: The status becomes cancelled, then the event `cancelled` goes out with the customer.\n";
@@ -29,6 +29,7 @@ pub(crate) fn takeaway(name: &str) -> PathBuf {
     // A file that nobody committed is evidence, and a secret is not.
     std::fs::write(root.join("NOTES.txt"), "Ask Ida about the printer.\n").unwrap();
     std::fs::write(root.join(".env"), "COURIER_TOKEN=abc\n").unwrap();
+    crate::history::tests::repository_at(&root);
     root.canonicalize().unwrap()
 }
 
@@ -52,7 +53,7 @@ fn application(root: &Path) -> BTreeMap<String, Vec<u8>> {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
             let path = entry.path();
             let name = path.strip_prefix(root).unwrap().to_string_lossy().into_owned();
-            if name == "spec" || name == ".piton" || name == "piton.config.pi" {
+            if name == "spec" || name == ".piton" || name == ".git" || name == "piton.config.pi" {
                 continue;
             }
             if path.is_dir() {
@@ -68,7 +69,11 @@ fn application(root: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 fn open(root: &Path, steps: Vec<Step>) -> (Agent, Arc<Mock>) {
-    crate::workflow::start_project(root);
+    // The start of an import writes the specbase and starts the state from
+    // the empty specification, as start_specification does.
+    if crate::workflow::start_project(root).is_some() && Ledger::load(root).unwrap().is_none() {
+        Ledger::open(root, &Default::default(), true).unwrap().save().unwrap();
+    }
     spec_agent(&root.to_path_buf(), steps)
 }
 
@@ -162,8 +167,6 @@ async fn the_conversation_imports_one_subject_and_never_implements() {
             {"id": "refunds", "title": "Refunds", "responsibility": "Computes what a customer gets back.", "places": ["src/commands.rs#refund"], "later": true}]})),
         update("b", json!({"action": "begin", "area": "cancellation"})),
         write("w", "Cancellation", CANCELLATION),
-        Mock::tool("h", "begin_implementation", json!({"outstanding": ["all"]})),
-        Mock::tool("f", "repair_implementation", json!({"declarations": ["Cancellation"], "defect": "x"})),
         adopt("a1", "cancellation", "Cancellation", CANCEL, None),
         adopt("a2", "cancellation", "Cancellation", CANCEL, Some("the mark `--at`, which the interface of the program holds")),
         Mock::text("Cancellation is in the specification. Refunds are left."),
@@ -181,10 +184,6 @@ async fn the_conversation_imports_one_subject_and_never_implements() {
     let survey = result(&mock, "s");
     assert!(survey.contains("src/main.rs:5 main") && survey.contains("1 that look like secrets") && !survey.contains("COURIER_TOKEN"), "{survey}");
 
-    for id in ["h", "f"] {
-        assert!(result(&mock, id).contains("Handoff refused: this turn imports existing software"), "{}", result(&mock, id));
-    }
-    assert!(agent.workflow.outcomes.is_empty());
     let adopted = result(&mock, "a1");
     assert!(adopted.contains("Adopted in Order cancellation"), "the texts and values of the code are all there: {adopted}");
     assert_eq!(application(&root), before, "the application is as it was");
@@ -199,24 +198,18 @@ async fn the_conversation_imports_one_subject_and_never_implements() {
     std::fs::remove_dir_all(root.join(".piton/import")).unwrap();
     assert!(piton_dev::tools::Tools::new(&root).all_errors().is_empty());
 
-    // An ordinary change implements exactly its own scope.
+    // An ordinary change leaves exactly its own declaration outstanding.
     let changed = CANCELLATION.replace("90", "120");
-    let code = std::fs::read_to_string(root.join("src/policy.rs")).unwrap().replace("= 90", "= 120");
     let steps = vec![
         Mock::tool("r", "read", json!({"path": "spec/Cancellation.pi"})),
         Mock::tool("e", "edit", json!({"changes": [{"op": "write", "path": "spec/Cancellation.pi", "content": changed}]})),
-        Mock::tool("g", "begin_implementation", json!({})),
-        Mock::tool("p", "read", json!({"path": "src/policy.rs"})),
-        Mock::tool("c", "edit", json!({"changes": [{"op": "write", "path": "src/policy.rs", "content": code}]})),
-        Mock::done("The limit is 120 seconds."),
         Mock::text("Done."),
     ];
     let (mut agent, _) = open(&root, steps);
     let (end, _) = run(&mut agent, "Let customers cancel for 120 seconds.", Answer::Once).await;
     assert_eq!(end, TurnEnd::Done);
-    let (handoff, _) = &agent.workflow.outcomes[0];
-    assert_eq!(handoff.changed.iter().map(|(k, s)| (crate::ledger::short(k), s.as_str())).collect::<Vec<_>>(), [("Cancellation", "modified")]);
-    assert!(std::fs::read_to_string(root.join("src/policy.rs")).unwrap().contains("= 120"));
+    assert_eq!(outstanding(&root), ["Cancellation"]);
+    assert_eq!(application(&root), before);
 }
 
 #[tokio::test]
@@ -266,7 +259,6 @@ async fn the_menu_stops_resumes_and_keeps_a_correction() {
     let (end, events) = drive(&mut agent, &cancel).await;
     assert_eq!(end, TurnEnd::Cancelled);
     assert!(events.iter().any(|e| matches!(e, AgentEvent::Notice(t) if t.contains("Import: Refunds (1 of 2 areas adopted)"))));
-    assert!(!tool_names(&mock.requests.lock().unwrap()[0]).iter().any(|t| t == "begin_implementation"), "a run of the menu offers no handoff");
     let now = state(&root);
     assert_eq!((now.status, now.area("cancellation").unwrap().state, now.area("refunds").unwrap().state), (Status::Paused, AreaState::Adopted, AreaState::Analysed));
     drop(agent);

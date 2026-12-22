@@ -22,7 +22,7 @@ export practice VisualHierarchy:
         recede instead of raising the primary. Judge at 100 percent zoom in the
         real window with real data and chrome, and blur a screenshot to confirm
         that the first shape seen is the first read.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [hierarchy, emphasis, prominent, prominence, focal, stands out, what matters, first read]
     see: [@{ScreenPurpose}, @{GroupingAndClutter}, @{TypographySystem}]
     reads:
@@ -75,7 +75,7 @@ export practice AlignmentAndOptics:
         icon padding in the asset instead of with layout offsets. Check with the
         layout overlay or a zoomed screenshot, at a second scale factor and with
         the fallback font.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [misaligned, centering, centred, centered, optical]
     see: [@{GroupingAndClutter}, @{NumbersAndAlignment}]
     edges:
@@ -125,7 +125,7 @@ export practice GroupingAndClutter:
         groups, use boundaries only for real changes of context such as a pane
         that receives keys, and keep the active pane and selection distinct
         without colour.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [cluttered, clutter, noisy, crowded, overwhelming, busy, too busy, chaotic, simplify, messy]
     see: [@{VisualHierarchy}, @{AlignmentAndOptics}, @{GeneratedUiFailures}, @{RestraintRemoveUi}]
     whenBusy:
@@ -176,7 +176,7 @@ export practice TypographySystem:
         truncate per element, truncate paths in the middle and never truncate
         prices, statuses or warnings. Test the font fallback for every script,
         with the main font missing.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [typography, typeface, font, fonts, truncation, truncated, ellipsis]
     see: [@{NumbersAndAlignment}, @{VisualHierarchy}]
     textRoles:
@@ -222,7 +222,7 @@ export practice NumbersAndAlignment:
         left-aligned and kept as entered. Format with the locale at display
         time, never parse a displayed string back, and never mark a negative
         value with red alone.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [tabular, decimals, currency, prices, amounts, digits]
     see: [@{TypographySystem}, @{AlignmentAndOptics}]
     figures:
@@ -274,7 +274,7 @@ export practice ColorRoles:
         Render every combination of states that can occur on one element, pair
         every colour meaning with a second cue such as text, an icon or a shape,
         and verify in greyscale.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [colour, colours, color, colors, hover, selected, color picker, colour picker, swatch, swatches, palette]
     see: [@{ContrastInContext}, @{DenseVsExpressive}]
     jobs:
@@ -333,7 +333,7 @@ export practice ContrastInContext:
         against 4.5 to 1 for normal text and 3 to 1 for large text and control
         indicators on the web. Without a rendering, compute from the tokens and
         report variable backgrounds as unverified.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [contrast, unreadable, illegible, legibility, translucent, overlay]
     see: [@{ColorRoles}, @{ImageryAndAssets}]
     combinations:
@@ -380,7 +380,7 @@ export practice DepthAndEdges:
         above clipping containers so that shadows, focus rings and popovers are
         not cut off. Keep radii concentric and on a small scale, and use one
         icon family that matches the text weight.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [shadow, shadows, elevation, radius, radii, border, borders, clipped]
     see: [@{GroupingAndClutter}, @{ImageryAndAssets}]
     depth:
@@ -430,7 +430,7 @@ export practice ImageryAndAssets:
         the final shape, and fall back to something meaningful such as initials
         instead of a broken-image glyph. Give informative images text
         alternatives and hide decorative ones.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [photo, photos, photography, thumbnail, thumbnails, illustration, crop, cropping]
     see: [@{ContrastInContext}, @{RedesignExisting}]
     purpose:
@@ -483,7 +483,7 @@ export practice GeneratedUiFailures:
         status pills, faint tiny labels, filler copy and excess padding in
         tools. Keep a treatment only when it does a job, such as cards for
         independent objects or equal buttons for truly equal choices.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [bland, templated, overdesigned, cliche, cliched]
     see: [@{GroupingAndClutter}, @{VisualHierarchy}, @{DenseVsExpressive}, @{RestraintRemoveUi}]
     question:

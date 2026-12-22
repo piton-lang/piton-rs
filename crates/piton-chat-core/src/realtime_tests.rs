@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::expertise_tests::{asking, discoveries};
 use crate::guidance::{catalogue, Library, Role, Signals};
-use crate::knowledge_tests::{delivered, empty_project, role_of};
+use crate::knowledge_tests::{delivered, empty_project};
 use crate::permissions::Answer;
 use crate::provider::mock::{Mock, Step};
 use crate::provider::Request;
@@ -121,19 +121,16 @@ async fn sources_come_only_on_request() {
     assert!(sources.contains("https://alextardif.com/TAA.html"), "{sources}");
 }
 
-/// The real requests of a task, its handoff, another subject and unrelated
+/// The real requests of a task, another subject and unrelated
 /// work. The mock gives the choice of the model.
 #[tokio::test]
-async fn requests_follow_the_role_and_the_subject() {
+async fn requests_follow_the_subject() {
     let root = empty_project("rt-flow");
     let spec = "export anchor Street:\n    description: A real-time street scene in the rain at night.\n    reflection: The reflection of the sign changes without a jump during a turn, and a person who walks past leaves no trail.\n";
     let steps = vec![
         choose(&["ReflectionsAndTransparency", "TemporalReconstruction"]),
         Mock::tool("a1", "edit", write("spec/app.pi", spec)),
-        Mock::tool("a2", "begin_implementation", json!({})),
-        Mock::tool("i1", "edit", write("src/main.rs", "// piton: Street\nfn main() {}\n")),
-        Mock::done("Done."),
-        Mock::text("Reported."),
+        Mock::text("Written."),
         choose(&["MultiplayerState"]),
         Mock::text("Noted."),
         choose(&[]),
@@ -143,16 +140,17 @@ async fn requests_follow_the_role_and_the_subject() {
     let _ = run(&mut agent, "In the real-time street scene the wet asphalt loses the sign as I turn, and its reflection leaves a trail.", Answer::Once).await;
     let requests = mock.requests.lock().unwrap().clone();
     dump_requests("rt-flow", &agent, &requests);
-    for role in ["author", "implementer"] {
-        let request = requests.iter().skip(1).find(|r| role_of(r) == role).unwrap_or_else(|| panic!("no {role}"));
+    {
+        let role = "author";
+        let request = &requests[1];
         let d = delivered(request);
         for title in ["Real Time Scenes", "Reflections And Transparency", "Temporal Reconstruction"] {
             assert_eq!(d.entries.iter().filter(|e| *e == title).count(), 1, "{role} {title}: {:?}", d.entries);
         }
         assert!(!d.entries.iter().any(|e| e == "Game Rules And Feel" || e == "Foliage"), "{role}: {:?}", d.entries);
         let text = format!("{}{}", request.system, request_text(request));
-        assert_eq!(text.contains("Start from the resolved declarations, the code and the smallest scene"), role == "implementer", "{role}");
-        assert_eq!(text.contains("State the decisive scene or action of the player"), role == "author", "{role}");
+        assert_eq!(text.contains("Start from the resolved declarations, the code and the smallest scene"), false, "{role}");
+        assert_eq!(text.contains("State the decisive scene or action of the player"), true, "{role}");
         assert!(!text.contains("gpuopen.com"), "{role}: a prompt holds no address");
     }
 

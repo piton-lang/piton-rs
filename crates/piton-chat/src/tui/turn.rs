@@ -24,10 +24,7 @@ pub struct Turn {
     pub last_ledger: usize,
     /// The status of the turn from the harness, for the turn summary.
     pub status: Option<String>,
-    /// The entries that follow belong to the implementer.
-    pub implementing: bool,
-    /// The context that runs: specification, implementation or
-    /// verification.
+    /// What the harness does now, such as specification.
     pub phase: String,
     /// How the last turn ended, when it did not end well.
     pub last_end: Option<(String, Style)>,
@@ -35,7 +32,7 @@ pub struct Turn {
 
 impl Default for Turn {
     fn default() -> Turn {
-        Turn { busy: None, start: (0, 0, Instant::now()), last_ledger: 0, status: None, implementing: false, phase: String::new(), last_end: None }
+        Turn { busy: None, start: (0, 0, Instant::now()), last_ledger: 0, status: None, phase: String::new(), last_end: None }
     }
 }
 
@@ -53,16 +50,8 @@ impl Turn {
         let (first, ledger_start, since) = self.start;
         let mut spec = std::collections::BTreeSet::new();
         let mut code = std::collections::BTreeSet::new();
-        // piton: ImplementationLifecycle.reporting
-        // The counts of a handoff come from its records. Without the
-        // workflow there are none, and the state of the calls counts.
         let (mut passed, mut failed) = (0, 0);
-        let handoffs = transcript.entries.get(first..).unwrap_or(&[]).iter().any(|e| matches!(e.body, Body::Outcome(_)));
         for entry in transcript.entries.get(first..).unwrap_or(&[]) {
-            if let Body::Outcome(result) = &entry.body {
-                passed += result.tally.passed;
-                failed += result.tally.failed;
-            }
             let Body::Tools(tools) = &entry.body else { continue };
             for tool in tools {
                 if tool.state == ToolState::Done {
@@ -75,7 +64,7 @@ impl Turn {
                     }
                 }
                 let command = piton_chat_core::tools::arg(&tool.input, "command").unwrap_or("");
-                if !handoffs && tool.name == "run" && piton_chat_core::workflow::is_check(command) {
+                if tool.name == "run" && piton_chat_core::workflow::is_check(command) {
                     match tool.state {
                         ToolState::Done => passed += 1,
                         ToolState::Failed => failed += 1,

@@ -11,7 +11,7 @@ export practice QnxPhoton:
         Use pale grey surfaces with very fine, soft bevels. Put a narrow shelf
         with grouped launchers and live monitors at the right edge, and a thin
         taskbar at the bottom.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [qnx, photon microgui, qnx photon, qnx neutrino]
     structure:
         - The shelf at the right has groups that fold, such as applications,

@@ -372,15 +372,14 @@ export example FeatureChange:
 export example DefectReport:
     discipline: DefectDiagnosis
     summary:
-        A defect against an unchanged specification goes to
-        repair_implementation.
+        A defect of the code against a correct specification changes no
+        declaration.
     words: [bug, defect, broken, crash]
     explanation:
         The user reports that a task with a blank title appears as an empty row.
         The Task declaration already says that an empty or blank title adds
         nothing. The specification is right and the code is wrong, so the
-        specification does not change. Call repair_implementation with the
-        declaration Task.rules and the defect: adding a task whose title is
-        empty or only spaces creates an empty row; Task.rules says that such a
-        title adds nothing. If the specification said nothing about blank
-        titles, this would be a change of the specification instead.
+        specification does not change. Tell the user that Task.rules already
+        requires it, and that /build gives the specification to a coding agent.
+        If the specification said nothing about blank titles, this would be a
+        change of the specification instead.

@@ -6,7 +6,7 @@ impl Agent {
     /// The estimated tokens of the system prompt and the tool definitions.
     pub fn fixed_tokens(&self) -> u64 {
         let tools: usize = self.tool_specs().iter().map(|t| t.description.len() + t.schema.to_string().len() + t.name.len()).sum();
-        usage::estimate_tokens(self.current_system()) + (tools as u64).div_ceil(4)
+        usage::estimate_tokens(&self.system) + (tools as u64).div_ceil(4)
     }
 
     pub fn estimate(&self) -> u64 {
@@ -16,27 +16,25 @@ impl Agent {
     /// The sizes of the working context of the context that runs.
     // piton: ContextRenewal.budgets
     pub fn budget(&self) -> crate::renewal::Budget {
-        let (_, model, _, _) = self.runtime();
-        crate::renewal::Budget::new(&self.config.limits, model.context_window, model.max_output as u64)
+        crate::renewal::Budget::new(&self.config.limits, self.model.context_window, self.model.max_output as u64)
     }
 
     /// The history rules of the provider of the context that runs.
     // piton: ContextRenewal.protocols
     pub fn history_rules(&self) -> crate::provider::HistoryRules {
-        crate::provider::history_rules(self.runtime().2.protocol())
+        crate::provider::history_rules(self.provider.protocol())
     }
 
-    /// The parameters of a compaction: the target, the recent tokens and
-    /// exchanges that stay, and whether the first message stays.
-    pub(super) fn compaction_plan(&self, deep: bool, local: u64) -> (u64, u64, usize, bool) {
+    /// The parameters of a compaction: the target, and the recent tokens
+    /// and exchanges that stay.
+    pub(super) fn compaction_plan(&self, deep: bool, local: u64) -> (u64, u64, usize) {
         let budget = self.budget();
         // The low-water mark: the working size, or half of the threshold
         // where that is lower, so that much work can follow.
         let target = if deep { budget.low_water().min(local / 2) } else { budget.low_water() };
         let keep_tokens = if deep { target / 8 } else { target / 3 };
         let keep = if deep { 1 } else { self.config.limits.keep_turns.max(1) };
-        // The first message of an implementation or a review is its task.
-        (target, keep_tokens, keep, self.workflow.implementing())
+        (target, keep_tokens, keep)
     }
 
     /// Compacts the context. `force` compacts also below the threshold.
@@ -97,8 +95,8 @@ impl Agent {
                 }
             }
         }
-        let (target, keep_tokens, keep, keep_first) = self.compaction_plan(force || urgent, local);
-        let report = self.conversation.compact_steps(fixed, target, keep_tokens, keep, keep_first, reason, rules, with_summary || urgent);
+        let (target, keep_tokens, keep) = self.compaction_plan(force || urgent, local);
+        let report = self.conversation.compact_steps(fixed, target, keep_tokens, keep, reason, rules, with_summary || urgent);
         let ineffective = report.after_tokens > threshold * 9 / 10;
         self.renewal.last_compaction = Some((report.after_tokens, ineffective));
         // The arguments that left the history stay reachable through recall.
@@ -125,9 +123,9 @@ impl Agent {
         let local = self.conversation.local_estimate(fixed);
         let budget = self.budget();
         let deep = budget.hard > 0 && local >= budget.hard;
-        let (target, keep_tokens, keep, keep_first) = self.compaction_plan(deep, local);
+        let (target, keep_tokens, keep) = self.compaction_plan(deep, local);
         let mut trial = self.conversation.clone();
-        trial.compact_steps(fixed, target, keep_tokens, keep, keep_first, "trial", self.history_rules(), false).after_tokens
+        trial.compact_steps(fixed, target, keep_tokens, keep, "trial", self.history_rules(), false).after_tokens
     }
 
     /// Keeps the context in its budget before a request: a renewal when one
@@ -139,16 +137,13 @@ impl Agent {
         let local = self.conversation.local_estimate(fixed);
         let estimate = self.estimate().max(local);
         let requested = std::mem::take(&mut self.renew_requested);
-        let boundary = self.renewal.boundary.take().filter(|b| match b {
-            crate::renewal::Trigger::Transition(objective) => !self.renewal.renewed_objectives.contains(objective),
-            _ => true,
-        });
+        let resumed = std::mem::take(&mut self.renewal.resumed);
         let over = estimate >= budget.threshold || (budget.hard > 0 && estimate >= budget.hard);
         let situation = crate::renewal::Situation {
             estimate,
             trial: over.then(|| self.trial_compaction()),
             last_renewal: self.conversation.renewals.last().map(|r| r.after_tokens),
-            boundary,
+            resumed,
             requested,
         };
         // piton: ContextRenewal.policy
@@ -167,7 +162,7 @@ impl Agent {
                 Err(why) => {
                     with_summary = true;
                     self.event("renewal_failed", json!(why));
-                    let _ = events.send(AgentEvent::Workflow(format!("the context could not renew ({why}); it continues with compaction")));
+                    let _ = events.send(AgentEvent::Notice(format!("The context could not renew ({why}); it continues with compaction")));
                 }
             }
         }
@@ -186,31 +181,9 @@ impl Agent {
 
     // piton: Chat.context
     /// After a compaction, the next request holds the state of the work
-    /// once: the task, the governing declarations, the brief, the last
-    /// decisive result and the next step.
+    /// once: the task, the last failure and the next step.
     pub(super) fn resume_note(&mut self) {
-        let mut facts = Vec::new();
-        match self.workflow.active.as_ref() {
-            Some(active) => {
-                facts.push(format!("Task: the {} in the first message ({}).", if active.review.is_some() { "review packet" } else { "implementation task" }, active.handoff.summary));
-                let governing: Vec<String> = active
-                    .handoff
-                    .fingerprints
-                    .iter()
-                    .map(|(k, f)| format!("{} @{}", k.rsplit('#').next().unwrap_or(k), f.as_deref().map(|f| &f[..f.len().min(10)]).unwrap_or("removed")))
-                    .collect();
-                if !governing.is_empty() {
-                    facts.push(format!("Governing declarations and revisions: {}.", governing.join(", ")));
-                }
-                if let Some((command, passed)) = active.progress.settlement.results().pop() {
-                    facts.push(format!("Last check: `{command}` {}.", if passed { "passed" } else { "failed" }));
-                }
-            }
-            None => facts.push("Task: the latest request of the user.".into()),
-        }
-        if let Some(brief) = &self.workflow.brief {
-            facts.push(format!("Execution brief: {}.", brief.summary()));
-        }
+        let mut facts = vec!["Task: the latest request of the user.".to_string()];
         let failed = self.conversation.results.values().filter(|r| r.is_error).max_by_key(|r| r.rid.trim_start_matches('r').parse::<u64>().unwrap_or(0));
         if let Some(info) = failed {
             facts.push(format!("Last failure: {} {}.", info.rid, super::dispatch::diagnostic(&info.full)));

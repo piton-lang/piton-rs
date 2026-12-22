@@ -6,29 +6,28 @@ export practice AtomicFileWrites:
     discipline: SoftwareArchitecture
     summary:
         Atomic file replacement: write a temporary file in the same directory
-        and rename it; fsync; recover a truncated or partially written
-        generated file.
-    roles: [implementer, reviewer]
+        and rename it; fsync; recover a truncated or partially written generated
+        file.
+    roles: [implementer]
     words: [atomic, truncated, fsync, corrupted, tempfile, partially]
     situations: [corrupt output, corrupt file, corrupt document, half written, halfway file, crash save, interrupt save, interrupt write]
     rule:
-        A file that another program reads must never be visible half
-        written. Write the new content to a temporary file in the same
-        directory, flush it, and rename it over the target. A reader then sees
-        the old file or the new one. Opening the target and writing into it
-        truncates it first, so an interrupt, a full disk or a panic leaves a
-        short file.
+        A file that another program reads must never be visible half written.
+        Write the new content to a temporary file in the same directory, flush
+        it, and rename it over the target. A reader then sees the old file or
+        the new one. Opening the target and writing into it truncates it first,
+        so an interrupt, a full disk or a panic leaves a short file.
     example:
-        A code generator writes src/generated/schema.rs with File::create and
-        a loop of writes. The user presses Ctrl-C in the middle. The next
-        build fails with an unclosed brace in a file that nobody edited, or,
-        worse, compiles because the cut fell between two items, and a constant
-        is silently missing. make also sees an output newer than its input and
+        A code generator writes src/generated/schema.rs with File::create and a
+        loop of writes. The user presses Ctrl-C in the middle. The next build
+        fails with an unclosed brace in a file that nobody edited, or, worse,
+        compiles because the cut fell between two items, and a constant is
+        silently missing. make also sees an output newer than its input and
         never regenerates it.
 
         The correction writes atomically and writes only when the content
-        changed, so an unchanged result keeps its modification time and
-        triggers no rebuild. This fragment needs the tempfile crate.
+        changed, so an unchanged result keeps its modification time and triggers
+        no rebuild. This fragment needs the tempfile crate.
 
         ```rust
         \\\
@@ -54,25 +53,25 @@ export practice AtomicFileWrites:
         generated text by hand. If the file is committed, git diff shows the
         cut.
     tradeoffs:
-        - Same directory, because rename is atomic only inside one file
-            system. A temporary file in /tmp is often on another file system,
-            and the rename then fails with a cross-device error or falls back
-            to a copy that is not atomic.
+        - Same directory, because rename is atomic only inside one file system.
+            A temporary file in /tmp is often on another file system, and the
+            rename then fails with a cross-device error or falls back to a copy
+            that is not atomic.
         - fsync the file before the rename where a crash must not lose user
-            documents, configuration or a record of state. After a
-            power loss the rename can survive while the data does not. For
-            full durability, sync the directory too, after the rename. A
-            cache or a build output that the program can make again does not
-            need the cost of a sync on each write.
-        - The rename gives the target the mode and the owner of the
-            temporary file. tempfile creates it readable by the owner only.
-            Copy the permissions of the old file first when they matter, as
-            for an executable script or a shared configuration.
-        - Rename replaces a symbolic link with a regular file and breaks a
-            hard link. Resolve the link first if you mean to change the file
-            it points to.
-        - On Windows a rename fails while another process holds the target
-            open. Report it; do not fall back to writing in place.
+            documents, configuration or a record of state. After a power loss
+            the rename can survive while the data does not. For full durability,
+            sync the directory too, after the rename. A cache or a build output
+            that the program can make again does not need the cost of a sync on
+            each write.
+        - The rename gives the target the mode and the owner of the temporary
+            file. tempfile creates it readable by the owner only. Copy the
+            permissions of the old file first when they matter, as for an
+            executable script or a shared configuration.
+        - Rename replaces a symbolic link with a regular file and breaks a hard
+            link. Resolve the link first if you mean to change the file it
+            points to.
+        - On Windows a rename fails while another process holds the target open.
+            Report it; do not fall back to writing in place.
         - The same pattern exists elsewhere: os.replace in Python, os.Rename
             after os.CreateTemp in the same directory in Go, rename after a
             write and a sync of the file handle in Node.
@@ -89,39 +88,38 @@ export practice DirtyWorkingTree:
         Uncommitted user changes in the working tree: refuse or warn before
         overwriting, safe recovery, never discard work with reset, checkout,
         restore or clean.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [uncommitted, dirty, stash, worktree, discard, unstaged]
     rule:
         Uncommitted changes have no copy outside the working tree. Before any
         command that writes many files (a formatter, a code generator, a
-        migration, a checkout), run `git status --porcelain` and note the
-        paths that carry changes you did not make. Those paths belong to the
-        user.
+        migration, a checkout), run `git status --porcelain` and note the paths
+        that carry changes you did not make. Those paths belong to the user.
     asAnAgent:
-        - Undo your own change by editing it back. `git checkout -- file`,
-            `git restore`, `git reset --hard` and `git clean` also remove the
-            user's edits in the same files, and git has no record of them.
+        - Undo your own change by editing it back. `git checkout -- file`, `git
+            restore`, `git reset --hard` and `git clean` also remove the user's
+            edits in the same files, and git has no record of them.
         - Format only the files that you changed. A formatter over the whole
-            project rewrites files that you did not touch, hides your change
-            in noise and can conflict with work in progress.
-        - The stash is shared by all worktrees of a repository. A bare
-            `git stash pop` can apply another session's entry. Prefer a
-            temporary commit; if you stash, give the entry a message and apply
-            it by its hash.
-        - When a command fails halfway through many files, list what it
-            changed before you run anything else.
+            project rewrites files that you did not touch, hides your change in
+            noise and can conflict with work in progress.
+        - The stash is shared by all worktrees of a repository. A bare `git
+            stash pop` can apply another session's entry. Prefer a temporary
+            commit; if you stash, give the entry a message and apply it by its
+            hash.
+        - When a command fails halfway through many files, list what it changed
+            before you run anything else.
     inYourTool:
-        A program that rewrites files in a repository refuses by default when
-        a target path has uncommitted changes, names those paths, and offers
-        an explicit flag, as cargo fix does with --allow-dirty. Changes in
-        paths that the program does not write need at most a warning.
+        A program that rewrites files in a repository refuses by default when a
+        target path has uncommitted changes, names those paths, and offers an
+        explicit flag, as cargo fix does with --allow-dirty. Changes in paths
+        that the program does not write need at most a warning.
     recovery:
         - A dropped stash, or content that was staged once, survives as a
             dangling object: `git fsck --lost-found` lists it.
         - Commits that a reset removed are in `git reflog`.
-        - Changes that were never staged are gone from git after a checkout
-            or a reset. Only the editor's local history or a backup has them.
-            Tell the user at once; do not guess the lost text.
+        - Changes that were never staged are gone from git after a checkout or a
+            reset. Only the editor's local history or a backup has them. Tell
+            the user at once; do not guess the lost text.
     check:
         Compare `git status --porcelain` before and after. Each changed path
         must be one that the task needed. A reviewer reports unrelated

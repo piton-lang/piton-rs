@@ -1,10 +1,10 @@
 use @piton/guidance
 
-from guidance-interface import InterfaceDesign
-from ./semantics import SemanticHtml, WebAccessibility
 from ./layout import IntrinsicLayout, StackingAndScrolling
-from ./loading import LoadingAndLayoutShift, InputResponsiveness
+from ./loading import InputResponsiveness, LoadingAndLayoutShift
+from ./semantics import SemanticHtml, WebAccessibility
 from ./visualtest import WebVisualTesting
+from guidance-interface import InterfaceDesign
 
 // The entry point of the web package. The dependencies of a web front end select it.
 export domain-guidance WebUi:
@@ -13,7 +13,7 @@ export domain-guidance WebUi:
         Web front ends: native HTML first, layout under real content, stacking
         and scrolling, loading without layout shift, responsive input and
         browser checks.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     dependencies: [react-dom, vue, svelte, solid-js, preact, @angular/core, next, nuxt, astro, lit]
     words: [browser, frontend, css, html]
     see:
@@ -31,7 +31,7 @@ export domain-guidance WebUi:
         survive review are mostly layout under real content (a long word, a
         narrow window, zoom to 200%), a menu clipped or hidden by an ancestor,
         content that jumps when images or fonts arrive, and input that lags
-        while the main thread is busy. Check in a real browser at a narrow and
-        a wide size and with the keyboard only; throttle the network and CPU
-        when loading matters. Use the framework, CSS approach and component
-        library that the project already has.
+        while the main thread is busy. Check in a real browser at a narrow and a
+        wide size and with the keyboard only; throttle the network and CPU when
+        loading matters. Use the framework, CSS approach and component library
+        that the project already has.

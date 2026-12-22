@@ -10,24 +10,21 @@ use serde_json::{json, Value};
 
 use crate::agent::{Agent, AgentEvent, TurnEnd};
 use crate::config::{Config, ProjectFile, UserFile};
-use crate::handoff_tests::save;
+use crate::fixtures::save;
 use crate::permissions::{Answer, Mode};
 use crate::provider::mock::{Mock, Step};
 use crate::provider::{Block, Message, Request, Response, Role, Stop, Usage};
 use crate::renewal::{Trigger, RENEWED};
 use crate::tests::{run, spec_project};
 
-/// A spec-first agent with the given budgets, whose provider follows the
-/// history rules of `protocol`. The review is off, so that the scripted
-/// steps stay in order.
+/// An agent of conventional coding with the given budgets, whose provider follows the
+/// history rules of `protocol`.
 pub(crate) fn agent(root: &Path, steps: Vec<Step>, protocol: &'static str, working: u64, threshold: u64) -> (Agent, Arc<Mock>) {
     let mut config = Config::merge(UserFile::default(), ProjectFile::default(), "user".into(), None);
     config.mode = Mode::Full;
     config.harness.guidance.selection = Some("deterministic".into());
     config.harness.brief = false;
-    config.harness.strategies = false;
-    config.harness.spec_first = true;
-    config.harness.review.mode = Some(crate::review::Mode::Off);
+    config.harness.spec_first = false;
     config.limits.working_tokens = working;
     config.limits.compact_tokens = threshold;
     config.limits.prune_superseded = 0;
@@ -72,19 +69,6 @@ pub(crate) fn reasoning(mark: &str, bytes: usize) -> String {
 pub(crate) fn write(path: &str, text: &str) -> Value {
     json!({"changes": [{"op": "write", "path": path, "content": text}]})
 }
-
-/// The specification of a small application with two objectives.
-pub(crate) const APP: &str = "\
-export anchor Document:
-    description: The document of the drawing application: its shapes in an arena, in drawing order.
-    shapes: Rectangles and ellipses, each with a position, a size and a colour.
-    undo: Each change of the document can be undone.
-
-export anchor Renderer:
-    description: The renderer draws the document in physical pixels, once for each frame.
-    frame: Each frame draws all shapes of the document in their order.
-    glass: The selected shape has a glass highlight with a soft shadow.
-";
 
 /// The requests whose first message is a renewal.
 pub(crate) fn renewed(requests: &[Request]) -> Vec<usize> {
@@ -140,9 +124,8 @@ fn long_implementation(rounds: usize, reasoning_bytes: usize, written: &mut Vec<
 async fn a_long_deepseek_implementation_renews_safely() {
     let root = spec_project("r40-a");
     let mut written = Vec::new();
-    let mut steps = vec![Mock::tool("s1", "edit", write("spec/app.pi", APP)), Mock::tool("s2", "begin_implementation", json!({}))];
+    let mut steps = Vec::new();
     steps.extend(long_implementation(8, 12_000, &mut written));
-    steps.push(Mock::done("Implemented the renderer."));
     steps.push(Mock::text("The renderer is implemented."));
     let (mut agent, mock) = agent(&root, steps, "openai", 30_000, 60_000);
     let (end, events) = run(&mut agent, "implement the drawing application", Answer::Once).await;
@@ -165,9 +148,8 @@ async fn a_long_deepseek_implementation_renews_safely() {
     let first = at[0];
     let (before, after) = (&requests[first - 1], &requests[first]);
     let text = after.messages[0].text();
-    assert!(text.contains("## Operation memory") && text.contains("## Next step"), "{text}");
-    assert!(text.contains("Renderer") && text.contains("physical pixels"), "the specification of the objective: {text}");
-    assert!(text.contains("ended with an error: r") && text.contains("mismatched types"), "the failure survives: {text}");
+    assert!(text.contains("## Operation memory") && text.contains("1. implement the drawing application"), "{text}");
+    assert!(text.contains("- Failure r") && text.contains("mismatched types"), "the failure survives: {text}");
     assert!(text.contains("src/frame0.rs @"), "the changed files with revisions: {text}");
     assert!(after.messages.len() == 1, "the fresh conversation starts with one message");
     // Large arguments of finished calls became references at once.
@@ -199,39 +181,6 @@ pub(crate) fn pondering(mark: &str, count: usize, bytes: usize, command: &str) -
     (0..count).map(|i| think(&format!("{mark}{i}"), "run", json!({"command": command}), &reasoning(&format!("{mark}{i}"), bytes))).collect()
 }
 
-// piton: ContextRenewal.objectives
-/// B. When the work moves to another objective of a large conversation,
-/// the context renews: the knowledge of the earlier objective survives as a
-/// note, its tool output does not, and the new objective leads.
-#[tokio::test]
-async fn b_objective_transition_keeps_knowledge_and_drops_history() {
-    let root = spec_project("r40-b");
-    let output = "for n in $(seq 300); do echo DOC-OUTPUT-MARKER shape $n; done";
-    let mut steps = vec![Mock::tool("s1", "edit", write("spec/app.pi", APP)), Mock::tool("s2", "begin_implementation", json!({}))];
-    steps.push(Mock::tool("d1", "edit", write("src/document.rs", "// piton: Document.shapes\npub struct Arena;\n")));
-    steps.push(Mock::tool("d2", "note", json!({"kind": "discovery", "subject": "arena", "text": "The document keeps its shapes in an arena; the renderer must reuse it.", "files": ["src/document.rs"]})));
-    for i in 0..8 {
-        steps.push(Mock::tool(&format!("d{}", i + 3), "run", json!({"command": output})));
-    }
-    steps.push(Mock::tool("e1", "edit", write("src/renderer.rs", "// piton: Renderer.frame\n// piton: Renderer.glass\n// piton: Renderer\npub fn frame() {}\n")));
-    steps.push(Mock::tool("e2", "run", json!({"command": "echo drawn"})));
-    steps.push(Mock::done("Implemented both."));
-    steps.push(Mock::text("Done."));
-    let (mut agent, mock) = agent(&root, steps, "openai", 20_000, 300_000);
-    let (end, events) = run(&mut agent, "implement the drawing application", Answer::Once).await;
-    assert_eq!(end, TurnEnd::Done);
-    let reports = renewals(&events);
-    assert_eq!(reports.iter().map(|r| r.trigger.clone()).collect::<Vec<_>>(), vec![Trigger::Transition("Renderer".into())], "{reports:?}");
-    let requests = mock.requests.lock().unwrap();
-    let texts = renewal_messages(&requests);
-    let text = &texts[0];
-    assert!(text.contains("Renderer (1 declarations) — current"), "{text}");
-    assert!(text.contains("arena; the renderer must reuse it") && text.contains("your account"), "the discovery survives as a note: {text}");
-    assert!(!crate::tests::request_text(&requests[renewed(&requests)[0]]).contains("DOC-OUTPUT-MARKER"), "the output of the earlier objective is gone");
-    assert!(text.find("## Renderer").unwrap() < text.find("## Document").unwrap(), "the current objective leads");
-    save("r40-b-transition.md", &format!("# B. Objective transition\n\nreport: {:#?}\n\n{text}\n", reports[0]));
-}
-
 // piton: ContextRenewal.memory
 /// C. A renewal during debugging keeps the failure, the source references,
 /// the failed approach, the constraints and the next step.
@@ -239,16 +188,12 @@ async fn b_objective_transition_keeps_knowledge_and_drops_history() {
 async fn c_active_debugging_keeps_the_failure_and_the_next_step() {
     let root = spec_project("r40-c");
     let mut steps = vec![
-        Mock::tool("s0", crate::brief::TOOL, json!({"no_commit": true})),
-        Mock::tool("s1", "edit", write("spec/app.pi", APP)),
-        Mock::tool("s2", "begin_implementation", json!({})),
         Mock::tool("i1", "edit", write("src/calc.rs", "// piton: Renderer.frame\npub fn sum(n: u32) -> u32 { (0..n).sum() }\n")),
         Mock::tool("i2", "run", json!({"command": "echo 'thread main panicked at overflow-77 in src/calc.rs:2'; exit 101"})),
         Mock::tool("i3", "note", json!({"kind": "failed", "subject": "widening", "text": "Widening to u64 did not help: the overflow is in the loop bound.", "files": ["src/calc.rs"]})),
         Mock::tool("i4", "note", json!({"kind": "next", "text": "Clamp the loop bound in calc::sum, then run the check again."})),
     ];
-    steps.extend(pondering("p", 5, 16_000, "cat src/calc.rs"));
-    steps.push(Mock::done("Fixed."));
+    steps.extend(pondering("p", 5, 24_000, "cat src/calc.rs"));
     steps.push(Mock::text("Done."));
     let (mut agent, mock) = agent(&root, steps, "openai", 20_000, 30_000);
     let (end, events) = run(&mut agent, "implement it, and do not commit", Answer::Once).await;
@@ -256,92 +201,10 @@ async fn c_active_debugging_keeps_the_failure_and_the_next_step() {
     assert!(!renewals(&events).is_empty());
     let requests = mock.requests.lock().unwrap();
     let text = &renewal_messages(&requests)[0];
-    for expected in ["overflow-77", "Widening to u64 did not help", "Clamp the loop bound in calc::sum", "src/calc.rs @", "no commit", "Execution brief"] {
+    for expected in ["overflow-77", "Widening to u64 did not help", "Clamp the loop bound in calc::sum", "src/calc.rs @", "and do not commit"] {
         assert!(text.contains(expected), "{expected} is missing: {text}");
     }
-    assert!(text.contains("## Next step\n\nClamp the loop bound"), "the agent's next step leads: {text}");
     save("r40-c-debugging.md", &format!("# C. Active debugging\n\n{text}\n"));
-}
-
-// piton: ContextRenewal.specification
-/// D. A declaration changes between two handoffs: the note that rested on
-/// it shows as out of date, and the renewed context has the current text.
-#[tokio::test]
-async fn d_a_changed_declaration_voids_earlier_assumptions() {
-    let root = spec_project("r40-d");
-    let v1 = "export anchor Task:\n    description: A task has a text.\n";
-    let v2 = "export anchor Task:\n    description: A task has a text and a priority: low, normal or high.\n";
-    let steps = vec![
-        Mock::tool("s1", "edit", write("spec/app.pi", v1)),
-        Mock::tool("s2", "begin_implementation", json!({})),
-        Mock::tool("i1", "note", json!({"kind": "discovery", "subject": "task model", "text": "Task is a plain struct with its text only.", "declarations": ["Task"]})),
-        Mock::tool("i2", "edit", write("src/task.rs", "pub struct Task { pub text: String }\n")),
-        Mock::tool("i3", "run", json!({"command": "sh /tmp/piton-check-runner.sh test -f src/task.rs"})),
-        Mock::done("Implemented."),
-        Mock::text("Done."),
-        Mock::tool("t1", "read", json!({"path": "spec/app.pi"})),
-        Mock::tool("t2", "edit", write("spec/app.pi", v2)),
-        Mock::tool("t3", "begin_implementation", json!({})),
-        Mock::tool("j1", "read", json!({"path": "src/task.rs"})),
-        // The context renews at its first request: the read after it
-        // authorizes the edit.
-        Mock::tool("j1b", "read", json!({"path": "src/task.rs"})),
-        Mock::tool("j2", "edit", write("src/task.rs", "pub struct Task { pub text: String, pub priority: u8 }\n")),
-        Mock::done("Implemented the priority."),
-        Mock::text("Done."),
-    ];
-    let (mut agent, mock) = agent(&root, steps, "openai", 2_000, 3_000);
-    assert_eq!(run(&mut agent, "tasks have a text", Answer::Once).await.0, TurnEnd::Done);
-    let second = run(&mut agent, "now add a priority", Answer::Once).await.0;
-    let requests = mock.requests.lock().unwrap();
-    if second != TurnEnd::Done {
-        for r in requests.iter() {
-            let last = r.messages.last().map(|m| m.text()).unwrap_or_default();
-            eprintln!("{} | {}", if r.system.contains("Your role: the implementer") { "impl" } else { "auth" }, last.chars().take(200).collect::<String>().replace('\n', " "));
-        }
-    }
-    assert_eq!(second, TurnEnd::Done);
-    let texts: Vec<String> = renewal_messages(&requests).into_iter().filter(|t| t.contains("Implementation task (continued)") && t.contains("priority: low, normal or high")).collect();
-    let text = texts.first().expect("the second implementation renews with the current specification");
-    assert!(text.contains("Task is a plain struct with its text only. [out of date: Task changed since]"), "{text}");
-    save("r40-d-specification-change.md", &format!("# D. Specification change\n\n{text}\n"));
-    // The stale note leaves after it showed once.
-    assert!(!agent.memory.notes.iter().any(|n| n.subject == "task model"));
-}
-
-// piton: ContextRenewal.specification
-/// E. A large specification: the task holds a bounded share of it, says
-/// what it left out, and an omitted declaration is a query away.
-#[tokio::test]
-async fn e_large_specification_is_focused_and_discoverable() {
-    let root = spec_project("r40-e");
-    let mut spec = String::new();
-    for d in 0..40 {
-        spec.push_str(&format!("export anchor Part{d}:\n    description: Part {d} of the drawing application, with its own state and its own view.\n"));
-        for p in 0..6 {
-            spec.push_str(&format!("    rule{p}: Rule {p} of part {d}: {}\n", "the part keeps its state consistent with the document and redraws only what changed in the frame. ".repeat(4)));
-        }
-        spec.push('\n');
-    }
-    let steps = vec![
-        Mock::tool("s1", "edit", write("spec/app.pi", &spec)),
-        Mock::tool("s2", "begin_implementation", json!({})),
-        Mock::tool("i1", "piton_context", json!({"targets": ["Part39"]})),
-        Mock::tool("i2", "edit", write("src/parts.rs", "pub struct Part39;\n")),
-        Mock::done("Started."),
-        Mock::text("Done."),
-    ];
-    let (mut agent, mock) = agent(&root, steps, "openai", 64_000, 128_000);
-    assert_eq!(run(&mut agent, "implement all parts", Answer::Once).await.0, TurnEnd::Done);
-    let requests = mock.requests.lock().unwrap();
-    let task = requests.iter().find(|r| r.system.contains("Your role: the implementer")).map(crate::handoff_tests::first_message).unwrap();
-    let share = agent.budget().specification_bytes();
-    assert!(spec.len() > 3 * share, "the specification is large: {} bytes", spec.len());
-    assert!(task.len() < share * 3 / 2, "the task stays within its share: {} bytes for a share of {share}", task.len());
-    assert!(task.contains("Declarations of this work that are not shown") && task.contains("spec/app.pi#Part39: Part 39"), "the task says what it left out");
-    let result = crate::tests::request_text(&requests[requests.len() - 3]);
-    assert!(result.contains("Rule 5 of part 39"), "an omitted declaration is a query away");
-    save("r40-e-large-specification.md", &format!("# E. Large specification\n\nspecification: {} bytes; task: {} bytes; share: {share} bytes\n\n{task}\n", spec.len(), task.len()));
 }
 
 // piton: ContextRenewal.safety
@@ -353,19 +216,16 @@ async fn f_renewal_never_authorizes_a_stale_edit() {
     let lib = root.join("src/lib.rs");
     let replace = |old: &str, new: &str| json!({"changes": [{"op": "replace", "path": "src/lib.rs", "old": old, "new": new}]});
     let steps = vec![
-        Mock::tool("s1", "edit", write("spec/app.pi", APP)),
-        Mock::tool("s2", "begin_implementation", json!({})),
         Mock::tool("i1", "read", json!({"path": "src/lib.rs"})),
-        think("i2a", "run", json!({"command": "echo a"}), &reasoning("i2a", 16_000)),
-        think("i2b", "run", json!({"command": "echo b"}), &reasoning("i2b", 16_000)),
-        think("i2c", "run", json!({"command": "echo c"}), &reasoning("i2c", 16_000)),
-        think("i2d", "run", json!({"command": "echo d"}), &reasoning("i2d", 16_000)),
-        think("i2e", "run", json!({"command": "echo e"}), &reasoning("i2e", 16_000)),
+        think("i2a", "run", json!({"command": "echo a"}), &reasoning("i2a", 24_000)),
+        think("i2b", "run", json!({"command": "echo b"}), &reasoning("i2b", 24_000)),
+        think("i2c", "run", json!({"command": "echo c"}), &reasoning("i2c", 24_000)),
+        think("i2d", "run", json!({"command": "echo d"}), &reasoning("i2d", 24_000)),
+        think("i2e", "run", json!({"command": "echo e"}), &reasoning("i2e", 24_000)),
         Step::Before(Box::new(move || std::fs::write(&lib, "pub fn answer() -> u32 {\n    42\n}\n").unwrap()), Box::new(Mock::tool("i3", "edit", replace("41", "40")))),
         Mock::tool("i4", "read", json!({"path": "src/lib.rs"})),
         Mock::tool("i5", "edit", replace("42", "43")),
-        Mock::done("Changed."),
-        Mock::text("Done."),
+        Mock::text("Changed."),
     ];
     let (mut agent, _mock) = agent(&root, steps, "openai", 20_000, 30_000);
     let (end, events) = run(&mut agent, "change the answer", Answer::Once).await;
@@ -385,8 +245,6 @@ async fn f_renewal_never_authorizes_a_stale_edit() {
 async fn g_cancel_near_a_renewal_and_resume() {
     let root = spec_project("r40-g");
     let mut steps = vec![
-        Mock::tool("s1", "edit", write("spec/app.pi", APP)),
-        Mock::tool("s2", "begin_implementation", json!({})),
         Mock::tool("i1", "edit", write("src/done.rs", "// piton: Renderer.frame\npub fn done() {}\n")),
         Mock::tool("i2", "note", json!({"kind": "next", "text": "Draw the glass highlight next."})),
     ];
@@ -415,14 +273,13 @@ async fn g_cancel_near_a_renewal_and_resume() {
     assert_eq!(end, TurnEnd::Cancelled);
     assert!(!renewals(&events).is_empty(), "the cancel came after a renewal");
     assert!(root.join("src/done.rs").exists(), "the completed write stays");
-    assert!(agent.memory.outcomes.last().is_some_and(|o| o.contains("stopped")), "{:?}", agent.memory.outcomes);
     let log = std::fs::read_to_string(&path).unwrap();
     assert!(log.contains("\"type\":\"renewal\"") && log.contains("\"kind\":\"memory\""), "the session records the renewal and the memory");
 
     // A resume restores the memory, and a large conversation renews at
     // its first request instead of a replay.
     let loaded = crate::session::load(&path).unwrap();
-    let (mut resumed, mock) = agent_from(&root, vec![Mock::done("I will continue with the highlight.")]);
+    let (mut resumed, mock) = agent_from(&root, vec![Mock::text("I will continue with the highlight.")]);
     resumed.resume(loaded);
     assert_eq!(resumed.memory, agent.memory);
     resumed.config.limits.working_tokens = 1_000;
@@ -432,7 +289,7 @@ async fn g_cancel_near_a_renewal_and_resume() {
     assert_eq!(reports.first().map(|r| r.trigger.clone()), Some(Trigger::Resume), "{reports:?}");
     let requests = mock.requests.lock().unwrap();
     let text = requests[0].messages[0].text();
-    assert!(text.contains("1. implement the renderer") && text.contains("stopped"), "the requests and the outcome come back: {text}");
+    assert!(text.contains("1. implement the renderer") && text.contains("Draw the glass highlight next."), "the request and the note come back: {text}");
     assert_eq!(requests[0].messages.len(), 1, "no replay of the earlier conversation");
     save("r40-g-resume.md", &format!("# G. Cancel and resume\n\n{text}\n"));
 }
@@ -448,7 +305,7 @@ fn agent_from(root: &Path, steps: Vec<Step>) -> (Agent, Arc<Mock>) {
 #[tokio::test]
 async fn h_anthropic_history_stays_valid() {
     let root = spec_project("r40-h");
-    let mut steps = vec![Mock::tool("s1", "edit", write("spec/app.pi", APP)), Mock::tool("s2", "begin_implementation", json!({}))];
+    let mut steps = Vec::new();
     let mut written = Vec::new();
     let script = format!("cat > /dev/null <<'EOF'\n{}EOF\necho ok", "x = 1\n".repeat(1200));
     for i in 0..8 {
@@ -457,13 +314,12 @@ async fn h_anthropic_history_stays_valid() {
         steps.push(signed(&format!("h{i}"), "run", json!({"command": script}), &text));
     }
     steps.push(Mock::tool("h9", "edit", write("src/glass.rs", "pub fn glass() {}\n")));
-    steps.push(Mock::done("Done."));
     steps.push(Mock::text("Done."));
     let (mut agent, mock) = agent(&root, steps, "anthropic", 20_000, 30_000);
     let (end, events) = run(&mut agent, "implement it", Answer::Once).await;
     assert_eq!(end, TurnEnd::Done);
     let requests = mock.requests.lock().unwrap();
-    for request in requests.iter().filter(|r| r.system.contains("Your role: the implementer")) {
+    for request in requests.iter() {
         assert!(paired(&request.messages));
         let body = crate::provider::serialize("anthropic", request);
         let messages = body["messages"].as_array().unwrap();
@@ -498,21 +354,18 @@ async fn h_anthropic_history_stays_valid() {
 async fn i_small_task_stays_small() {
     let root = spec_project("r40-i");
     let steps = vec![
-        Mock::tool("s1", "edit", write("spec/app.pi", "export anchor Answer:\n    description: The answer is 42.\n")),
-        Mock::tool("s2", "begin_implementation", json!({})),
         Mock::tool("i1", "read", json!({"path": "src/lib.rs"})),
         Mock::tool("i2", "edit", json!({"changes": [{"op": "replace", "path": "src/lib.rs", "old": "41", "new": "42"}]})),
-        Mock::done("Changed."),
-        Mock::text("Done."),
+        Mock::text("Changed."),
     ];
     let (mut agent, mock) = agent(&root, steps, "openai", 64_000, 128_000);
     let (end, events) = run(&mut agent, "the answer is 42", Answer::Once).await;
     assert_eq!(end, TurnEnd::Done);
     assert!(renewals(&events).is_empty() && !events.iter().any(|e| matches!(e, AgentEvent::Compacted(_))));
     let requests = mock.requests.lock().unwrap();
-    assert_eq!(requests.len(), 7, "one request for each scripted response, no more");
+    assert_eq!(requests.len(), 3, "one request for each scripted response, no more");
     assert!(requests.iter().all(|r| !crate::tests::request_text(r).contains("## Operation memory")));
-    let budget = agent.assemblies["implementer"].selection.budget;
+    let budget = agent.assembly.selection.budget;
     assert!(budget <= 64_000 / 6, "the guidance stays within a sixth of the working size: {budget}");
 }
 
@@ -523,13 +376,12 @@ async fn i_small_task_stays_small() {
 #[tokio::test]
 async fn j_repeated_renewals_stay_bounded() {
     let root = spec_project("r40-j");
-    let mut steps = vec![Mock::tool("s1", "edit", write("spec/app.pi", APP)), Mock::tool("s2", "begin_implementation", json!({}))];
+    let mut steps = Vec::new();
     for round in 0..16 {
         steps.push(Mock::tool(&format!("n{round}"), "note", json!({"kind": "discovery", "subject": format!("finding {round}"), "text": format!("Finding {round} about the frame loop.")})));
         steps.extend(pondering(&format!("p{round}x"), 2, 16_000, &format!("echo frame {round}")));
     }
     steps.push(Mock::tool("e1", "edit", write("src/frame.rs", "pub fn frame() {}\n")));
-    steps.push(Mock::done("Done."));
     steps.push(Mock::text("Done."));
     let (mut agent, mock) = agent(&root, steps, "openai", 20_000, 30_000);
     let (end, events) = run(&mut agent, "implement the renderer", Answer::Once).await;

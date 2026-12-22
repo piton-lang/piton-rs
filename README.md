@@ -101,7 +101,7 @@ what would happen. `cargo xtask` on its own lists the tasks.
 | `piton source tests <name>` | List the tests that name a symbol |
 | `piton source search <text>` | Find text in the files; respects .gitignore |
 | `piton mcp` | Serve the Piton tools to an agent over MCP on stdio; `--allow-writes` adds acknowledgement |
-| `piton chat` | Start Piton Chat, a coding agent in the terminal; `piton` alone opens it, and `piton chat -p` runs one prompt without the interface |
+| `piton chat` | Start Piton Chat, an agent in the terminal that writes the specification with you; `piton` alone opens it, and `piton chat -p` runs one prompt without the interface |
 | `piton tether [source]` | Install every dependency, or add `source` to `dependencies` and install it; `--as` picks the name, `--reinstall` fetches the dependencies again |
 | `piton untether <package>` | Move an installed package to `<root>/untethered/` and rewrite the imports that name it; `--as` renames it, `--no-rewrite` only moves it |
 <!-- commands:end -->
@@ -176,15 +176,17 @@ starts with `--allow-writes`.
 
 ## Piton Chat
 
-`piton chat` is a coding agent for the terminal. It calls the model API
-directly, works in any directory, and in a Piton project it can also query,
-diff and track the specification.
+`piton chat` is an agent in the terminal that writes the specification with you.
+Say in a sentence or two what you want. It works out what that means, researches
+what nobody knows yet, asks what only you can decide, and writes the `.pi` files.
+`/build` then gives the specification to a coding agent such as Claude Code,
+Codex or OpenCode, which writes the software.
 
 ```sh
 export ANTHROPIC_API_KEY=...        # or ANTHROPIC_AUTH_TOKEN, OPENAI_API_KEY, DEEPSEEK_API_KEY, OPENROUTER_API_KEY
 piton                               # the interface; the same as piton chat
 piton chat --model sonnet --mode read-only
-piton chat -p "why does the build fail?"      # one prompt, answer on stdout
+piton chat -p "what does the spec say about refunds?"   # one prompt, answer on stdout
 git diff | piton chat -p - --json             # prompt from stdin, events as JSON lines
 piton chat --resume                 # the last session of this project
 piton chat --sessions               # list them; --show <id> prints one
@@ -197,8 +199,8 @@ with only `DEEPSEEK_API_KEY` set, `piton chat` starts with `deepseek`. With no
 key at all it still starts and opens a short setup: choose a provider, paste
 its key, test the connection, and choose a model.
 
-**Web research.** Both contexts can use `web_search`, `web_fetch`,
-`web_find` and `docs`. Search works without setup: TinyFish and Exa search
+**Web research.** The agent can use `web_search`, `web_fetch`, `web_find` and
+`docs`. Search works without setup: TinyFish and Exa search
 without a key, and automatic selection fails over between providers,
 respects HTTP 429 and Retry-After, and shares cooldowns between sessions.
 Tavily, Brave and a self-hosted SearXNG work with a key or an endpoint; a
@@ -247,54 +249,25 @@ A permission question also offers `[a] auto mode` and `[f] full mode`: the
 session switches at once and the waiting command is decided again under the
 new mode.
 
-**Specification first.** Piton Chat develops software from its Piton
-specification. A project without `piton.config.pi`, also one that already has
-code, gets a minimal specbase with the first change of the specification or an
-import (not the home directory). To open Piton Chat or to ask a question writes
-nothing there. A question gets an answer, and the specification stays as it is:
-"can we…" and "what if…" count as questions, and you get an offer to write it.
-The agent loop has three separate inference contexts. Each can have its own
-model (`[roles]` in the user file, or `/roles`); they share the providers and
-keys:
+**Specification first.** One agent, the author, works with you. It reads and
+searches the code, queries Piton, does research and changes `.pi` sources only.
+It has no command tool; edits of other files, of paths that resolve through a
+symbolic link to other files, and the deletion of `piton.config.pi` are refused.
+A project without `piton.config.pi`, also one that already has code, gets a
+minimal specbase with the first change of the specification or an import (not
+the home directory). To open Piton Chat or to ask a question writes nothing
+there. A question gets an answer, and the specification stays as it is: "can
+we…" and "what if…" count as questions, and you get an offer to write it.
 
-- The **specification context** holds your conversation. It reads and searches
-  the code, queries Piton and changes `.pi` sources only. It has no command
-  tool; edits of other files, of paths that resolve through a symbolic link to
-  other files, and the deletion of `piton.config.pi` are refused.
-- `begin_implementation` hands the work over. The harness, not the model, finds
-  what changed in the specification since the start of your request and what
-  that affects, and refuses a handoff without a real change (a name or a
-  formatting change is not one). `outstanding` implements existing changes that
-  have no implementation yet. `repair_implementation` fixes code against an
-  unchanged specification, and you approve each repair.
-- The **implementation context** is a new conversation. Its only task is the
-  resolved specification: the diff, the resolved declarations, related ones,
-  associations and code landmarks. It never sees your messages. It codes, runs
-  and verifies, but cannot change the specification: such edits are refused,
-  and with bubblewrap its commands see the specification root,
-  `piton.config.pi` and `.piton/` read-only. A change of the specification
-  during the work ends it. `request_specification_change` gives the work back
-  with a problem.
-- The **independent review** is a third conversation. It gets the resolved
-  specification, the exact differences of the changed files and the checks
-  that the harness recorded, never your conversation or the implementer's
-  messages. It reads, searches and runs check commands only, and ends with
-  `submit_review`. Actionable findings go back to the implementer; a finding
-  that comes back after a correction is a blocker. `[review] mode` is off,
-  auto (substantial or risky changes, with the reason shown), always, explicit
-  or adversarial; `rounds` bounds the cycle (default 2).
+Piton Chat writes only in a git repository, and each request that changes files
+ends with a commit of those files. When a change leaves an error in the
+specification, the author gets the error and corrects it before the turn ends.
+Each declaration that changed is outstanding until you record a build as
+complete in `.piton/baseline.json`.
 
-Instructions about the operation, such as "skip the tests" or "do not
-commit", go into the **execution brief**, not the specification. The author
-records them with `set_execution_brief`; the implementer and the reviewer get
-them, and the harness enforces what it can from command words (skipped checks,
-no git commits, no installs, no deploys, a path scope). The brief ends with
-your request unless you said it holds; `/brief` shows it.
-
-**The implementation is disabled at present.** In a Piton project, you and the
-model only write the specification. The parts above about the implementer, the
-reviewer and the execution brief describe what comes back later. Until then,
-another coding agent builds from the specification:
+Only you can turn this off: `spec_first = false` in a profile of your user file,
+or `--profile reference`. The agent then edits code and runs commands in the
+conversation, as other coding agents do. A project file cannot do this.
 
 **Spec.** The Spec menu has the tools for the specification; none of them calls
 a model. Browse (F3) lists the declarations: `r` reads one in full, `c` copies
@@ -332,7 +305,7 @@ the code to a coding agent, and `/test failed` runs those tests again.
 **Undo.** `/undo` reverts every edit of the last request that changed files,
 after a confirmation; `/undo edit` reverts only the last edit.
 
-The prompts of all three roles come from a guidance library written in Piton
+The prompts come from a guidance library written in Piton
 (`crates/piton-chat-core/guidance`, bundled into the binary). Each prompt has a short
 core, guidance selected from the project's languages, dependencies and the
 task, and a catalogue that the model reads on demand with `guidance_search` and
@@ -356,7 +329,7 @@ can get one. There are two ways. Both use the usual author, the same state in
 
 An import writes only `.pi` files and its state. It ends with adoption: the
 declarations describe code that exists, nothing is implemented, and no check
-counts as passed. A later change of the specification is implemented as usual.
+counts as passed. A later change of the specification goes to a build as usual.
 You can delete `.piton/import/` after the import; only the questions, the
 decisions and the progress go with it.
 
@@ -377,7 +350,7 @@ implementation changes the code; if the code is right, the author changes the
 declaration. A comparison never changes code. At the end it reports what
 agrees, what differs, what it imported and what the code must still do.
 
-The differences are work for an implementer. *Implementation → Build…*
+The differences are work for a coding agent. *Implementation → Build…*
 (Ctrl-F5) puts each one in the prompt for the coding agent, with what the
 specification says and what the code does. Piton Chat itself does not change
 code. A difference ends when its declarations are recorded as implemented after
@@ -397,7 +370,8 @@ The preview says what the analysis could not read. With
 offers a compiler index (`i`), which gives exact callers. The decision
 model below can sort the texts that the specification does not have.
 `crates/piton-chat-core/evals/import/reconstruct.sh` measures with the configured
-model whether a fresh implementer can rebuild the fixture from its import.
+model whether a coding agent of your choice can rebuild the fixture from its
+import.
 
 With an optional decision model, TypeSafe Jev or a local Kev server, Piton Chat
 compares each request with the specification that the author wrote from it. The
@@ -412,8 +386,7 @@ look up is in one tree: its library, the declarations of your project, your
 files, skills, documents and dependencies. For each message, two short model
 walks through that tree start together and pick what fits, or nothing. Each sees
 the top of the tree and the best word matches, and opens only the branches that
-it needs, so the cost does not grow with the amount of knowledge. The
-implementer and the reviewer get their own selection, made from the handoff.
+it needs, so the cost does not grow with the amount of knowledge. 
 
 The bundled library holds only universal guidance. Guidance for a language,
 framework or domain is an ordinary Piton package that the project installs,
@@ -437,28 +410,19 @@ Project guidance is advice. It is never work, it grants no tool and it cannot
 override the user or the harness.
 
 Alt-G (or `/inspector`) opens the context inspector beside the conversation.
-It shows what the last request of each context held, measured from the
+It shows what the last request held, measured from the
 serialized request: the core and role instructions, the selected guidance, the
 packages, the project guidance, the retrieved guidance and the conversation,
 each with its state (core, selected, retrieved, pending, compacted, excluded,
 available), the reason it was chosen and its size. Tab moves the focus into it.
 Space or Left and Right fold a group, Enter opens the text, `v` switches to the
-library browser, `r` changes the role, `/` filters and `[` `]` change the width.
-
-The harness reports the status of each handoff from facts (completed, changed
-but not checked, failed, returned) and records completed work in
-`.piton/baseline.json`; a final message of the model is not a status. The
-status line shows the context, `/spec context` shows the exact task of the last
-handoff, `/spec diff` the specification changes, and `/changes` separates
-specification from implementation edits. A clean build or passing tests do not
-prove each prose requirement. Only you can turn the workflow off: `spec_first =
-false` in a profile of your user file, or `--profile reference`; a project file
-cannot.
+library browser, where `r` shows one role, `/` filters and `[` `]` change the width.
 
 **Brief and research.** Before the author writes, the harness turns your message
 into the prompt that an expert would write: what you want, what the specification
-must settle, how to do this work well, and what is assumed. A word that nobody
-can define yet, such as *cozy*, becomes a topic. The harness looks each topic up
+must settle, how to do this work well, and what is assumed. When there is more than
+one good way, the brief recommends one and says why the others lose; you see it
+before the author starts. A word that nobody can define yet, such as *cozy*, becomes a topic. The harness looks each topic up
 in the knowledge of Piton Chat and of the project first. Only what is missing is
 researched on the web, and the result is kept in `guidance/research` of your
 specification, where each later request finds it. A project thus researches a
@@ -466,13 +430,6 @@ topic once. At the end the harness compares the specification with the brief and
 gives the author what is still open, once. The model decides for each message
 whether it needs all this, and a small, clear request skips it. **Spec → Before
 writing…** turns off the research or everything.
-
-**Strategies.** Each request for a specification, a solution, a feature or
-another change starts with two extra model calls. The first one questions the
-request and defines three strategies. The second one judges them in a separate
-context. You see the choice and the reason against each other one, and the
-author works from it. A question that only needs an answer gets none of this.
-`strategies = false` in a profile of your user file turns it off.
 
 **Context.** A long conversation is summarized when it fills 75 % of what the
 model holds; Settings changes the part. Piton Chat asks the provider how much
@@ -482,7 +439,7 @@ say it. For a model that nobody knows, write `context_window` in its form.
 
 **Profiles.** A profile is a set of harness choices: the prompt parts (inline
 or from a file), the tool wording, the harness features (project card,
-localization, edit context, command digest, repetition notes, spec first, brief, strategies), reasoning,
+localization, edit context, command digest, repetition notes, spec first, brief), reasoning,
 sampling, limits and mode. Profiles inherit from each other.
 
 ```sh
@@ -530,8 +487,7 @@ or Alt and the underlined letter open a menu; arrows move, Enter runs, Esc
 closes; in a menu, the marked letter runs an item, and an action such as Build
 has the same letter in each menu. Everything else opens as a dialog over the
 conversation. F2 help (F1 too), F3 browse the specification, F4 its changes, F5
-build the specification, Ctrl-F5 build the implementation, F6 spec writing on or
-off, F7 run the tests, Ctrl-F7 add a test, F8 the results. Alt opens and Ctrl
+build the specification, Ctrl-F5 build the implementation, F7 run the tests, Ctrl-F7 add a test, F8 the results. Alt opens and Ctrl
 does: Alt-G guidance, Alt-C changes, Alt-A activity, Alt-U usage, Alt-X all
 commands; Ctrl-N new session, Ctrl-R resume, Ctrl-Shift-I import, Ctrl-comma
 settings, Ctrl-Q quit. Ctrl-Shift-I and Ctrl-comma need a terminal with the kitty
@@ -546,10 +502,12 @@ data in `ChatThemes.pi`.
 |---|---|
 | `/model`, `/profile`, `/reasoning`, `/mode` | pickers; the session continues |
 | `/settings` | everything you can set, by section or by search; a change is saved at once, comments kept |
-| `/usage`, `/context`, `/prompt [role]`, `/tools`, `/request`, `/permissions` | views of what the model gets and what it cost, by role |
-| `/inspector [context\|library]`, `/guidance`, `/roles` | the context inspector (Alt-G); the guidance library and selections; the model of each role |
+| `/usage`, `/context`, `/prompt`, `/tools`, `/request`, `/permissions` | views of what the model gets and what it cost |
+| `/inspector [context\|library]`, `/guidance` | the context inspector (Alt-G); the guidance library and selections |
 | `/changes`, `/diff`, `/undo` | the session's edits, apart from your earlier changes |
-| `/spec [name\|diff\|context\|compare]`, `/copy [code]`, `/search` | outstanding work or a declaration; compare it with the code; copy; search |
+| `/spec [name\|browse\|changes\|check\|unused\|format\|compare]` | read, check and format the specification; compare it with the code |
+| `/build [note\|done\|spec]`, `/test` | give the specification to a coding agent; run the tests |
+| `/copy [code]`, `/search` | copy the last answer; search the conversation |
 | `/import [progress\|pause\|resume\|cancel]` | bring an existing project into the specification; Project → Import |
 | `/sessions`, `/rename`, `/new`, `/clear` | the session browser: resume, rename, delete |
 | `/config`, `/reload` | edit the user file in `$EDITOR`; read it again |
@@ -892,3 +850,8 @@ The package tests build real git repositories in a temporary directory and
 tether them into real projects, because cloning, un-gitting, the lock file and
 the refusal to overwrite an edited package are exactly the parts that cannot be
 faked. They are skipped when git is not installed.
+
+## License
+
+Piton is licensed under either of the [MIT License](LICENSE-MIT) or the
+[Apache License, Version 2.0](LICENSE-APACHE), at your option.

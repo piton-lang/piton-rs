@@ -6,39 +6,38 @@ export practice RetryDecisions:
     summary:
         Retry, timeout and backoff decisions: idempotency keys, jitter, retry
         budgets and the unknown outcome after a write times out.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     situations: [effect once, exactly once, process twice, deliver twice]
     words: [retry, retries, backoff, jitter, timeout, timeouts, idempotent, idempotency, duplicate, duplicated]
     firstQuestion:
-        Ask whether a repeat can do the work twice. RFC 9110 defines GET,
-        HEAD, OPTIONS, PUT and DELETE as idempotent and says a client should
-        not retry other methods automatically unless it knows the repeat is
-        safe. Trust the method only when the server honours it. A POST becomes
-        safe to repeat when the API accepts an idempotency key: create the key
-        once per logical operation, before the first attempt, and send the
-        same key on every attempt. A key made inside the loop protects
-        nothing.
+        Ask whether a repeat can do the work twice. RFC 9110 defines GET, HEAD,
+        OPTIONS, PUT and DELETE as idempotent and says a client should not retry
+        other methods automatically unless it knows the repeat is safe. Trust
+        the method only when the server honours it. A POST becomes safe to
+        repeat when the API accepts an idempotency key: create the key once per
+        logical operation, before the first attempt, and send the same key on
+        every attempt. A key made inside the loop protects nothing.
     unknownOutcome:
         A timeout, a reset connection or a 5xx after the request body was sent
-        leaves the outcome of a write unknown: the server may have committed
-        it. Do not report it as a failure. Repeat with the same key, or look
-        the operation up by a client reference before you repeat it, or show
-        the caller that the result is pending. A connection that failed before
-        the request was sent, such as a refused connect, is safe to repeat for
-        any method.
+        leaves the outcome of a write unknown: the server may have committed it.
+        Do not report it as a failure. Repeat with the same key, or look the
+        operation up by a client reference before you repeat it, or show the
+        caller that the result is pending. A connection that failed before the
+        request was sent, such as a refused connect, is safe to repeat for any
+        method.
     eligibility:
         Retry connection failures, 503 and 429, and honour Retry-After when the
         server sends it. Do not retry other 4xx responses. Give the whole call
         one deadline that covers every attempt and the waits, and give the
         connect step its own shorter timeout. Space attempts with exponential
-        backoff and random jitter, so clients that failed together do not
-        return together. Cap the attempts.
+        backoff and random jitter, so clients that failed together do not return
+        together. Cap the attempts.
     oneLayer:
-        Retry in one layer only. Many SDKs and HTTP clients already retry;
-        read the client configuration before you wrap it in a loop, because
-        nested loops multiply attempts against a service that is already
-        struggling. A retry budget, such as a token bucket that refills with
-        successes, stops a client from adding load during an outage.
+        Retry in one layer only. Many SDKs and HTTP clients already retry; read
+        the client configuration before you wrap it in a loop, because nested
+        loops multiply attempts against a service that is already struggling. A
+        retry budget, such as a token bucket that refills with successes, stops
+        a client from adding load during an outage.
     safeDecision:
         A GET of an order times out. The call is idempotent, so repeat it with
         backoff inside the caller's deadline.

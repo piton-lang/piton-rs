@@ -13,7 +13,7 @@ export practice BevySystems:
         order run in any order. Spawned entities exist only after the commands
         apply. Put rules and physics in FixedUpdate and input and drawing in
         Update. Give each plugin one area of the game.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     dependencies: [bevy, bevy_ecs]
     words: [bevy, ecs, entity, component, query, system order, b0001]
     practice:

@@ -4,8 +4,8 @@ use @piton/guidance
 export discipline SecurityEngineering:
     within: ServicesAndData
     summary:
-        Knowledge of security: authentication, authorization, secrets, input handling and
-        cryptography.
+        Knowledge of security: authentication, authorization, secrets, input
+        handling and cryptography.
     dependencies: [jsonwebtoken, argon2, bcrypt, rustls, openssl, oauth2, next-auth, pyjwt, authlib]
     words: [security, authentication, authorization, login, password, credentials, oauth, csrf, xss, jwt, secrets, encryption]
     entries: [Security]

@@ -1,2 +1,2 @@
-from ./wgpu export *
 from ./integration export *
+from ./wgpu export *

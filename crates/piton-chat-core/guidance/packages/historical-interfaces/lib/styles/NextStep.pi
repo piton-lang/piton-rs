@@ -11,7 +11,7 @@ export practice NextStep:
         Use mid-grey panels with crisp bevels of black, dark grey and white. The
         title bar of the key window is black. Put a vertical menu at the top
         left and a dock of large square tiles at the right edge.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [nextstep, openstep, next step machine, next computer, next cube, window maker, steve jobs next]
     structure:
         - The main menu is a column in the top left corner, with a black title.

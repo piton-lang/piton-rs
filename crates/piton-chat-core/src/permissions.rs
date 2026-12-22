@@ -72,9 +72,6 @@ pub enum Action {
     Run { command: String },
     /// A change to the specification baseline.
     Acknowledge,
-    /// A repair of code against an unchanged specification. The user
-    /// approves each one, in each mode.
-    Repair { declarations: Vec<String>, defect: String },
     /// Web research in ask mode: a search, or a retrieval from a site.
     Web { kind: &'static str, target: String },
 }
@@ -91,7 +88,6 @@ impl Action {
             Action::Edit { .. } => "edit".into(),
             Action::Run { command } => format!("run:{}", command_word(command)),
             Action::Acknowledge => "acknowledge".into(),
-            Action::Repair { .. } => "repair".into(),
             Action::Web { kind: "search", .. } => "web-search".into(),
             Action::Web { target, .. } => format!("web:{target}"),
         }
@@ -115,9 +111,6 @@ impl Action {
             }
             Action::Run { command } => format!("Run (not sandboxed): {command}"),
             Action::Acknowledge => "Record specification work as implemented in .piton/baseline.json".into(),
-            Action::Repair { declarations, defect } => {
-                format!("Repair the code against the unchanged specification ({}): {defect}", declarations.join(", "))
-            }
             Action::Web { kind: "search", target } => format!("Search the web (the query goes to the search provider): {target}"),
             Action::Web { kind: "grammar", target } => format!("Download parsers for the languages of this project from {target}"),
             Action::Web { target, .. } => format!("Retrieve web pages from {target}"),
@@ -139,7 +132,6 @@ impl Action {
             Action::Edit { outside: false, sensitive: false, .. } => "all edits inside the project".into(),
             Action::Read { sensitive: false, path, .. } => format!("reads and edits in {}", folder(path)),
             Action::Edit { sensitive: false, paths, .. } => format!("reads and edits in {}", common_folder(paths)),
-            Action::Repair { .. } => "all repairs".into(),
             Action::Acknowledge => "all acknowledgements".into(),
             Action::Web { kind: "search", .. } => "all web searches".into(),
             Action::Web { target, .. } => format!("all pages of {target}"),
@@ -157,7 +149,6 @@ impl Action {
             Action::Read { sensitive: false, path, .. } => Some(("permissions.allow_paths", folder(path))),
             Action::Edit { sensitive: false, outside: true, paths } => Some(("permissions.allow_paths", common_folder(paths))),
             Action::Acknowledge => Some(("permissions.allow_actions", "acknowledge".into())),
-            Action::Repair { .. } => Some(("permissions.allow_actions", "repair".into())),
             Action::Web { kind: "search", .. } => Some(("permissions.allow_actions", "web-search".into())),
             Action::Web { target, .. } => Some(("permissions.allow_sites", target.clone())),
             _ => None,
@@ -304,10 +295,8 @@ pub struct Policy {
     pub allow_paths: Vec<String>,
     /// Sites that web retrieval reaches without a question.
     pub allow_sites: Vec<String>,
-    /// Actions that do not ask: `acknowledge`, `repair`, `web-search`.
+    /// Actions that do not ask: `acknowledge`, `web-search`.
     pub allow_actions: Vec<String>,
-    /// Repairs ask in auto mode too.
-    pub confirm_repairs: bool,
     /// The allowed command groups.
     pub groups: Vec<String>,
     /// The deny_read globs. An inspect command asks when it names a path
@@ -359,7 +348,6 @@ impl Policy {
             allow_paths: Vec::new(),
             allow_sites: Vec::new(),
             allow_actions: Vec::new(),
-            confirm_repairs: false,
             groups: Vec::new(), deny_read: Vec::new(), root: std::path::PathBuf::new(), grants: BTreeSet::new() }
     }
 
@@ -389,7 +377,7 @@ impl Policy {
         // A grant never covers a compound command: `cargo test; rm -rf ~`
         // is not a `cargo test` command.
         let compound = matches!(action, Action::Run { command } if is_compound(command.trim()));
-        let changes = !matches!(action, Action::Read { .. } | Action::Web { .. } | Action::Repair { .. });
+        let changes = !matches!(action, Action::Read { .. } | Action::Web { .. });
         if self.mode == Mode::ReadOnly && changes {
             return match action {
                 Action::Run { .. } => Decision::Deny("the session is read-only; commands need /mode ask or /mode auto"),
@@ -428,11 +416,10 @@ impl Policy {
                     crate::auto::Risk::Risky(why) => Decision::Warn(why),
                 }
             }
-            Action::Repair { .. } if auto && !self.confirm_repairs => Decision::Allow,
             Action::Acknowledge if auto => Decision::Allow,
             // Web research asks only in its own ask mode; the tool gives
             // no action otherwise.
-            Action::Repair { .. } | Action::Acknowledge | Action::Web { .. } => Decision::Ask,
+            Action::Acknowledge | Action::Web { .. } => Decision::Ask,
         }
     }
 
@@ -449,7 +436,6 @@ impl Policy {
             Action::Read { sensitive: false, path, .. } => in_folder(path),
             Action::Edit { sensitive: false, outside: true, paths } => paths.iter().all(|p| in_folder(p)),
             Action::Acknowledge => self.allow_actions.iter().any(|a| a == "acknowledge"),
-            Action::Repair { .. } => self.allow_actions.iter().any(|a| a == "repair"),
             Action::Web { kind: "search", .. } => self.allow_actions.iter().any(|a| a == "web-search"),
             Action::Web { target, .. } => self.allow_sites.iter().any(|s| s == target),
             _ => false,
@@ -516,9 +502,6 @@ impl Policy {
                 lines.push(format!("allowed {name} (user configuration): {}", list.join(", ")));
             }
         }
-        if self.confirm_repairs {
-            lines.push("repairs ask in auto mode (permissions.confirm_repairs)".into());
-        }
         if !self.grants.is_empty() {
             lines.push(format!("granted for this session: {}", self.grants.iter().cloned().collect::<Vec<_>>().join(", ")));
         }
@@ -582,23 +565,18 @@ mod tests {
         policy.root = "/work/p".into();
         let read = Action::Read { path: "/home/u/notes/a.md".into(), sensitive: false, outside: true };
         let key = Action::Read { path: "/home/u/.ssh/id_rsa".into(), sensitive: true, outside: true };
-        let repair = Action::Repair { declarations: vec!["A".into()], defect: "x".into() };
         assert_eq!(policy.decide(&read), Decision::Allow, "auto reads outside the project");
         assert_eq!(policy.decide(&key), Decision::Ask);
         assert_eq!(policy.decide(&Action::Acknowledge), Decision::Allow);
-        assert_eq!(policy.decide(&repair), Decision::Allow);
         assert_eq!(policy.decide(&Action::Run { command: "git commit -m x".into() }), Decision::Allow, "a local commit runs");
-        policy.confirm_repairs = true;
-        assert_eq!(policy.decide(&repair), Decision::Ask);
         policy.set_mode(Mode::Ask);
         assert_eq!(policy.decide(&read), Decision::Ask);
         assert_eq!(policy.decide(&Action::Acknowledge), Decision::Ask);
         policy.set_mode(Mode::Full);
-        for action in [&read, &key, &repair, &Action::Acknowledge, &Action::Run { command: "git push".into() }] {
+        for action in [&read, &key, &Action::Acknowledge, &Action::Run { command: "git push".into() }] {
             assert_eq!(policy.decide(action), Decision::Allow, "{action:?}");
         }
         policy.set_mode(Mode::ReadOnly);
-        assert_eq!(policy.decide(&repair), Decision::Ask, "the user approves a repair in read-only mode");
         assert!(matches!(policy.decide(&Action::Acknowledge), Decision::Deny(_)));
         assert_eq!(Mode::parse("edit"), Some(Mode::Ask));
     }

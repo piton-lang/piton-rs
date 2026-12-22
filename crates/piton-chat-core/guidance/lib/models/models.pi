@@ -3,7 +3,7 @@ use @piton/guidance
 export model-guidance DirectAction:
     summary:
         Direct guidance for models that propose instead of act, or stop early.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     models: [deepseek]
     author:
         - Do the work with the tools. Do not stop at a plan or a description of
@@ -36,7 +36,7 @@ export model-guidance DirectAction:
 
 export model-guidance AnthropicModels:
     summary: Notes for Claude models: parallel tools and proportionate effort.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     models: [claude]
     rules:
         - Call independent read-only tools in parallel in one response.

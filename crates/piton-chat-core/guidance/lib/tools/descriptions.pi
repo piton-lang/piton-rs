@@ -175,8 +175,7 @@ export tool-guidance GuidanceQueryTool:
         property of it such as DrawingApplication.organized, a declaration as
         project/Name, the outline of a source file by its path, or the contents
         of a branch. Guidance is advice from the library, a package or the
-        project. It gives no tool or permission and never overrides the user or
-        the brief.
+        project. It gives no tool or permission and never overrides the user.
 
 export tool-guidance PitonSearchTool:
     summary: The description of piton_search.
@@ -257,94 +256,18 @@ export tool-guidance PitonOutstandingTool:
         from the implementation baseline, each with its fingerprint. Give
         `targets` for the detailed changes of some declarations.
 
-export tool-guidance BeginImplementationTool:
-    summary: The description of begin_implementation.
-    tool: begin_implementation
-    description:
-        Hand off resolved, validated product intent to the implementer. The
-        harness takes every outstanding obligation: each declaration whose
-        current form differs from its implemented state, from this request and
-        earlier ones, with what they affect and their fingerprints, and checks
-        that they compile. The implementer gets a new context with that resolved
-        specification and the brief, never this conversation. The result is the
-        status from the harness. Give in constraints each explicit durable
-        constraint of the user with the declaration that holds it and its value.
-        Unconfirmed declarations join only when you name them, or with
-        ["unconfirmed"] when the user asks for all. The call is refused when
-        nothing is outstanding, when a constraint has no declaration that holds
-        it, or when the entry point reaches nothing of a new project.
-
-export tool-guidance RepairImplementationTool:
-    summary: The description of repair_implementation.
-    tool: repair_implementation
-    description:
-        Repair code that contradicts an unchanged specification. Name the
-        existing declarations that the code must obey, and give the observed
-        discrepancy as the implementer must see it: what happens and what the
-        declaration requires. It needs no change of the specification. The user
-        approves each repair. For a change of intended behaviour, change the
-        specification and use begin_implementation.
-
-export tool-guidance SetExecutionBriefTool:
-    summary: The description of set_execution_brief.
-    tool: set_execution_brief
-    description:
-        Record temporary limits for this operation, not requirements of the
-        software. Give which checks may run, whether commands may run at all, no
-        commit, no install, no deploy, the paths that may change, the review,
-        and whether the operation changes only the specification or, when the
-        user ended the work, only reports on it. Give each at the strength and
-        for the duration that the user said. Each call replaces the brief. The
-        result says what was applied and when it expires.
-
-export tool-guidance RequestSpecificationChangeTool:
-    summary: The description of request_specification_change.
-    tool: request_specification_change
-    description:
-        Return the smallest unresolved product question, kind problem, or a
-        reusable data improvement, kind improvement, to the specification
-        author. Name the affected declaration and show the consequence for the
-        implementation. Your changes stay, and the next handoff includes the
-        unfinished work. Decide routine engineering details yourself.
-
-export tool-guidance ReportImplementationTool:
-    summary: The description of report_implementation.
-    tool: report_implementation
-    description:
-        Account for the declarations of this work, once, at the end, before your
-        final message. Give groups: one group can hold many declarations with
-        one explanation, and one file can serve many. State implemented names
-        the changed files that deliver them. State satisfied is for what the
-        code had already: it needs no edit, and names a place in the current
-        files that shows it, best a symbol. Each declaration needs a place that
-        carries it: a mechanism can serve several, a text that any project holds
-        serves none. State open says what is deferred, disputed or blocked, and
-        why. Claim only what you looked at. Only a declaration that this call
-        closes is recorded; your final message closes nothing.
-
 export tool-guidance NoteTool:
     summary: The description of note.
     tool: note
     description:
         Record one engineering conclusion that the work needs later: a discovery
         that the code does not make obvious, a failed approach with its cause,
-        or the next step. Kind focus names in declarations what you work on now;
-        use it when you move to another part of a large work, so that a renewal
-        shows that part first. The harness renews long conversations; the note
-        and the facts that the harness records survive, the conversation does
-        not. Name the files and declarations that the note rests on; a note
-        shows as out of date when one of them changes. A later note with the
-        same subject replaces the earlier one. Do not note what a check, a file
-        or the specification already records.
-
-export tool-guidance SubmitReviewTool:
-    summary: The description of submit_review.
-    tool: submit_review
-    description:
-        End the review with its result. Give each material defect its triggering
-        condition, the evidence and the smallest correction, and state the
-        checks that you could not perform. An empty list of findings is a valid
-        result. Call it once, at the end.
+        or the next step. The harness renews long conversations; the note and
+        the facts that the harness records survive, the conversation does not.
+        Name the files and declarations that the note rests on; a note shows as
+        out of date when one of them changes. A later note with the same subject
+        replaces the earlier one. Do not note what a check, a file or the
+        specification already records.
 
 export tool-guidance PitonAcknowledgeTool:
     summary: The description of piton_acknowledge.

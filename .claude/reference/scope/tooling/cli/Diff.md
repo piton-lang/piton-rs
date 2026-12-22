@@ -47,7 +47,7 @@ Each declaration has a fingerprint: a hash of its canonical resolved form. Forma
 
 ## Description
 
-An optional record of which declarations the code implements. It is `.piton/baseline.json`. A project without it works the same, and no command makes it without a request. Its commands are piton baseline init, status, outstanding and acknowledge. The top-level piton status, piton outstanding and piton acknowledge are accepted for compatibility, with the same behaviour and exit status, and the help does not list them.
+The record of which declarations the code implements. It is `.piton/baseline.json`, which git tracks. Piton Chat starts it and keeps it, see [ImplementationLifecycle](./ChatExecution.md#implementation-lifecycle). The compiler works the same without it, and no command of the compiler makes it without a request. A declaration in it is implemented in a form, outstanding, or unconfirmed: tracked with no claim either way. Its commands are piton baseline init, status, outstanding and acknowledge. The top-level piton status, piton outstanding and piton acknowledge are accepted for compatibility, with the same behaviour and exit status, and the help does not list them.
 
 ## Command Name
 
@@ -67,7 +67,7 @@ piton baseline init starts the record. `--include` and `--exclude` select the tr
 
 ## Status
 
-piton baseline status counts the tracked declarations that are current, changed, new and removed. piton baseline outstanding lists each declaration that changed since its acknowledgement, with the structural diff from the acknowledged snapshot to now. An error of the specification shows first, in each format, and the exit status is then 1.
+piton baseline status counts the tracked declarations that are current, changed, new, removed and unconfirmed. piton baseline outstanding lists each declaration that changed since its acknowledgement, with the structural diff from the acknowledged snapshot to now. An error of the specification shows first, in each format, and the exit status is then 1.
 
 ## Reachability
 

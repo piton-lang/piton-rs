@@ -1,5 +1,5 @@
-from ./rust export *
+from ./build export *
 from ./idioms export *
 from ./performance export *
 from ./review export *
-from ./build export *
+from ./rust export *

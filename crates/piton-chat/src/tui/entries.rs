@@ -16,12 +16,6 @@ pub struct Context<'a> {
     pub appearance: Appearance,
 }
 
-/// The width of the content of an entry: the work of the implementer has
-/// a rule at its left.
-pub fn content_width(ctx: &Context, entry: &Entry) -> usize {
-    ctx.width.saturating_sub(if entry.implementer { 2 } else { 0 }).max(10)
-}
-
 pub fn verb(name: &str) -> String {
     match name {
         "read" => "Read",
@@ -47,9 +41,6 @@ pub fn verb(name: &str) -> String {
         "piton_associations" => "Associations",
         "piton_outstanding" => "Outstanding",
         "piton_acknowledge" => "Acknowledge",
-        "begin_implementation" => "Hand off",
-        "repair_implementation" => "Repair",
-        "request_specification_change" => "Give back",
         "web_search" => "Searching",
         "web_fetch" => "Reading",
         "web_find" => "Finding",
@@ -84,10 +75,6 @@ pub fn action(name: &str, input: &Value) -> String {
         "import_adopt" => "adopting the specification",
         "piton_outstanding" => "finding outstanding work",
         "piton_acknowledge" => "acknowledging",
-        "begin_implementation" => "handing off",
-        "repair_implementation" => "repairing",
-        "request_specification_change" => "giving back to the author:",
-        piton_chat_core::accounting::TOOL => "accounting for",
         "docs" => "reading local documentation:",
         other => return format!("{} {subject}", verb(other).to_lowercase()).trim().to_string(),
     };
@@ -106,13 +93,6 @@ pub fn subject(name: &str, input: &Value) -> String {
         }),
         "search" | "piton_search" => get("pattern").or_else(|| get("query")).map(|p| format!("`{p}`")),
         "piton_context" => input.get("targets").and_then(|t| t.as_array()).map(|t| t.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(", ")),
-        "begin_implementation" => Some(if input.get("outstanding").and_then(Value::as_bool) == Some(true) { "outstanding work".into() } else { "the changes of this request".into() }),
-        "repair_implementation" => get("defect"),
-        "request_specification_change" => get("description").or_else(|| get("problem")).or_else(|| get("reason")),
-        piton_chat_core::accounting::TOOL => input.get("groups").and_then(|g| g.as_array()).map(|groups| {
-            let count: usize = groups.iter().filter_map(|g| g.get("declarations").and_then(|d| d.as_array())).map(Vec::len).sum();
-            format!("{count} declaration{}", if count == 1 { "" } else { "s" })
-        }),
         "web_search" => get("query"),
         "web_fetch" => get("url").map(|u| piton_chat_core::tools::web::short_url(&u)),
         "web_find" => get("heading").map(|h| format!("§ {h}")).or_else(|| get("pattern")),
@@ -355,98 +335,6 @@ fn tools_lines(tools: &[Tool], expanded: bool, ctx: &Context, width_: usize) -> 
     out
 }
 
-fn short_key(key: &str) -> &str {
-    key.rsplit('#').next().unwrap_or(key)
-}
-
-fn handoff_lines(scope: &piton_chat_core::agent::HandoffScope, result: Option<&piton_chat_core::agent::HandoffResult>, started: std::time::Instant, ms: Option<u64>, expanded: bool, ctx: &Context, width_: usize) -> Vec<Line<'static>> {
-    let theme = ctx.theme;
-    let title = match scope.kind.as_str() {
-        "repair" => "Repair",
-        "outstanding" => "Implementation of outstanding work",
-        _ => "Implementation",
-    };
-    let (m, m_style) = match result {
-        None => (text::spinner(theme, started).to_string(), theme.implementation),
-        Some(r) if r.completed => (theme.glyphs.ok.to_string(), theme.ok),
-        Some(r) if r.failed => (theme.glyphs.fail.to_string(), theme.error),
-        Some(_) => (theme.glyphs.handoff.to_string(), theme.warning),
-    };
-    let mut scope_text = Vec::new();
-    if !scope.changed.is_empty() {
-        scope_text.push(format!("{} changed", scope.changed.len()));
-    }
-    if !scope.affected.is_empty() {
-        scope_text.push(format!("{} affected", scope.affected.len()));
-    }
-    if !scope.governing.is_empty() {
-        scope_text.push(plural(scope.governing.len(), "declaration"));
-    }
-    let caret = if expanded { theme.glyphs.expanded } else { theme.glyphs.collapsed };
-    let left = vec![
-        Span::styled(format!("{m} "), m_style),
-        Span::styled(title.to_string(), theme.implementation.add_modifier(Modifier::BOLD)),
-        Span::styled(format!(" {}", scope_text.join(", ")), theme.dim),
-        Span::styled(format!(" {caret}"), theme.faint),
-    ];
-    let time = ms.map(text::duration).unwrap_or_else(|| text::since(started));
-    let right = vec![Span::styled(time, theme.faint)];
-    let mut out = vec![split_line(left, right, width_, theme)];
-    let names = |keys: &mut dyn Iterator<Item = String>| keys.collect::<Vec<_>>().join(", ");
-    let label = |text: &str| Span::styled(format!("  {text:<9}"), theme.faint);
-    if expanded {
-        for (key, change) in &scope.changed {
-            out.push(Line::from(vec![label(change), Span::styled(key.clone(), theme.specification)]));
-        }
-        for key in &scope.affected {
-            out.push(Line::from(vec![label("affected"), Span::styled(key.clone(), theme.dim)]));
-        }
-        for key in &scope.governing {
-            out.push(Line::from(vec![label("governs"), Span::styled(key.clone(), theme.specification)]));
-        }
-    } else {
-        if !scope.changed.is_empty() {
-            let text = names(&mut scope.changed.iter().map(|(k, _)| short_key(k).to_string()));
-            out.extend(wrap(vec![Span::styled(text, theme.specification)], width_, vec![label("changed")], vec![Span::raw(" ".repeat(11))]).into_iter().take(2));
-        }
-        if !scope.affected.is_empty() {
-            let text = names(&mut scope.affected.iter().map(|k| short_key(k).to_string()));
-            out.extend(wrap(vec![Span::styled(text, theme.dim)], width_, vec![label("affected")], vec![Span::raw(" ".repeat(11))]).into_iter().take(2));
-        }
-    }
-    out
-}
-
-fn outcome_line(result: &piton_chat_core::agent::HandoffResult, theme: &Theme) -> Vec<Span<'static>> {
-    let style = if result.completed {
-        theme.ok
-    } else if result.failed {
-        theme.error
-    } else {
-        theme.warning
-    };
-    let mut spans = vec![Span::styled(result.status.clone(), style)];
-    let spec = result.files.iter().filter(|f| is_spec(f)).count();
-    let code = result.files.len() - spec;
-    if code > 0 {
-        spans.push(Span::styled(format!(" · {} changed", plural(code, "file")), theme.dim));
-    }
-    if result.tally.passed + result.tally.failed > 0 {
-        let (passed, failed) = (result.tally.passed, result.tally.failed);
-        spans.push(Span::styled(" · checks ", theme.dim));
-        if passed > 0 {
-            spans.push(Span::styled(format!("{passed} passed"), theme.ok));
-        }
-        if failed > 0 {
-            if passed > 0 {
-                spans.push(Span::styled(", ", theme.dim));
-            }
-            spans.push(Span::styled(format!("{failed} failed"), theme.error));
-        }
-    }
-    spans
-}
-
 fn reasoning_lines(thinking: &str, streaming: bool, think_ms: Option<u64>, think_started: Option<std::time::Instant>, expanded: bool, ctx: &Context, width_: usize) -> Vec<Line<'static>> {
     let theme = ctx.theme;
     if thinking.trim().is_empty() || ctx.appearance.reasoning == "hidden" {
@@ -475,7 +363,7 @@ fn reasoning_lines(thinking: &str, streaming: bool, think_ms: Option<u64>, think
 /// streaming answer: its bytes and lines.
 pub fn render(entry: &Entry, expanded: bool, ctx: &Context, stable: Option<(usize, &[Line<'static>])>) -> Vec<Line<'static>> {
     let theme = ctx.theme;
-    let width_ = content_width(ctx, entry);
+    let width_ = ctx.width.max(10);
     let mut body: Vec<Line<'static>> = Vec::new();
     match &entry.body {
         Body::User { text, steered } => {
@@ -506,19 +394,10 @@ pub fn render(entry: &Entry, expanded: bool, ctx: &Context, stable: Option<(usiz
                     }
                     None => body.extend(markdown::render(text, width_, theme)),
                 }
-                if entry.implementer {
-                    body = body.into_iter().map(|l| Line::from(l.spans.into_iter().map(|s| Span::styled(s.content, theme.dim.patch(s.style))).collect::<Vec<_>>())).collect();
-                }
             }
         }
         Body::Tools(tools) => body = tools_lines(tools, expanded, ctx, width_),
-        Body::Handoff { scope, result, started, ms } => body = handoff_lines(scope, result.as_ref(), *started, *ms, expanded, ctx, width_),
         Body::Tests(run) => body = run.lines(expanded, theme, width_),
-        Body::Outcome(result) => {
-            let mut spans = vec![Span::styled(format!("{} ", theme.glyphs.arrow), theme.implementation)];
-            spans.extend(outcome_line(result, theme));
-            body.push(Line::from(spans));
-        }
         Body::Notice { text, level } => {
             let (prefix, style) = match level {
                 Level::Info => ("", theme.dim),
@@ -542,16 +421,7 @@ pub fn render(entry: &Entry, expanded: bool, ctx: &Context, stable: Option<(usiz
     if entry.gap {
         out.push(Line::default());
     }
-    if entry.implementer {
-        let rule = Span::styled(format!("{} ", theme.glyphs.quote), theme.implementation.patch(theme.faint).fg(theme.implementation.fg.unwrap_or_default()).add_modifier(Modifier::DIM));
-        out.extend(body.into_iter().map(|line| {
-            let mut spans = vec![rule.clone()];
-            spans.extend(line.spans);
-            Line::from(spans)
-        }));
-    } else {
-        out.extend(body);
-    }
+    out.extend(body);
     out
 }
 
@@ -559,7 +429,6 @@ pub fn render(entry: &Entry, expanded: bool, ctx: &Context, stable: Option<(usiz
 mod tests {
     use super::*;
     use crate::tui::text::plain;
-    use crate::tui::transcript::Transcript;
 
     #[test]
     fn a_tool_line_fits_and_keeps_its_facts() {
@@ -582,14 +451,5 @@ mod tests {
         assert!(width(&text) <= 40, "{text}");
         assert!(text.ends_with("12s"), "{text}");
         assert!(text.contains("Run cargo"), "{text}");
-    }
-
-    #[test]
-    fn implementer_entries_have_a_rule() {
-        let theme = Theme::plain();
-        let mut t = Transcript::new();
-        t.push(Body::Notice { text: "work".into(), level: Level::Info }, true);
-        t.layout(&Context { theme: &theme, width: 30, appearance: Appearance::default() });
-        assert!(plain(&t.lines(0)[0]).starts_with("│ "));
     }
 }

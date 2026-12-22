@@ -22,15 +22,10 @@ impl App {
             "/exit" => "/quit",
             other => other,
         };
-        // piton: SpecificationOnlyMode.availability
-        if !views::available(name) {
-            self.error(piton_chat_core::workflow::UNAVAILABLE);
-            return;
-        }
-        let full = views::commands().map(|(n, _, _)| *n).filter(|n| n.starts_with(name)).collect::<Vec<_>>();
+        let full = views::COMMANDS.iter().map(|(n, _, _)| *n).filter(|n| n.starts_with(name)).collect::<Vec<_>>();
         let name = match full.as_slice() {
             _ if name == "/resume" => name,
-            _ if views::commands().any(|(n, _, _)| *n == name) => name,
+            _ if views::COMMANDS.iter().any(|(n, _, _)| *n == name) => name,
             [one] => *one,
             [] => {
                 self.error(format!("Unknown command {name}. /help lists the commands."));
@@ -70,11 +65,6 @@ impl App {
                 }
                 return;
             }
-            // piton: ImplementationLifecycle.completionBoundary
-            "/report" if self.shared.snapshot.spec_only => {
-                self.error("Spec-only mode is on, and the report needs an implementation context. /spec-only off turns the mode off.");
-                return;
-            }
             // piton: RequestBrief.choice
             "/before-writing" => {
                 use piton_chat_core::understand::Choice;
@@ -97,53 +87,6 @@ impl App {
                 }
                 self.apply_config().await;
                 self.info(format!("Before writing: {label}. It applies to your next message."));
-                return;
-            }
-            // piton: SpecificationOnlyMode.control
-            "/spec-only" => {
-                let on = match rest {
-                    "" => !self.shared.snapshot.spec_only,
-                    "on" => true,
-                    "off" => false,
-                    _ => {
-                        self.error("Use /spec-only [on|off].");
-                        return;
-                    }
-                };
-                if on && !self.shared.config.harness.spec_first {
-                    self.error("This profile has no specification-first workflow, so spec-only mode does not apply.");
-                    return;
-                }
-                let agent = self.agent.clone();
-                let result = match agent.try_lock() {
-                    Ok(mut agent) => agent.set_spec_only(on),
-                    Err(_) => {
-                        self.shared.queue_change(piton_chat_core::live::Change::SpecOnly(on));
-                        Ok(())
-                    }
-                };
-                match result {
-                    Ok(()) => {
-                        self.shared.snapshot.spec_only = on;
-                        if on {
-                            self.info("Spec-only mode is on. The model changes only the specification, and nothing is implemented. /spec-only off ends it.");
-                        } else {
-                            self.info("Spec-only mode is off. The changes of the specification wait for implementation; ask to build them, or see /outstanding.");
-                        }
-                    }
-                    Err(why) => self.error(why),
-                }
-                return;
-            }
-            "/report" => {
-                if self.turn.busy.is_some() {
-                    self.shared.queue_change(piton_chat_core::live::Change::Report);
-                    self.info("The work ends at the next call. Only the report follows.");
-                } else {
-                    let agent = self.agent.clone();
-                    agent.lock().await.end_work();
-                    self.start_turn(piton_chat_core::brief::REPORT.into());
-                }
                 return;
             }
             "/quit" => {
@@ -222,7 +165,7 @@ impl App {
                 }
                 return;
             }
-            "/spec" if rest != "context" => {
+            "/spec" => {
                 self.spec_command(rest);
                 return;
             }
@@ -323,111 +266,22 @@ impl App {
             }
             "/context" => self.dialogs.overlay = Some(views::context(&agent, &self.look.theme)),
             "/usage" => self.dialogs.overlay = Some(views::usage(&agent.published_state(), &self.shared.ledger, self.turn.last_ledger, &self.look.theme)),
-            "/prompt" => self.dialogs.overlay = Some(views::prompt(&agent, rest, &self.look.theme)),
-            // piton: InstructionLibrary.inspection
+            "/prompt" => self.dialogs.overlay = Some(views::prompt(&agent, &self.look.theme)),
             // piton: InstructionLibrary.inspection
             "/guidance" if rest.starts_with("why ") => {
                 let name = rest["why ".len()..].trim();
-                let inspector = agent.inspector.clone();
+                let (inspector, role) = (agent.inspector.clone(), agent.current_role());
                 drop(agent);
                 let inspector = inspector.lock().unwrap();
-                let roles: Vec<String> = ["author", "implementer", "reviewer"].iter().filter(|r| inspector.selections.contains_key(**r)).map(|r| r.to_string()).collect();
-                let text = if roles.is_empty() { inspector.why("author", name) } else { roles.iter().map(|r| format!("{r}: {}", inspector.why(r, name))).collect::<Vec<_>>().join("\n\n") };
+                let text = inspector.why(role.as_str(), name);
                 drop(inspector);
                 self.info(&text);
             }
             "/guidance" => self.dialogs.overlay = Some(views::guidance(&agent, &self.look.theme)),
-            // piton: ExecutionBrief.interface
             "/budget" => {
                 let state = agent.published_state();
                 drop(agent);
                 self.budget_command(rest, &state);
-            }
-            "/brief" => {
-                if rest == "clear" {
-                    agent.set_brief(None);
-                    drop(agent);
-                    self.info("The execution brief is cleared.");
-                    return;
-                }
-                let text = match &agent.workflow.brief {
-                    Some(brief) => format!("Execution brief (set by the specification author from your instructions): {}.\n{}", brief.summary(), brief.text()),
-                    None => "No execution brief. The author sets one when you give instructions about the operation, such as to skip tests.".to_string(),
-                };
-                drop(agent);
-                self.info(text);
-            }
-            // piton: IndependentReview.modes
-            "/review" => {
-                let mut words = rest.split_whitespace();
-                match (words.next(), words.next()) {
-                    (None, _) => self.dialogs.overlay = Some(views::review(&agent.published_state(), &self.look.theme)),
-                    (Some("next"), mode) => match piton_chat_core::review::Mode::parse(mode.unwrap_or("always")) {
-                        Some(mode) => {
-                            agent.workflow.review_next = Some(mode);
-                            drop(agent);
-                            self.info(format!("The next handoff has review mode {}.", mode.as_str()));
-                        }
-                        None => {
-                            drop(agent);
-                            self.error("Use /review next [off|auto|always|explicit|adversarial].");
-                        }
-                    },
-                    (Some(mode), _) => match piton_chat_core::review::Mode::parse(mode) {
-                        Some(mode) => {
-                            agent.config.harness.review.mode = Some(mode);
-                            agent.write_manifest();
-                            drop(agent);
-                            self.info(format!("Review mode {} for this session. review.mode in the user file keeps it.", mode.as_str()));
-                        }
-                        None => {
-                            drop(agent);
-                            self.error("Use /review [off|auto|always|explicit|adversarial|next [mode]].");
-                        }
-                    },
-                }
-            }
-            // piton: Chat.specificationFirst.roles
-            "/roles" => {
-                let mut words = rest.split_whitespace();
-                match (words.next(), words.next()) {
-                    (None, _) => {
-                        let mut text = String::from("Role models (the providers and keys are those of the session):");
-                        for role in [piton_chat_core::guidance::Role::Author, piton_chat_core::guidance::Role::Implementer, piton_chat_core::guidance::Role::Reviewer] {
-                            let (name, model) = agent.role_model(role);
-                            let own = if agent.role_models.contains_key(role.as_str()) { "" } else { ", the session model" };
-                            text.push_str(&format!("\n  {}: {name} ({}{own})", role.as_str(), model.id));
-                        }
-                        drop(agent);
-                        self.info(text);
-                    }
-                    (Some(role_name), Some(model_name)) => {
-                        let Some(role) = piton_chat_core::guidance::Role::parse(role_name) else {
-                            drop(agent);
-                            self.error("The roles are author, implementer and reviewer.");
-                            return;
-                        };
-                        let result = if model_name == "default" {
-                            let session = agent.model_name.clone();
-                            agent.set_role_model(role, &session, None)
-                        } else {
-                            let name = agent.config.models.keys().find(|k| *k == model_name).cloned().or_else(|| agent.config.models.iter().find(|(_, m)| m.id == model_name).map(|(k, _)| k.clone()));
-                            match name {
-                                Some(name) => agent.config.model(&name).cloned().and_then(|model| provider_for(&agent.config, &model)).and_then(|provider| agent.set_role_model(role, &name, Some(provider))),
-                                None => Err(format!("Unknown model {model_name}. /models lists them.")),
-                            }
-                        };
-                        drop(agent);
-                        match result {
-                            Ok(()) => self.info(format!("The {} uses {model_name} from its next context.", role.as_str())),
-                            Err(error) => self.error(error),
-                        }
-                    }
-                    _ => {
-                        drop(agent);
-                        self.error("Use /roles, or /roles <author|implementer|reviewer> <model|default>.");
-                    }
-                }
             }
             "/request" => self.dialogs.overlay = Some(views::request(&agent)),
             "/permissions" => self.dialogs.overlay = Some(views::permissions(&agent.published_state(), &self.look.theme)),
@@ -486,66 +340,6 @@ impl App {
                     self.error(format!("Unknown mode {rest}. The modes are read-only, ask, auto and full."));
                 }
             },
-            // piton: ImplementationLifecycle.state
-            "/outstanding" => {
-                let root = agent.ctx.root.clone();
-                let Some(tools) = agent.ctx.piton.clone() else {
-                    drop(agent);
-                    self.info("This directory has no Piton specification, so nothing is outstanding.");
-                    return;
-                };
-                drop(agent);
-                let mut ledger = match piton_chat_core::ledger::Ledger::load(&root) {
-                    Ok(Some(ledger)) => ledger,
-                    Ok(None) => {
-                        self.info("No implementation ledger yet: it starts with the first message of a session.");
-                        return;
-                    }
-                    Err(fault) => {
-                        self.error(fault);
-                        return;
-                    }
-                };
-                let (current, health) = tools.health();
-                // piton: Build.entry
-                if let Some(why) = health.missing_entry.clone() {
-                    self.error(why);
-                    return;
-                }
-                if let Some(target) = rest.strip_prefix("drop").map(str::trim).filter(|t| !t.is_empty()) {
-                    let key = ledger.obligations(&current).into_iter().map(|o| o.key).chain(ledger.unconfirmed(&current)).find(|k| k == target || piton_chat_core::ledger::short(k) == target);
-                    match key {
-                        Some(key) => match ledger.drop_obligation(&key, &current, &health).and_then(|_| ledger.save()) {
-                            Ok(()) => self.info(format!("{} is dropped: its current form counts as implemented.", piton_chat_core::ledger::short(&key))),
-                            Err(error) => self.error(format!("The ledger was not saved: {error}")),
-                        },
-                        _ => self.error(format!("{target} has no open obligation. /outstanding lists them.")),
-                    }
-                    return;
-                }
-                let state = piton_chat_core::ledger::Standing::of(&ledger, &current, &health);
-                if state.is_clean() {
-                    self.info(piton_chat_core::ledger::listing(&state));
-                    return;
-                }
-                let mut text = piton_chat_core::ledger::listing(&state);
-                text.push_str("\n`/outstanding drop <name>` drops one: its current form then counts as implemented.");
-                self.markdown_block(&text);
-            }
-            "/spec" => {
-                // The task of the last handoff, as the implementer got it.
-                let text = match (&agent.workflow.active, &agent.workflow.last) {
-                    (Some(active), _) => format!("*The task of the implementation that runs now, as the implementer got it.*\n\n{}", active.handoff.task),
-                    (None, Some(last)) => format!("*The task of the last handoff, as the implementer got it.*\n\n{}", last.task),
-                    _ => String::new(),
-                };
-                drop(agent);
-                if text.is_empty() {
-                    self.info("No handoff yet: nothing went to an implementation in this session.");
-                } else {
-                    self.markdown_block(&text);
-                }
-            }
             "/session" => {
                 let text = match &agent.session {
                     Some(session) => format!("Session {} · {} · {} messages", session.id, session.path.display(), agent.conversation.messages.len()),
@@ -569,8 +363,6 @@ impl App {
                 options.model = Some(agent.model_name.clone());
                 options.mode = Some(agent.policy.mode);
                 options.profile = Some(agent.config.harness.name.clone());
-                // piton: SpecificationOnlyMode.control
-                options.spec_only = agent.spec_first().then_some(agent.spec_only);
                 agent.ctx.processes.stop_all();
                 drop(agent);
                 self.replace_agent(options, false, false).await;
@@ -654,7 +446,7 @@ impl App {
                 self.dialogs.overlay = None;
                 match purpose {
                     Purpose::Palette => {
-                        let needs_argument = views::commands().any(|(n, a, _)| *n == key && a.starts_with('<'));
+                        let needs_argument = views::COMMANDS.iter().any(|(n, a, _)| *n == key && a.starts_with('<'));
                         if needs_argument {
                             self.composer.set(&format!("{key} "));
                         } else {
@@ -705,6 +497,15 @@ impl App {
             Outcome::Confirmed(Purpose::StopTurn) => {
                 self.dialogs.overlay = None;
                 self.interrupt();
+            }
+            // piton: ImplementationLifecycle.state
+            Outcome::Confirmed(Purpose::GitInit) => {
+                self.dialogs.overlay = None;
+                let started = piton_chat_core::setup::init_repository(&mut *self.agent.lock().await);
+                match started {
+                    Ok(text) => self.info(text),
+                    Err(why) => self.error(why),
+                }
             }
             Outcome::Confirmed(Purpose::Quit) => {
                 self.dialogs.overlay = None;
@@ -810,10 +611,6 @@ impl App {
                         agent.ledger = old.ledger.clone();
                     }
                     old.session = None;
-                    // piton: SpecificationOnlyMode.control
-                    // The choice of the user is newer than the options.
-                    let on = old.spec_only && agent.spec_first();
-                    agent.apply_spec_only(on);
                 }
                 self.cache_agent(&agent);
                 self.look.theme = super::Theme::named(&self.look.appearance.theme);
@@ -862,7 +659,7 @@ impl App {
                     lines.extend(super::diff::render(&body, &path, self.layout.page_width(), 400, &self.look.theme));
                     lines.push(ratatui::text::Line::default());
                 }
-                self.transcript.push(Body::Lines(lines), false);
+                self.transcript.push(Body::Lines(lines));
             }
             Ok(output) => self.error(format!("git diff failed: {}", String::from_utf8_lossy(&output.stderr).trim())),
             Err(error) => self.error(format!("cannot run git: {error}")),
@@ -871,7 +668,7 @@ impl App {
 
     /// Asks before it reverts every edit of the last request that changed
     /// files.
-    // piton: Chat.interface.undo
+    // piton: ChatInterface.undo
     fn undo_request(&mut self) {
         if self.turn.busy.is_some() {
             self.info("The agent still works. Esc interrupts it, and then /undo reverts the request.");
@@ -1071,32 +868,7 @@ impl App {
                     self.info("Reasoning changes from the next request of this turn.");
                 }
             }
-            "/review" => {
-                let mut words = rest.split_whitespace();
-                match (words.next(), words.next()) {
-                    (None, _) => self.dialogs.overlay = Some(views::review(&state, &self.look.theme)),
-                    (Some("next"), mode) => match piton_chat_core::review::Mode::parse(mode.unwrap_or("always")) {
-                        Some(mode) => {
-                            self.shared.queue_change(Change::ReviewNext(mode));
-                            self.info(format!("The next handoff has review mode {}.", mode.as_str()));
-                        }
-                        None => self.error("Use /review next [off|auto|always|explicit|adversarial]."),
-                    },
-                    (Some(mode), _) => match piton_chat_core::review::Mode::parse(mode) {
-                        Some(mode) => {
-                            self.shared.queue_change(Change::Review(mode));
-                            self.shared.snapshot.review = mode.as_str().into();
-                            self.info(format!("Review mode {} from the next step of this turn.", mode.as_str()));
-                        }
-                        None => self.error("Use /review [off|auto|always|explicit|adversarial|next [mode]]."),
-                    },
-                }
-            }
             "/budget" => self.budget_command(rest, &state),
-            "/brief" if rest == "clear" => {
-                self.shared.queue_change(Change::ClearBrief);
-                self.info("The execution brief is cleared from the next step of this turn.");
-            }
             "/usage" => self.dialogs.overlay = Some(views::usage(&state, &self.shared.ledger, self.turn.last_ledger, &self.look.theme)),
             "/settings" => self.open_settings(),
             "/permissions" => self.dialogs.overlay = Some(views::permissions(&state, &self.look.theme)),

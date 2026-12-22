@@ -2,7 +2,7 @@
 
 ## Description
 
-What the guidance teaches the author about the look of an application. The implementer never sees the conversation, so a look that is not in the specification gets guessed.
+What the guidance teaches the author about the look of an application. The coding agent never sees the conversation, so a look that is not in the specification gets guessed.
 
 ## Levels
 
@@ -24,7 +24,7 @@ What the guidance teaches the author about the look of an application. The imple
 
 ## Limits
 
-The technique of drawing, the calls of a toolkit and the measure of a single control stay with the implementer, unless the look depends on them.
+The technique of drawing, the calls of a toolkit and the measure of a single control stay with the coding agent, unless the look depends on them.
 
 ## Implementation
 

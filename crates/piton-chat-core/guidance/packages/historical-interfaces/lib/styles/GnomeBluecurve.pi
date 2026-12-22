@@ -11,7 +11,7 @@ export practice GnomeBluecurve:
         Use light grey surfaces with thin, quiet edges. The active title bar is
         medium blue with a fine diagonal pattern. Put one panel at the bottom
         with a menu, launchers, workspaces, windows and a clock.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [gnome 2, bluecurve, red hat 9, old linux desktop]
     structure:
         - The title bar has a menu arrow at the left, the title beside it, and

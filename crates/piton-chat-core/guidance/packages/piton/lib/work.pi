@@ -2,13 +2,14 @@ use @piton/guidance
 
 from ./piton import MovedDeclarations
 
-// The path of a request, the brief, and data that code consumes.
+// The path of a request, and data that code consumes.
 export practice BehaviourOrDefect:
     discipline: DefectDiagnosis
     summary:
         Is this a defect in existing code or a requested behaviour change? Which
-        path each takes: a repair, a specification change, or a gap to fill.
-    roles: [author, implementer, reviewer]
+        path each takes: a correction of the code, a specification change, or a
+        gap to fill.
+    roles: [author, implementer]
     words: [defect, regression, repair, intended]
     question:
         Read the governing declarations first, with piton query, and ask whether
@@ -18,13 +19,12 @@ export practice BehaviourOrDefect:
         path; this entry is about choosing one.
     choices:
         - The specification says X, the code does Y, the user wants X. This is a
-            defect. The specification stays as it is, and the work goes through
-            repair_implementation, which names the declarations and the defect.
-            Rewording the declaration to restate X only makes a change that is
-            not one.
+            defect of the code. The specification stays as it is. Name the
+            declaration that already requires X. Rewording the declaration to
+            restate X only makes a change that is not one.
         - The specification says Y and the user wants X. This is a behaviour
-            change. Change the specification, then hand off. Tell the user that
-            it reverses a recorded decision.
+            change. Change the specification first. Tell the user that it
+            reverses a recorded decision.
         - The specification says nothing, and the code does Y. This is a gap,
             even when the user says bug. Write the intended behaviour into the
             specification, together with the current behaviour that must stay.
@@ -33,60 +33,15 @@ export practice BehaviourOrDefect:
     example:
         The user writes that the search box forgets the query on a tab switch,
         and calls it a bug. If NoteSearch says that the query persists while the
-        window is open, repair the code. If NoteSearch says nothing, add that
-        rule and hand off. If it says that a tab switch clears the search, the
-        user is changing a decision: change the rule and mention the reversal.
+        window is open, the code is wrong. If NoteSearch says nothing, add that
+        rule. If it says that a tab switch clears the search, the user is
+        changing a decision: change the rule and mention the reversal.
     implementer:
         A contradiction between code and specification that you find while you
-        work on something else belongs to its own task unless the brief includes
-        it; mention it in your result. A specification that is wrong,
-        contradictory or not feasible goes back with
-        request_specification_change. Never implement a behaviour that differs
-        from it.
-    reviewer:
-        Judge against the resolved specification. A behaviour that it does not
-        state is a gap to report, not a defect of this change, unless the change
-        broke something that worked.
-
-export practice OperationConstraints:
-    discipline: SpecificationDesign
-    summary:
-        Instructions for this operation only (do not touch the public API, skip
-        tests, only change one crate) belong in the execution brief, not in the
-        product specification.
-    roles: [author]
-    requires: [set_execution_brief]
-    words: [brief, constraint, constraints]
-    see: [@{BehaviourOrDefect}]
-    test:
-        Ask whether the instruction is still true of the software after this
-        operation ends. "The public API stays compatible within a major version"
-        is a property of the product and belongs in the specification. "Do not
-        change the public API in this change" is an instruction about one
-        operation and belongs in the brief. The words are similar; the lifetimes
-        are not.
-    failure:
-        The author adds the rule "The public API must not change" to the Library
-        anchor. A month later a feature needs a new public function. The
-        implementer reads a requirement that forbids it, the reviewer reports
-        the new function as a violation, and the author must first find and
-        remove a rule that the user never wanted. The correction is a brief note
-        in the words of the user, such as "Do not change the public API of the
-        parser crate in this change", with a scope of paths where the user named
-        them.
-    handling:
-        - The author gives each instruction as the user meant it. Do not widen
-            "do not touch the API" into "do not touch the crate", and do not
-            invent constraints that the user did not state.
-        - The harness enforces the fields with a fixed meaning (scope,
-            verification, commits, installs, deploys). Notes are prose: the
-            implementer follows them and the reviewer checks them for this
-            operation.
-        - When the work cannot be done within a constraint, as when the feature
-            needs an API change, stop and report the conflict. Do not break the
-            constraint, and do not drop part of the feature silently.
-        - A reviewer reports a breach of the brief as a finding about this
-            operation, not as a defect of the specification.
+        work on something else belongs to its own task; mention it in your
+        result. When a specification is wrong, contradictory or not feasible,
+        tell the user. Never implement a behaviour that differs from it without
+        a word.
 
 export practice CompileTimeSpecData:
     discipline: SpecificationDesign

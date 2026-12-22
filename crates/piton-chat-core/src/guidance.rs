@@ -75,12 +75,13 @@ fn name_stems(name: &str) -> BTreeSet<String> {
     stems(&spaced)
 }
 
-/// The three roles of the workflow.
+/// The roles of guidance: the author of the specification, and the
+/// implementer, which is the agent of conventional coding.
+// piton: InstructionLibrary.roles
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Role {
     Author,
     Implementer,
-    Reviewer,
 }
 
 impl Role {
@@ -88,7 +89,6 @@ impl Role {
         match self {
             Role::Author => "author",
             Role::Implementer => "implementer",
-            Role::Reviewer => "reviewer",
         }
     }
 
@@ -96,7 +96,6 @@ impl Role {
         match text {
             "author" => Some(Role::Author),
             "implementer" => Some(Role::Implementer),
-            "reviewer" => Some(Role::Reviewer),
             _ => None,
         }
     }
@@ -176,9 +175,6 @@ pub struct Entry {
     pub tool: String,
     /// For event guidance: the event.
     pub event: String,
-    /// For role guidance: the mode of the session that it is for. Empty is
-    /// for each mode.
-    pub mode: String,
     /// The text properties in source order, resolved.
     pub properties: Vec<(String, Json)>,
     /// The rendered text, without a title.
@@ -790,8 +786,7 @@ impl Library {
             .collect()
     }
 
-    /// The core entries of a role in one part, in order, for each mode of
-    /// the session.
+    /// The core entries of a role in one part, in order.
     pub fn core(&self, role: Role, part: &str) -> Vec<&Entry> {
         let mut out: Vec<&Entry> = self
             .entries
@@ -909,16 +904,9 @@ impl Library {
         out
     }
 
-    /// The core entries of a part that apply in the mode of the session.
-    // piton: SpecificationOnlyMode.guidance
-    pub fn core_in(&self, role: Role, part: &str, spec_only: bool) -> Vec<&Entry> {
-        let mode = if spec_only { SPECIFICATION_ONLY } else { HANDOFF };
-        self.core(role, part).into_iter().filter(|e| e.mode.is_empty() || e.mode == mode).collect()
-    }
-
     /// The text of the core entries of a part.
-    pub fn core_text(&self, role: Role, part: &str, spec_only: bool) -> String {
-        let entries = self.core_in(role, part, spec_only);
+    pub fn core_text(&self, role: Role, part: &str) -> String {
+        let entries = self.core(role, part);
         let single = entries.len() == 1 && part != "base";
         entries
             .iter()
@@ -930,10 +918,6 @@ impl Library {
 
 /// The start of the last line of a concise form.
 pub const CONCISE: &str = "(Concise form.";
-
-/// The modes of a session that role guidance names.
-const HANDOFF: &str = "handoff";
-const SPECIFICATION_ONLY: &str = "specification-only";
 
 /// The property that is the whole text of an entry for the author.
 const AUTHOR_PART: &str = "author";
@@ -964,7 +948,7 @@ pub struct Signals {
     pub raw: String,
     /// The tools of the context. `None` filters nothing.
     pub tools: Option<BTreeSet<String>>,
-    /// True for a selection at a change of activity in an implementation.
+    /// True for a selection from the activity of the agent.
     pub activity: bool,
     /// True when the task asks a question, not for work: "Can you add ...?"
     /// asks for work.
@@ -980,9 +964,6 @@ pub struct Signals {
     /// Context of the work with less weight than the task: the earlier
     /// request of a follow-up, and the specification that the task concerns.
     pub context: String,
-    /// What the agent wrote about its next step. A weak signal: it selects
-    /// only within a discipline that stronger signals recognized.
-    pub weak: String,
     /// The estimated tokens of the request without this guidance. 0 is
     /// unknown.
     pub used: u64,
@@ -1014,7 +995,6 @@ impl Signals {
             working: 0,
             discovery: None,
             context: String::new(),
-            weak: String::new(),
             used: 0,
             reserve: 0,
             objectives: Vec::new(),
@@ -1100,37 +1080,6 @@ impl Signals {
         signals
     }
 
-    // piton: GuidancePreview
-    /// The signals of a handed-off work, for the session and for the
-    /// preview. `names` are the declarations of the work.
-    pub fn of_work(role: Role, ctx: &crate::tools::ToolContext, library: &Library, model: &str, task: &str, names: &[String], priority: Option<&str>) -> Signals {
-        let mut signals = Signals::project(role, ctx, model);
-        // piton: InstructionLibrary.placement
-        // The words of the resolved specification select, not the
-        // frame of the task that the harness writes around it.
-        signals.add_words(&specification_words(task));
-        // piton: spec/scope/tooling/cli/ChatGuidance.pi#ProjectGuidance.association
-        // The declarations of the task and the landmarks of the code
-        // that it names select the guidance that applies to them.
-        signals.add_declarations(task, library);
-        signals.add_landmarks(task);
-        signals.scope = names.len();
-        // piton: InstructionLibrary.placement
-        // The resolved declarations of the work, with their parents and
-        // the declarations that they reference, select as units.
-        if !names.is_empty() {
-            let (spec, found) = specification_context(&ctx.root, names, None, 16);
-            signals.add_words(&spec);
-            signals.declarations.extend(found);
-        }
-        signals.used = crate::usage::estimate_tokens(task);
-        // piton: InstructionLibrary.intent
-        // The objectives come from the resolved specification and the
-        // brief, never from the conversation.
-        signals.set_objectives(intent::of_work(library, task, priority));
-        signals
-    }
-
     // piton: InstructionLibrary.intent
     /// Adds a request with its objectives. The terms of an exclusion select
     /// nothing, and behaviour to preserve is context of the work.
@@ -1174,32 +1123,6 @@ impl Signals {
         }
     }
 
-    /// Sets the objectives of a handed-off work, whose words the signals
-    /// have already. The words of the brief come in; the words of an
-    /// exclusion leave unless another statement uses them; behaviour to
-    /// preserve is context.
-    pub fn set_objectives(&mut self, objectives: Vec<intent::Objective>) {
-        use intent::Kind;
-        for o in objectives.iter().filter(|o| o.source == "the execution brief" && o.kind != Kind::Excluded) {
-            self.add_words(&o.subject);
-        }
-        let kept = intent::text_of(&objectives, &[Kind::Primary, Kind::Supporting, Kind::Limited]).to_lowercase();
-        for o in objectives.iter().filter(|o| o.kind == Kind::Excluded) {
-            for word in o.subject.split(|c: char| !(c.is_alphanumeric() || c == '-')).filter(|w| w.len() >= 2) {
-                let word = word.to_lowercase();
-                if !kept.split(|c: char| !(c.is_alphanumeric() || c == '-')).any(|k| k == word) {
-                    self.words.remove(&word);
-                    self.text = self.text.replace(&format!(" {word} "), " ");
-                }
-            }
-        }
-        let preserved = intent::text_of(&objectives, &[Kind::Preserved]);
-        if !preserved.is_empty() {
-            self.add_context(&preserved);
-        }
-        self.objectives.extend(objectives);
-    }
-
     /// The text of the primary objectives.
     pub fn primary_text(&self) -> String {
         intent::text_of(&self.objectives, &[intent::Kind::Primary])
@@ -1240,7 +1163,7 @@ impl Signals {
         self.context.push_str(text);
     }
 
-    /// Adds the words of a text, such as the task of a handoff.
+    /// Adds the words of a text, such as a request.
     pub fn add_words(&mut self, text: &str) {
         self.raw.push_str(text);
         self.raw.push_str("\n\n");
@@ -1303,32 +1226,6 @@ impl Signals {
         }
         reasons
     }
-}
-
-/// The words of the specification in an implementation task: the names
-/// and the values of the declarations, without the frame that the harness
-/// writes around them, such as headings, fingerprints and the impact.
-// piton: InstructionLibrary.placement
-pub fn specification_words(task: &str) -> String {
-    let frame = ["#", "anchor \u{b7}", "Declared at", "Fingerprint", "Impact follows", "No code landmarks", "Implement the", "Repair the", "Changed declarations", "An earlier", "Affected through", "No other declaration", "```", "- `", "The resolved specification below", "An outcome that no check", "The implementer linked", "Declarations that the code"];
-    let mut out = String::new();
-    for line in task.lines() {
-        let line = line.trim();
-        if line.is_empty() || frame.iter().any(|f| line.starts_with(f)) || line.split_whitespace().next().is_some_and(|w| w.parse::<u32>().is_ok()) {
-            continue;
-        }
-        // `- **Canvas** — declared here, spec/app.pi:3` gives `Canvas`.
-        if let Some(rest) = line.strip_prefix("- **") {
-            if let Some((name, _)) = rest.split_once("**") {
-                out.push_str(name);
-                out.push('\n');
-            }
-            continue;
-        }
-        out.push_str(line);
-        out.push('\n');
-    }
-    out
 }
 
 /// The resolved specification of declarations, as context of a
@@ -1669,7 +1566,6 @@ fn guidance_entries(model: &Model, root: &Path, _library: &Path, lock: &piton_co
             requires: Vec::new(),
             tool: String::new(),
             event: String::new(),
-            mode: String::new(),
             properties: Vec::new(),
             text: String::new(),
             tokens: 0,
@@ -1721,7 +1617,6 @@ fn guidance_entries(model: &Model, root: &Path, _library: &Path, lock: &piton_co
                 "requires" => entry.requires = strings(&json),
                 "tool" => entry.tool = json.as_str().unwrap_or("").to_string(),
                 "event" => entry.event = json.as_str().unwrap_or("").to_string(),
-                "mode" => entry.mode = json.as_str().unwrap_or("").to_string(),
                 _ => entry.properties.push((name.clone(), json)),
             }
         }
@@ -1813,8 +1708,8 @@ pub(crate) fn reference_names(text: &str) -> String {
     out
 }
 
-/// A camelCase or PascalCase key as a title: `beforeTheHandoff` gives
-/// `Before The Handoff`.
+/// A camelCase or PascalCase key as a title: `beforeTheRelease` gives
+/// `Before The Release`.
 /// The text of a value as one paragraph.
 fn paragraph_of(value: &Json) -> String {
     let mut out = String::new();
@@ -1934,7 +1829,7 @@ mod tests {
 
     #[test]
     fn titles() {
-        assert_eq!(title("beforeTheHandoff"), "Before The Handoff");
+        assert_eq!(title("beforeTheRelease"), "Before The Release");
         assert_eq!(title("ContextUse"), "Context Use");
         assert_eq!(title("text"), "Text");
     }
@@ -1985,8 +1880,8 @@ mod tests {
         assert!(wgpu.contains("- Handle each result of get_current_texture in the locked release of wgpu. An outdated surface needs a new configuration"), "{wgpu}");
         assert!(!wgpu.contains("Version\n"), "{wgpu}");
         if std::env::var_os("PITON_GUIDANCE_DUMP").is_some() {
-            for role in [Role::Author, Role::Implementer, Role::Reviewer] {
-                let core: Vec<String> = ["base", "harness", "piton", "role"].iter().map(|p| library.core_text(role, p, false)).collect();
+            for role in [Role::Author, Role::Implementer] {
+                let core: Vec<String> = ["base", "harness", "piton", "role"].iter().map(|p| library.core_text(role, p)).collect();
                 let selection = library.select(&Signals::new(role));
                 eprintln!("==== {} core {} tokens\n{}\n---- selected\n{}", role.as_str(), crate::usage::estimate_tokens(&core.join("\n\n")), core.join("\n\n"), library.selected_text(&selection));
             }
@@ -2064,7 +1959,7 @@ mod package_tests {
     #[test]
     fn the_catalogue_is_bounded_and_follows_the_task() {
         let library = everything();
-        for role in [Role::Author, Role::Implementer, Role::Reviewer] {
+        for role in [Role::Author, Role::Implementer] {
             let selection = library.select(&Signals::new(role));
             assert!(selection.catalogue.len() <= 8 + 4 * 4, "{role:?}: {:?}", selection.catalogue);
         }

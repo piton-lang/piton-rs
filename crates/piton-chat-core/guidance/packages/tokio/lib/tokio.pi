@@ -1,72 +1,77 @@
 use @piton/guidance
-from ./lifecycle import TaskOwnership, LocksAcrossAwait, CancellationSafety
-from ./examples import WorkedCancelSubprocess, WorkedUiFreeze, StaleWorkerResults
+from ./examples import
+    StaleWorkerResults,
+    WorkedCancelSubprocess,
+    WorkedUiFreeze
+from ./lifecycle import
+    CancellationSafety,
+    LocksAcrossAwait,
+    TaskOwnership
 
 // The entry point of async Rust, and the entries on workload and queues.
 
 export domain-guidance AsyncRust:
     discipline: AsyncRustDevelopment
     summary:
-        Async Rust with Tokio or another runtime: blocking work, task
-        ownership, locks across await, cancellation and queues.
-    roles: [implementer, reviewer]
+        Async Rust with Tokio or another runtime: blocking work, task ownership,
+        locks across await, cancellation and queues.
+    roles: [implementer]
     dependencies: [tokio, async-std, smol, futures]
     text:
         For each piece of async work, decide who owns it, what stops it and
-        where it waits. The costly mistakes are blocking calls or long CPU
-        loops on runtime workers, a std guard held across an await, a
-        select! branch that drops half-read data, an unbounded queue, a
-        detached task whose error nobody sees, and an old result that
-        replaces a newer one. The entries use Tokio names; for another
-        runtime, check the equivalent in the installed version.
+        where it waits. The costly mistakes are blocking calls or long CPU loops
+        on runtime workers, a std guard held across an await, a select! branch
+        that drops half-read data, an unbounded queue, a detached task whose
+        error nobody sees, and an old result that replaces a newer one. The
+        entries use Tokio names; for another runtime, check the equivalent in
+        the installed version.
     see: [@{BlockingWork}, @{TaskOwnership}, @{LocksAcrossAwait}, @{CancellationSafety}, @{BoundedQueues}, @{WorkedCancelSubprocess}, @{WorkedUiFreeze}, @{StaleWorkerResults}]
 
 export practice BlockingWork:
     discipline: AsyncRustDevelopment
     summary:
-        Blocking I/O or CPU work stalls the Tokio runtime: sync versus
-        async, spawn_blocking, dedicated threads, bounded parallelism, and
-        why more tasks can raise latency.
-    roles: [implementer, reviewer]
+        Blocking I/O or CPU work stalls the Tokio runtime: sync versus async,
+        spawn_blocking, dedicated threads, bounded parallelism, and why more
+        tasks can raise latency.
+    roles: [implementer]
     words: [blocking, starvation, stall, stalls]
     chooseTheModel:
         Async pays off when a program waits on many things at once: sockets,
         timers, many concurrent requests. A tool that reads a few files and
-        computes a result is simpler and as fast with ordinary threads. Do
-        not add a runtime to a sync crate for one call; if a library only
-        offers async, a small runtime at the boundary is enough.
+        computes a result is simpler and as fast with ordinary threads. Do not
+        add a runtime to a sync crate for one call; if a library only offers
+        async, a small runtime at the boundary is enough.
     onTheRuntime:
         A Tokio worker runs one task until it reaches an await that is not
-        ready. A task that blocks on std::fs, a blocking database driver, a
-        lock held for long, thread::sleep or a long computation holds the
-        worker, and every task queued on that worker waits: timers fire
-        late, heartbeats miss, and on a current-thread runtime everything
-        stops.
+        ready. A task that blocks on std::fs, a blocking database driver, a lock
+        held for long, thread::sleep or a long computation holds the worker, and
+        every task queued on that worker waits: timers fire late, heartbeats
+        miss, and on a current-thread runtime everything stops.
 
         - Blocking I/O and sync libraries go to spawn_blocking. Its pool is
-            large and meant for threads that mostly wait. Group many small
-            file operations into one closure; each tokio::fs call is itself
-            a trip to that pool.
-        - CPU-heavy work needs a bound that matches the cores: a dedicated
-            pool such as rayon, if the project uses it, or a fixed number of
-            threads. Many CPU jobs on the blocking pool oversubscribe the
-            cores and slow each other.
+            large and meant for threads that mostly wait. Group many small file
+            operations into one closure; each tokio::fs call is itself a trip to
+            that pool.
+        - CPU-heavy work needs a bound that matches the cores: a dedicated pool
+            such as rayon, if the project uses it, or a fixed number of threads.
+            Many CPU jobs on the blocking pool oversubscribe the cores and slow
+            each other.
         - A closure on spawn_blocking cannot be aborted once it runs, and a
             runtime that shuts down waits for it. Long blocking loops check a
             cancellation flag (TaskOwnership).
     moreTasksMoreLatency:
         Spawning a task per item feels free, but all the tasks share the same
         workers, cores, connection pool and remote service. With far more
-        concurrent requests than the pool has connections, most of them
-        wait, holding memory and timers; each one finishes later than in a
-        bounded pipeline, timeouts fire, and retries add load. Bound
-        concurrency at the scarce resource: a Semaphore, a JoinSet that
-        admits a new task when one finishes, or buffer_unordered on a stream.
-        The engineering package's BoundedConcurrency entry has the general
-        reasoning; take the limit from the resource, not from a guess.
+        concurrent requests than the pool has connections, most of them wait,
+        holding memory and timers; each one finishes later than in a bounded
+        pipeline, timeouts fire, and retries add load. Bound concurrency at the
+        scarce resource: a Semaphore, a JoinSet that admits a new task when one
+        finishes, or buffer_unordered on a stream. The engineering package's
+        BoundedConcurrency entry has the general reasoning; take the limit from
+        the resource, not from a guess.
     check:
-        Measure the latency of one cheap request while the heavy work runs.
-        If it rises with the heavy load, something blocks a worker. Where the
+        Measure the latency of one cheap request while the heavy work runs. If
+        it rises with the heavy load, something blocks a worker. Where the
         project has them, tokio-console shows tasks that run long between
         awaits, and clippy's disallowed_methods can ban calls such
         as std::thread::sleep in async modules.
@@ -77,33 +82,32 @@ export practice BoundedQueues:
         Unbounded channel or background queue grows without limit: bounded
         channels, backpressure, and choosing between waiting, dropping and
         coalescing.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [unbounded, backpressure, backlog]
     symptom:
-        A producer that is faster than its consumer fills an unbounded
-        channel. Nothing fails at first: memory climbs, the delay between
-        enqueue and handling grows, and the consumer works on events that
-        are no longer relevant. The program fails much later, far from the
-        cause. A bounded channel makes the overload visible where it starts.
+        A producer that is faster than its consumer fills an unbounded channel.
+        Nothing fails at first: memory climbs, the delay between enqueue and
+        handling grows, and the consumer works on events that are no longer
+        relevant. The program fails much later, far from the cause. A bounded
+        channel makes the overload visible where it starts.
     choose:
         Choose per queue what happens when it is full; this is a product
         decision when it changes what the user sees.
 
-        - Wait. send().await on a bounded mpsc channel pauses the producer.
-            This suits a producer that can slow down, such as a file reader
-            or an upload. Never wait on a UI thread or inside the consumer's
-            own loop.
-        - Reject or drop. try_send returns Full, and the caller can answer
-            busy, count the drop or discard telemetry. This suits load
-            shedding where an old item has little value.
+        - Wait. send().await on a bounded mpsc channel pauses the producer. This
+            suits a producer that can slow down, such as a file reader or an
+            upload. Never wait on a UI thread or inside the consumer's own loop.
+        - Reject or drop. try_send returns Full, and the caller can answer busy,
+            count the drop or discard telemetry. This suits load shedding where
+            an old item has little value.
         - Coalesce. When only the latest value matters (a search query, a
-            progress figure, a window size), a watch channel keeps one value
-            and the consumer reads the newest. For per-item updates, keep a
-            set of changed ids and send one wake-up.
+            progress figure, a window size), a watch channel keeps one value and
+            the consumer reads the newest. For per-item updates, keep a set of
+            changed ids and send one wake-up.
     limits:
-        Pick the capacity from what the system can hold and what a delay
-        costs, and say why in a comment. Two tasks that send to each other
-        through bounded channels can deadlock when both are full: give one
-        direction a coalescing or non-blocking path. To check, run the
-        producer faster than the consumer and watch the queue depth
-        (Sender::capacity) and memory; both must level off.
+        Pick the capacity from what the system can hold and what a delay costs,
+        and say why in a comment. Two tasks that send to each other through
+        bounded channels can deadlock when both are full: give one direction a
+        coalescing or non-blocking path. To check, run the producer faster than
+        the consumer and watch the queue depth (Sender::capacity) and memory;
+        both must level off.

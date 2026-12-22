@@ -14,7 +14,7 @@ export practice SvelteRunes:
         block a key that is the id of the record. Use the syntax of the
         installed major version, and do not mix it with $: and export let in one
         component.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     dependencies: [svelte]
     words: [svelte, runes, $state, $derived, $effect, $props, reactive, reactivity]
     see: [@{SvelteKitBoundaries}]

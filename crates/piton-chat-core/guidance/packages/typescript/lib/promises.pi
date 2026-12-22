@@ -7,7 +7,7 @@ export practice PromiseOwnership:
         Floating promises, unhandled rejections, forEach with async, Promise.all
         versus allSettled, AbortSignal, and late async results that overwrite
         newer ones.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [promise, promises, unhandled, unhandledrejection, rejection, floating, allsettled, abortcontroller, abortsignal]
     owner:
         Every promise needs an owner that awaits it, returns it to a caller who

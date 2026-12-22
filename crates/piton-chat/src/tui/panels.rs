@@ -345,25 +345,6 @@ impl App {
                     rows.push(Row { line: Line::from(vec![Span::styled(format!("  [{}] ", process.id), theme.faint), Span::raw(process.command.clone()), Span::styled(format!("  {state}"), theme.faint)]), key: None });
                 }
                 rows.push(Row { line: Line::default(), key: None });
-                let handoffs: Vec<_> = self.transcript.entries.iter().filter_map(|e| match &e.body {
-                    Body::Handoff { scope, result, started, ms } => Some((scope, result, started, ms)),
-                    _ => None,
-                }).collect();
-                rows.push(Row { line: Line::styled(format!("Handoffs · {}", handoffs.len()), theme.heading), key: None });
-                for (scope, result, started, ms) in handoffs {
-                    let (status, style) = match result {
-                        None => (format!("running {}", text::since(*started)), theme.implementation),
-                        Some(r) if r.completed => (r.status.clone(), theme.ok),
-                        Some(r) if r.failed => (r.status.clone(), theme.error),
-                        Some(r) => (r.status.clone(), theme.warning),
-                    };
-                    let time = ms.map(text::duration).unwrap_or_default();
-                    rows.push(Row {
-                        line: Line::from(vec![Span::styled(format!("  {} ", scope.kind), theme.faint), Span::styled(status, style), Span::styled(format!("  {} changed  {time}", scope.changed.len()), theme.faint)]),
-                        key: None,
-                    });
-                }
-                rows.push(Row { line: Line::default(), key: None });
                 let queued = self.shared.queued();
                 rows.push(Row { line: Line::styled(format!("Queued messages · {}", queued.len()), theme.heading), key: None });
                 for (index, message) in queued.iter().enumerate() {

@@ -1,6 +1,6 @@
 //! The work on a specification ends only when the specification builds. The
 //! scripted provider plays the author. No test uses the network or a model.
-// piton: Chat.specificationFirst.validity
+// piton: AuthoringWorkflow.validity
 
 use std::path::PathBuf;
 
@@ -60,27 +60,23 @@ fn the_errors_include_those_of_the_plugins() {
 }
 
 /// The edit breaks another file, and the author stops. The turn goes on
-/// until the specification builds, in both modes.
+/// until the specification builds.
 #[tokio::test]
 async fn a_turn_does_not_end_while_the_specification_has_errors() {
-    for only in [true, false] {
-        let root = themed(&format!("validity-turn-{only}"), "anchor");
-        let mut steps = make_abstract();
-        steps.push(Mock::text("Done: the theme is abstract."));
-        steps.extend(correct());
-        steps.push(Mock::text("Done, and it builds."));
-        steps.push(Mock::text("Only the specification changed."));
-        let (mut agent, mock) = spec_agent(&root, steps);
-        agent.set_spec_only(only).unwrap();
-        let (end, events) = run(&mut agent, "Make the theme abstract.", Answer::Once).await;
-        assert_eq!(end, TurnEnd::Done);
-        assert!(broken(&root).is_empty(), "{:?}", broken(&root));
-        let requests = mock.requests.lock().unwrap().clone();
-        let after_edit = request_text(&requests[2]);
-        assert!(after_edit.contains("Specification check: the specification has 1 error") && after_edit.contains("spec/View.pi:4:"), "the edit names the other file: {after_edit}");
-        assert!(request_text(&requests[3]).contains("not finished until it has no errors"));
-        assert!(statuses(&events).contains("does not build yet: 1 error left"), "{}", statuses(&events));
-    }
+    let root = themed("validity-turn", "anchor");
+    let mut steps = make_abstract();
+    steps.push(Mock::text("Done: the theme is abstract."));
+    steps.extend(correct());
+    steps.push(Mock::text("Done, and it builds."));
+    let (mut agent, mock) = spec_agent(&root, steps);
+    let (end, events) = run(&mut agent, "Make the theme abstract.", Answer::Once).await;
+    assert_eq!(end, TurnEnd::Done);
+    assert!(broken(&root).is_empty(), "{:?}", broken(&root));
+    let requests = mock.requests.lock().unwrap().clone();
+    let after_edit = request_text(&requests[2]);
+    assert!(after_edit.contains("Specification check: the specification has 1 error") && after_edit.contains("spec/View.pi:4:"), "the edit names the other file: {after_edit}");
+    assert!(request_text(&requests[3]).contains("not finished until it has no errors"));
+    assert!(statuses(&events).contains("does not build yet: 1 error left"), "{}", statuses(&events));
 }
 
 /// An author that cannot correct the errors stops, and the user sees it.
@@ -90,7 +86,6 @@ async fn a_turn_without_progress_stops_and_says_so() {
     let mut steps = make_abstract();
     steps.extend((0..8).map(|_| Mock::text("Done.")));
     let (mut agent, mock) = spec_agent(&root, steps);
-    agent.set_spec_only(true).unwrap();
     let (end, events) = run(&mut agent, "Make the theme abstract.", Answer::Once).await;
     assert_eq!(end, TurnEnd::Done);
     assert_eq!(mock.requests.lock().unwrap().len(), 6, "two edits, the first end and three rounds");
@@ -106,7 +101,6 @@ async fn the_author_knows_the_errors_without_a_paste() {
     steps.extend(correct());
     steps.push(Mock::text("It builds now."));
     let (mut agent, mock) = spec_agent(&root, steps);
-    agent.set_spec_only(true).unwrap();
     run(&mut agent, "What is the view?", Answer::Once).await;
     assert_eq!(mock.requests.lock().unwrap().len(), 1);
     assert!(request_text(&mock.requests.lock().unwrap()[0]).contains("The specification does not build. It has 1 error"));

@@ -26,7 +26,7 @@ export practice KnowledgeBoundaries:
         extension point, and a separate crate or service needs a build,
         ownership or deployment reason. Callers recombining getters into a rule
         signal a wrong boundary.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [coupling, cohesion, layering, boundaries, decouple, decoupling]
     see: [@{AccidentalSimilarity}, @{ExplicitLifecycles}, @{DistinctValues}]
     principle:
@@ -81,7 +81,7 @@ export practice AuthoritativeState:
         correct. Where copies are unavoidable, as with offline clients or files
         and buffers, decide which side wins, how conflicts are detected and what
         the user sees. Last write wins silently drops edits.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [desync, desynced, synchronize, synchronise, authoritative, mirrored, mismatch, wrong item, out of sync, state ownership, source of truth, undo, document model]
     see: [@{CacheDesign}, @{StaleResults}, @{EveryPathOfAFeature}]
     principle:
@@ -132,7 +132,7 @@ export practice CacheDesign:
         never let an old result replace a newer one, and bound size. Verify by
         changing an input under a warm cache, and measure hit rate before
         claiming gains.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [cache, caching, cached, memoize, memoization, invalidation, invalidate]
     see: [@{AuthoritativeState}, @{StaleResults}, @{DataMovement}, @{PerformanceInvestigation}]
     questions:
@@ -187,7 +187,7 @@ export practice ExplicitLifecycles:
         every transition, including cancel and failure in each state, restart
         after the end and a result that arrives after cancel, and give each a
         defined outcome. Reviewers look for the missing one.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [lifecycle, flags, booleans, statemachine, transitions, transition]
     see: [@{DistinctValues}, @{StaleResults}, @{InterfaceEvolution}]
     symptom:
@@ -241,7 +241,7 @@ export practice DistinctValues:
         failed to parse, deleted and default distinct where behaviour differs,
         and do not use -1, 0 or empty string as none when they are valid values.
         Test duplicate labels, clear and reload, and unit boundaries.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [identifier, identifiers, ids, units, nullable, tombstone, sentinel]
     see: [@{ExplicitLifecycles}, @{InterfaceEvolution}, @{DiscriminatingTests}]
     identity:
@@ -286,7 +286,7 @@ export practice AccidentalSimilarity:
         Waiting for a third copy is fine for code that may diverge, but values
         that must agree, such as a tax rate, cutoff or exchanged format, need
         one owner from the second copy.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [duplication, duplicate, dry, abstraction, generalize, generic, premature]
     see: [@{WorkedSharedPolicy}, @{KnowledgeBoundaries}, @{PreparatoryRefactoring}]
     question:
@@ -362,7 +362,7 @@ export practice NamesAndComments:
         and update comments in the same edit. Extract helpers only for a domain
         name, reuse or a hard part to test. Misleading names are findings,
         preferences are not.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [naming, rename, readability, readable, comments, docstring]
     see: [@{DistinctValues}, @{ChangeKinds}]
     names:
@@ -395,9 +395,6 @@ export practice NamesAndComments:
         once and whose names hide the order. Extract when the piece has a name
         in the domain, is used twice, or isolates a hard part to test. Inline a
         helper whose name says less than its body.
-    reviewer:
-        A name that misleads about behaviour is a finding, with its consequence.
-        A name that you would have chosen differently is not.
 
 // Changes that others observe.
 export practice InterfaceEvolution:
@@ -415,7 +412,7 @@ export practice InterfaceEvolution:
         rounding, time zones and case sensitivity as contract. Decide migration
         direction and reversibility, avoid options for every disagreement, and
         load a fixture written by the previous version.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [compatibility, backward, backwards, breaking, deprecate, deprecation, versioning, serialization]
     see: [@{ChangeKinds}, @{DistinctValues}, @{ExplicitLifecycles}]
     whoObserves:
@@ -450,7 +447,7 @@ export practice InterfaceEvolution:
     author:
         What happens to existing files, settings and public surfaces is product
         behaviour, and the specification states it.
-    implementerAndReviewer:
+    implementer:
         Load a fixture written by the previous version. Look for a changed
         default, a renamed serialized field or a changed error kind without a
         migration or a note in the report.
@@ -471,7 +468,7 @@ export practice BuildOrAdopt:
         secrets, HTML sanitizing, query parameters or authentication. Evaluate
         correctness, maintenance, transitive cost, licence and targets, report
         licence conflicts, and report each new dependency with its reason.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [library, libraries, dependency, licence, license, vendoring, adopt]
     see: [@{KnowledgeBoundaries}]
     choice:
@@ -524,7 +521,7 @@ export practice DurableContext:
         with spec, code, landmark, generated data and a check all aligned. Never
         paraphrase source files into Piton or describe the change instead of the
         resulting behaviour, and do not create unrequested notes.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [documentation, landmark, landmarks, rationale, readme]
     see: [@{NamesAndComments}, @{InterfaceEvolution}]
     placement:
@@ -552,9 +549,6 @@ export practice DurableContext:
         describe the change in documentation ("now uses a map") instead of the
         resulting behaviour. Do not create notes or README files that nobody
         asked for.
-    reviewer:
-        Behaviour that changed while its specification did not is a finding in a
-        Piton project, because the specification comes first.
     author:
         The specification holds what the software promises. A reason belongs
         there when someone could undo a decision by mistake without it. How the

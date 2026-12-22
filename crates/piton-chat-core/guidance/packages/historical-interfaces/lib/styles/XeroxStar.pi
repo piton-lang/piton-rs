@@ -11,7 +11,7 @@ export practice XeroxStar:
         Show documents, folders, baskets and printers as square paper icons with
         the name inside the icon. Use a light ground, thin black lines and small
         buttons in the header of each window.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [xerox star, xerox viewpoint, globalview, xerox alto, xerox parc]
     structure:
         - The desktop is the workplace, and icons are on a regular grid. Each

@@ -2,7 +2,7 @@
 
 ## Description
 
-The way from a finished specification to software. /build gives work to a coding agent that the user chooses, with a prompt that stands on its own. Piton Chat writes the prompt and starts the agent. It changes no code itself, so this also works while its own implementation is off.
+The way from a finished specification to software. /build gives work to a coding agent that the user chooses, with a prompt that stands on its own. Piton Chat writes the prompt and starts the agent. It changes no code itself.
 
 ## Command
 
@@ -36,6 +36,7 @@ The way from a finished specification to software. /build gives work to a coding
 
 - The end of an agent is no proof. The user then chooses between a run of the tests, a record that the build is complete, and neither.
 - The record takes the whole specification in the form that it had when the prompt was made. What changed since then is outstanding. A build of failed tests records nothing.
+- The record and the code that changed since the prompt go into one build commit, as [ImplementationLifecycle.history](./ChatExecution.md#history) says. A build without a record commits nothing, and its changes wait for the user.
 
 ## Implementation
 

@@ -1,2 +1,2 @@
-from ./terminal export *
 from ./critique export *
+from ./terminal export *

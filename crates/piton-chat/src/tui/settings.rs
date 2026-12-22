@@ -93,8 +93,7 @@ const INFOS: &[Info] = &[
     info("Advanced", "permissions.allow_commands", "Allowed commands", Kind::Items, "none", "A command that starts with one of these runs without a question, such as cargo test."),
     info("Advanced", "permissions.allow_paths", "Allowed folders", Kind::Items, "none", "Folders outside the project where the agent reads and edits without a question."),
     info("Advanced", "permissions.allow_sites", "Allowed sites", Kind::Items, "none", "Sites that the agent reads without a question, such as docs.rs."),
-    info("Advanced", "permissions.allow_actions", "Allowed actions", Kind::Checks(&[("web-search", "Search the web"), ("repair", "Correct the code to match the specification"), ("acknowledge", "Record that the code matches the specification")]), "none", "Actions of the agent that need no question."),
-    info("Advanced", "permissions.confirm_repairs", "Ask before a repair", Kind::Switch, "", "Ask before the agent corrects code, also in the mode Auto."),
+    info("Advanced", "permissions.allow_actions", "Allowed actions", Kind::Checks(&[("web-search", "Search the web"), ("acknowledge", "Record that the code matches the specification")]), "none", "Actions of the agent that need no question."),
     info("Advanced", "permissions.auto_reviewer", "Command reviewer", Kind::Choice(&[]), "none", "Only for the mode Auto on a computer without bubblewrap: the model that reviews a command that the rules do not know. With none, such a command runs."),
     info("Advanced", "limits.compact_tokens", "Shorten at most at", Kind::Number(Unit::Tokens), "no limit", "The conversation is also summarized at this size, however much the model can hold. 0 is no limit."),
     info("Advanced", "limits.working_tokens", "Size after shortening", Kind::Number(Unit::Tokens), "half of the limit", "The size that a shorter conversation aims for. 0 is half of the size at which it is summarized."),
@@ -104,7 +103,6 @@ const INFOS: &[Info] = &[
     info("Advanced", "limits.command_timeout", "Time for a command", Kind::Number(Unit::Seconds), "", "A command that runs longer is stopped, unless the agent asked for more time."),
     info("Advanced", "limits.request_timeout", "Time for a request", Kind::Number(Unit::Seconds), "", "The longest time that one request to a model may take."),
     info("Advanced", "limits.stream_idle", "Silence of the model", Kind::Number(Unit::Seconds), "", "A request starts again when the model sends nothing for this time."),
-    info("Advanced", "limits.stall_calls", "Calls without progress", Kind::Number(Unit::Count("call")), "no limit", "The implementer is stopped after this many calls in a row that find nothing new. 0 is no limit."),
 ];
 
 /// The settings that show only while the file has them.
@@ -116,8 +114,6 @@ const RARE: &[&str] = &[
 
 /// The settings that only serve commands.
 const COMMANDS: &[&str] = &["permissions.allow_groups", "permissions.allow_commands", "permissions.auto_reviewer", "limits.command_timeout"];
-/// The settings that only serve the implementation.
-const IMPLEMENTATION: &[&str] = &["permissions.confirm_repairs", "limits.stall_calls"];
 
 /// What the window asks the application to do.
 #[derive(Debug, Clone, PartialEq)]
@@ -391,11 +387,9 @@ impl Sheet {
     /// The settings that the window has for this user.
     // piton: SettingsWindow.selection
     fn infos(&self) -> impl Iterator<Item = &'static Info> + '_ {
-        let implementation = piton_chat_core::workflow::IMPLEMENTATION;
         INFOS.iter().filter(move |i| match i.key {
             "@notes" => !self.data.notes.is_empty(),
-            key if COMMANDS.contains(&key) => implementation || self.data.commands,
-            key if IMPLEMENTATION.contains(&key) => implementation,
+            key if COMMANDS.contains(&key) => self.data.commands,
             key => !RARE.contains(&key) || self.data.set(key),
         })
     }

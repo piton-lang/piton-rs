@@ -4,7 +4,7 @@ from ./errors import GoErrorsAndInterfaces
 
 export language-guidance Go:
     discipline: GoEngineering
-    roles: [implementer, reviewer]
+    roles: [implementer]
     summary:
         Go in this project: the go.mod version, wrapped errors, small
         interfaces, goroutines with owners and context cancellation.

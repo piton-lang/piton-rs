@@ -15,9 +15,6 @@ pub(super) struct TurnState {
     pub(super) retries: u32,
     /// The cancel of the turn that runs, for the model calls of the harness.
     pub(super) turn_cancel: Cancel,
-    /// The results of a response that called a handoff. They wait for the
-    /// end of the implementation.
-    pub(super) held: Option<Message>,
     /// The label and the evidence of a turn that the menu writes. The label
     /// stands for the message in the memory.
     // piton: CodebaseImport.routes
@@ -28,7 +25,7 @@ pub(super) struct TurnState {
 
 impl TurnState {
     pub(super) fn new(notes: Vec<String>) -> TurnState {
-        TurnState { notes, live_notes: Vec::new(), requests: 0, retries: 0, turn_cancel: Cancel::new(), held: None, attached: None, import_nudged: false }
+        TurnState { notes, live_notes: Vec::new(), requests: 0, retries: 0, turn_cancel: Cancel::new(), attached: None, import_nudged: false }
     }
 }
 
@@ -50,10 +47,10 @@ pub(super) fn transient(error: &ProviderError) -> bool {
 impl Agent {
     /// The request for the current conversation.
     pub fn request(&self) -> Request {
-        let (_, model, _, settings) = self.runtime();
+        let settings = &self.settings;
         Request {
-            model: model.id.clone(),
-            system: self.current_system().to_string(),
+            model: self.model.id.clone(),
+            system: self.system.clone(),
             tools: self.tool_specs(),
             messages: self.conversation.messages.clone(),
             max_tokens: settings.max_tokens,
@@ -73,7 +70,6 @@ impl Agent {
     pub fn prepare(&self, text: &str) -> (Message, Option<crate::guidance::Selection>) {
         let mut content = Vec::new();
         let mut notes = self.turn.notes.clone();
-        notes.extend(self.spec_only_note());
         notes.extend(self.blank_note());
         if self.config.harness.localize {
             if let Some(note) = crate::localize::note(&self.ctx, text) {
@@ -122,7 +118,7 @@ impl Agent {
             return;
         }
         let session = self.session.as_ref().map(|s| s.id.clone()).unwrap_or_else(|| "nosession".into());
-        let body = crate::provider::serialize(self.runtime().2.protocol(), request);
+        let body = crate::provider::serialize(self.provider.protocol(), request);
         let text = crate::secrets::redact(&body.to_string(), &self.ctx.secret_values);
         let _ = std::fs::write(dir.join(format!("{session}-{:04}{suffix}.json", self.turn.requests)), text);
     }
@@ -130,28 +126,14 @@ impl Agent {
     /// Runs one user message to the end of the turn.
     pub async fn run(&mut self, text: &str, cancel: &Cancel, events: &UnboundedSender<AgentEvent>, approver: &dyn Approver) -> TurnEnd {
         self.turn.turn_cancel = cancel.clone();
+        // piton: ImplementationLifecycle.history
+        // The files of the user before the round stay out of its commit.
+        let before = self.round_start().await;
         let end = self.run_turn(text, cancel, events, approver).await;
         // piton: ExecutionReliability.processes
         if matches!(end, TurnEnd::Cancelled) {
             self.ctx.processes.stop_strays();
         }
-        // piton: Chat.specificationFirst
-        // An implementation that a cancel, a limit or an error stopped ends
-        // here, so that the conversation with the user stays complete.
-        if self.workflow.implementing() {
-            let why = match &end {
-                TurnEnd::Cancelled => "the user cancelled".to_string(),
-                TurnEnd::Limit(why) => why.clone(),
-                TurnEnd::Refused => "the model declined".to_string(),
-                TurnEnd::Failed { error, .. } => error.clone(),
-                TurnEnd::Done => "the turn ended".to_string(),
-            };
-            if self.workflow.reviewing() {
-                self.close_review(Some(why.clone()));
-            }
-            self.end_implementation(Some(why), String::new(), events).await;
-        }
-        self.close_brief(matches!(end, TurnEnd::Done)).await;
         self.keep_waiting(events);
         self.format_specification(events).await;
         if self.ctx.import.running() {
@@ -160,6 +142,10 @@ impl Agent {
         if self.spec_first() && !matches!(&end, TurnEnd::Failed { message, .. } if !message.is_empty()) {
             self.report_turn(events).await;
         }
+        if self.workflow.specified {
+            self.keep_state().await;
+        }
+        self.commit_round(self.turn.attached.as_ref().map(|(label, _)| label.clone()).as_deref().unwrap_or(text), before, events).await;
         end
     }
 
@@ -169,61 +155,44 @@ impl Agent {
         // stable prompts change only then.
         let ctx = self.ctx.clone();
         if tokio::task::spawn_blocking(move || ctx.reload_guidance()).await.unwrap_or(false) {
-            self.rebuild_prompts();
+            self.rebuild_prompt();
             let library = self.ctx.library();
             self.event("guidance", json!({"reloaded": library.packages.iter().map(|(n, v, c)| json!({"name": n, "version": v, "entries": c})).collect::<Vec<_>>(), "entries": library.entries.len()}));
         }
         self.ask_window();
         // piton: InstructionLibrary.assistance
         self.discover(text, events).await;
-        // The note about open obligations joins this message.
-        self.note_obligations().await;
+        self.note_faults().await;
         self.note_import().await;
         self.turn.import_nudged = false;
         let (mut message, task) = self.prepare(text);
         // piton: RequestBrief.control
-        // The brief comes first, and the strategies start from it.
-        let understood = self.understand(text, &message, events, approver).await;
-        let nothing = matches!(understood, understand::Understood::Nothing);
-        if let understand::Understood::Block(block) = understood {
+        if let Some(block) = self.understand(text, &message, events, approver).await {
             message.content.push(Block::Text { text: block });
-        }
-        // piton: StrategyComparison.moment
-        if !nothing {
-            if let Some(block) = self.compare_strategies(text, &message, events).await {
-                message.content.push(Block::Text { text: block });
-            }
         }
         if let Some(selection) = &task {
             let role = if self.spec_first() { "author" } else { "implementer" };
             self.event("guidance", json!({"role": role, "task": true, "selected": selection.selected.iter().map(|s| json!({"name": s.name, "reason": s.reason, "tokens": s.tokens})).collect::<Vec<_>>()}));
             self.inspector.lock().unwrap().task(role, selection);
         }
-        // piton: ImplementationLifecycle.readiness
-        // The last message of the author can hold a question that this
-        // message answers.
-        let question = self.conversation.messages.iter().rev().find(|m| m.role == Role::Assistant).map(|m| m.text()).filter(|t| t.contains('?'));
-        let question: Vec<String> = question.iter().flat_map(|t| t.split_inclusive(['.', '!', '?', '\n'])).filter(|s| s.contains('?')).map(str::to_string).collect();
         // A new user message starts new corrections and loop counts.
         self.knowledge.delivered.clear();
         self.reliability.new_turn();
         if self.spec_first() {
             let start = self.spec_snapshot().await;
             self.workflow.begin(start);
-            self.show(crate::workflow::Context::Specification.label(), events);
+            self.show(crate::workflow::SPECIFICATION, events);
         }
         self.conversation.push(message.clone());
         self.save(Entry::Message { message });
-        // piton: ContextRenewal.roles
+        // piton: ContextRenewal.memory
         match &self.turn.attached {
             Some((label, _)) => self.memory.add_request(label),
             None => {
                 self.memory.add_request(text);
-                self.understanding.requested.push(text.to_string());
                 self.keep_request(text);
             }
         }
-        self.understanding.answered.extend(question);
         self.save_memory();
         let notes = std::mem::take(&mut self.turn.notes);
         let mut first = true;
@@ -265,8 +234,7 @@ impl Agent {
                 });
             };
             let timeout = std::time::Duration::from_secs(self.config.limits.request_timeout.max(1));
-            let (runtime_name, runtime_model, runtime_provider, _) = self.runtime();
-            let (runtime_name, pricing, provider) = (runtime_name.to_string(), runtime_model.pricing, runtime_provider.clone());
+            let (runtime_name, pricing, provider) = (self.model_name.clone(), self.model.pricing, self.provider.clone());
             let role = self.spec_first().then(|| self.current_role().as_str().to_string());
             let result = match tokio::time::timeout(timeout, provider.stream(&request, cancel, &mut on_event)).await {
                 Ok(result) => result,
@@ -290,7 +258,6 @@ impl Agent {
                         first_event_ms: first_event,
                         cost,
                         role: role.clone(),
-                        handoff: None,
                     };
                     self.finish_request(record, events);
                     self.last = LastRequest {
@@ -307,7 +274,6 @@ impl Agent {
                     self.inspector.lock().unwrap().sent(response.usage.is_reported().then(|| response.usage.total_input()));
                     let _ = events.send(AgentEvent::Context);
                     let message = response.message;
-                    let final_text = message.text();
                     let calls: Vec<(String, String, Value)> =
                         message.tool_uses().into_iter().map(|(id, name, input)| (id.to_string(), name.to_string(), input.clone())).collect();
                     if !message.content.is_empty() {
@@ -334,49 +300,15 @@ impl Agent {
                         }
                         Stop::MaxTokens => return TurnEnd::Limit("the response reached the output token limit".into()),
                         Stop::Refusal => return TurnEnd::Refused,
-                        _ if calls.is_empty() && self.workflow.reviewing() => {
-                            // piton: IndependentReview.flow
-                            // A reviewer that stops without a result gets one
-                            // reminder. Then the review is incomplete.
-                            let review = self.workflow.active.as_mut().and_then(|a| a.review.as_mut()).unwrap();
-                            if review.result.is_none() && !review.nudged {
-                                review.nudged = true;
-                                let message = Message { role: Role::User, content: vec![Block::Text { text: format!("[Harness: the review ends only with {}. Call it now with your summary and findings; an empty list of findings is valid.]", crate::review::TOOL) }] };
-                                self.conversation.push(message.clone());
-                                self.save(Entry::Message { message });
-                            } else {
-                                self.end_review(events).await;
-                            }
-                            continue;
-                        }
-                        _ if calls.is_empty() && self.workflow.implementing() => {
-                            // The implementer finished. A review can follow;
-                            // else the work goes back to the specification
-                            // context.
-                            self.implementer_done(final_text, events).await;
-                            continue;
-                        }
                         _ if calls.is_empty() && self.author_left_errors(events).await => continue,
                         _ if calls.is_empty() && self.author_left_gaps(events).await => continue,
                         _ if calls.is_empty() && self.author_left_brief(events).await => continue,
                         _ if calls.is_empty() && self.author_left_import().await => continue,
-                        _ if calls.is_empty() && self.author_missing_outcome().await => continue,
                         _ if calls.is_empty() => return TurnEnd::Done,
                         _ => {}
                     }
                     if !self.dispatch(calls, cancel, events, approver).await {
                         return TurnEnd::Cancelled;
-                    }
-                    // piton: Chat.specificationFirst
-                    if self.workflow.pending.is_some() {
-                        self.start_implementation(events).await;
-                    } else if self.workflow.active.as_ref().and_then(|a| a.review.as_ref()).is_some_and(|r| r.result.is_some()) {
-                        self.end_review(events).await;
-                    } else if let Some(why) = self.workflow.active.as_ref().filter(|a| a.review.is_none()).and_then(|a| a.progress.monitor.stopped.clone()) {
-                        // piton: ProgressAwareness.interventions
-                        self.end_implementation(Some(why), String::new(), events).await;
-                    } else if self.workflow.active.as_ref().is_some_and(|a| a.review.is_none() && (a.progress.returned.is_some() || a.progress.invalidated.is_some())) {
-                        self.end_implementation(None, String::new(), events).await;
                     }
                 }
                 Err(ProviderError::Cancelled { partial, usage }) => {
@@ -395,7 +327,6 @@ impl Agent {
                         elapsed_ms: elapsed,
                         first_event_ms: first_event,
                         role: role.clone(),
-                        handoff: None,
                     };
                     self.finish_request(record, events);
                     // The partial text stays, so the user and the model see
@@ -422,7 +353,6 @@ impl Agent {
                         elapsed_ms: elapsed,
                         first_event_ms: first_event,
                         role: role.clone(),
-                        handoff: None,
                     };
                     self.finish_request(record, events);
                     // piton: ExecutionReliability.retries
@@ -457,17 +387,7 @@ impl Agent {
         }
     }
 
-    // piton: ExecutionRecord.usage
-    /// Gives a usage record the number of the handoff that runs.
-    pub(super) fn tag(&self, mut record: Record) -> Record {
-        if self.workflow.implementing() {
-            record.handoff = Some(self.workflow.handoffs);
-        }
-        record
-    }
-
     pub(super) fn finish_request(&mut self, record: Record, events: &UnboundedSender<AgentEvent>) {
-        let record = self.tag(record);
         let _ = events.send(AgentEvent::Usage(record.clone()));
         self.ledger.push(record.clone());
         self.save(Entry::Usage { record });

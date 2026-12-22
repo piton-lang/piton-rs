@@ -11,7 +11,7 @@ export practice GeoWorksEnsemble:
         Use a mid-grey Motif with thin bevels and a dark grey title. Keep the
         controls small and dense. Use the bright 16 colours only for icons and
         displays.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [geoworks, geoworks ensemble, pc geos]
     structure:
         - The title bar is dark grey, with a menu box and an express menu at the

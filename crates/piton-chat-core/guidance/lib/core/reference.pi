@@ -41,16 +41,3 @@ export guidance ReferencePiton:
         declarations and code, piton_diff and piton_outstanding show what
         changed. Use piton_acknowledge only when the user wants work tracked,
         after the work is done and verified.
-
-// The guidance for conventional coding, when a profile turns the workflow
-// off.
-export guidance ConventionalCoding:
-    summary: How to work when the specification-first workflow is off.
-    level: reference
-    roles: []
-    text:
-        When a task concerns specified behaviour, read the declarations that it
-        concerns first. Use piton_acknowledge only when the user wants the work
-        tracked, after the work is done and verified. When you implement
-        specified behaviour and no landmark is near, add one at the main place;
-        do not mark every function.

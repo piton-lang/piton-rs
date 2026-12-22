@@ -1,12 +1,11 @@
 //! The operation memory: the state that continues an operation without
 //! its whole conversation.
 //!
-//! The memory holds only the notes of the agents: discoveries, failed
-//! approaches and the next step. Each other part comes from the records of
-//! the harness when the memory renders: the objective, the governing
-//! declarations, the changed files, the checks, the failures, the findings
-//! and the patterns of the progress monitor. Thus the memory never becomes a second record of what
-//! the harness already knows.
+//! The memory holds the requests of the user and the notes of the agent:
+//! discoveries, failed approaches and the next step. The changed files and
+//! the last failures come from the records of the harness when the memory
+//! renders. Thus the memory never becomes a second record of what the
+//! harness already knows.
 //!
 //! A note is the account of an agent. The render marks it so, and keeps it
 //! apart from the facts of the harness. A note never makes work complete.
@@ -69,7 +68,7 @@ pub struct Note {
     /// revision or fingerprint when the agent wrote the note.
     #[serde(default)]
     pub basis: Vec<(String, String)>,
-    /// The role of the agent that wrote it: author, implementer or reviewer.
+    /// The role of the agent that wrote it.
     pub role: String,
     /// The order of the notes.
     pub seq: usize,
@@ -85,222 +84,20 @@ pub struct Memory {
     /// first. A renewal of the author gives them back.
     #[serde(default)]
     pub requests: Vec<String>,
-    /// The outcomes of the handoffs of this session, in words.
-    #[serde(default)]
-    pub outcomes: Vec<String>,
-    /// The operational state of the implementation, for a resume.
-    #[serde(default)]
-    pub operations: Operations,
 }
 
-// piton: ContextRenewal.memory
-/// The operational state of the implementation that an interruption, a
-/// restart or a resume must not lose. Each part names its basis.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Operations {
-    pub objective: String,
-    /// The declarations that are still open.
-    pub open: Vec<String>,
-    pub last_action: Option<String>,
-    /// The unresolved failures: summary, diagnostic, and the files with
-    /// their revisions when the failure came.
-    pub failures: Vec<(String, String, Vec<(String, String)>)>,
-    /// The patterns of the monitor in words, and the declarations with
-    /// their fingerprints that the work rested on.
-    pub patterns: Vec<String>,
-    pub declarations: Vec<(String, String)>,
-    pub launch: Option<String>,
-    pub capture: Option<String>,
-    pub inputs: Vec<String>,
-    pub last_capture: Option<(String, bool)>,
-    /// The revision of the environment facts that the commands rest on.
-    pub environment: String,
-}
-
-// piton: ChatLimits.context
-/// The most failures, patterns and other commands that the state keeps.
-const SAVED_FAILURES: usize = crate::limits::CONTEXT_SAVED_FAILURES;
-const SAVED_PATTERNS: usize = crate::limits::CONTEXT_SAVED_PATTERNS;
-const SAVED_INPUTS: usize = crate::limits::CONTEXT_SAVED_COMMANDS;
-const SAVED_TEXT: usize = 300;
-
-/// The words in a variable name that suggest a secret value.
-const SECRET_WORDS: &[&str] = &["KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "AUTH", "CREDENTIAL", "COOKIE", "SESSION"];
-
-// piton: ContextRenewal.memory
-/// A command without values that look secret: an assignment to a variable
-/// whose name suggests a secret, the value after a flag or a word such as
-/// `--token` or `Bearer`, and long opaque values become `<hidden>`.
-pub fn sanitize(command: &str) -> String {
-    let secret_name = |name: &str| {
-        let upper = name.trim_start_matches('-').to_ascii_uppercase().replace('-', "_");
-        SECRET_WORDS.iter().any(|w| upper.contains(w))
-    };
-    let opaque = |word: &str| {
-        let word = word.trim_matches(|c| c == '"' || c == '\'');
-        word.len() >= 32 && !word.contains('/') && word.chars().all(|c| c.is_ascii_alphanumeric() || "_-+=.".contains(c)) && word.chars().any(|c| c.is_ascii_digit()) && word.chars().any(|c| c.is_ascii_alphabetic())
-    };
-    let mut out: Vec<String> = Vec::new();
-    let mut hide_next = false;
-    for word in command.split(' ') {
-        if hide_next && !word.is_empty() {
-            out.push("<hidden>".into());
-            hide_next = false;
-            continue;
-        }
-        if let Some((name, value)) = word.split_once('=') {
-            if !value.is_empty() && (secret_name(name) || opaque(value)) {
-                out.push(format!("{name}=<hidden>"));
-                continue;
-            }
-        }
-        if (word.starts_with('-') && secret_name(word)) || word.eq_ignore_ascii_case("bearer") || word.eq_ignore_ascii_case("basic") {
-            out.push(word.to_string());
-            hide_next = true;
-            continue;
-        }
-        if opaque(word) {
-            out.push("<hidden>".into());
-            continue;
-        }
-        out.push(word.to_string());
-    }
-    clip(&out.join(" "), SAVED_TEXT)
-}
-
-/// The revision of the environment facts that kept commands rest on: the
-/// display facts and the dependency lock files. No other variable.
-pub fn environment(root: &Path) -> String {
-    let mut bytes = crate::card::display_facts().unwrap_or_default().into_bytes();
-    for lock in ["Cargo.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "poetry.lock", "uv.lock", "go.sum"] {
-        if let Ok(content) = std::fs::read(root.join(lock)) {
-            bytes.extend_from_slice(lock.as_bytes());
-            bytes.extend(content);
-        }
-    }
-    piton_source::revision(&bytes)
-}
-
-impl Operations {
-    pub fn is_empty(&self) -> bool {
-        *self == Operations::default() || (self.objective.is_empty() && self.failures.is_empty() && self.patterns.is_empty() && self.launch.is_none() && self.capture.is_none() && self.last_action.is_none())
-    }
-
-    /// Bounds the state and hides secret values of its commands.
-    pub fn bound(&mut self) {
-        self.failures.truncate(SAVED_FAILURES);
-        for (summary, diagnostic, _) in &mut self.failures {
-            *summary = clip(summary, SAVED_TEXT);
-            *diagnostic = clip(diagnostic, SAVED_TEXT);
-        }
-        if self.patterns.len() > SAVED_PATTERNS {
-            self.patterns.drain(..self.patterns.len() - SAVED_PATTERNS);
-        }
-        for pattern in &mut self.patterns {
-            *pattern = sanitize(pattern);
-        }
-        if self.inputs.len() > SAVED_INPUTS {
-            self.inputs.drain(..self.inputs.len() - SAVED_INPUTS);
-        }
-        self.launch = self.launch.as_deref().map(sanitize);
-        self.capture = self.capture.as_deref().map(sanitize);
-        self.inputs = self.inputs.iter().map(|c| sanitize(c)).collect();
-        self.last_action = self.last_action.as_deref().map(sanitize);
-        self.objective = clip(&self.objective, SAVED_TEXT);
-        self.open.truncate(24);
-    }
-
-    /// Refreshes the state against the project now: patterns of earlier
-    /// work leave when a declaration changed, and commands leave when the
-    /// environment changed. Failures stay; the render marks them.
-    pub fn refresh(&mut self, root: &Path, fingerprints: &BTreeMap<String, String>) {
-        let changed = self.declarations.iter().any(|(name, then)| fingerprints.get(name).is_some_and(|now| now != then));
-        if changed {
-            self.patterns.clear();
-            self.declarations.clear();
-        }
-        if !self.environment.is_empty() && self.environment != environment(root) {
-            self.launch = None;
-            self.capture = None;
-            self.inputs.clear();
-            self.last_capture = None;
-            self.environment.clear();
-        }
-    }
-
-    /// The state as facts for the next handoff, with the parts out of date
-    /// marked. Empty when nothing holds.
-    pub fn render(&self, root: &Path) -> String {
-        let mut lines = Vec::new();
-        if !self.objective.is_empty() {
-            lines.push(format!("Objective of the interrupted work: {}", self.objective));
-        }
-        if !self.open.is_empty() {
-            lines.push(format!("Declarations still open: {}", self.open.join(", ")));
-        }
-        if let Some(action) = &self.last_action {
-            lines.push(format!("Last useful action: {action}"));
-        }
-        for (summary, diagnostic, basis) in &self.failures {
-            let changed: Vec<&str> = basis.iter().filter(|(p, r)| revision_of(root, p) != *r).map(|(p, _)| p.as_str()).collect();
-            let mark = if changed.is_empty() { String::new() } else { format!(" [may be out of date: {} changed since; run the check again]", changed.join(", ")) };
-            let diagnostic = if diagnostic.is_empty() { String::new() } else { format!(" — {diagnostic}") };
-            lines.push(format!("Unresolved failure: {summary}{diagnostic}{mark}"));
-        }
-        for pattern in &self.patterns {
-            lines.push(format!("Repeated without progress before the interruption: {pattern}"));
-        }
-        if let Some(command) = &self.launch {
-            lines.push(format!("Launch that worked: `{command}`"));
-        }
-        if let Some(command) = &self.capture {
-            lines.push(format!("Capture that worked: `{command}`"));
-        }
-        if !self.inputs.is_empty() {
-            lines.push(format!("Other commands that worked while the program ran: {}", self.inputs.iter().map(|c| format!("`{c}`")).collect::<Vec<_>>().join(", ")));
-        }
-        if let Some((path, fresh)) = &self.last_capture {
-            lines.push(format!("Last capture: {path}, {}", if *fresh { "after the last change" } else { "older than the last change" }));
-        }
-        if lines.is_empty() {
-            return String::new();
-        }
-        let mut out = String::from("State that the harness saved before the interruption (facts; the harness runs none of these commands):\n");
-        for line in lines {
-            out.push_str(&format!("- {line}\n"));
-        }
-        out
-    }
-}
-
-/// The most requests and outcomes that the memory keeps.
+/// The most requests that the memory keeps.
 const REQUESTS: usize = 24;
-const OUTCOMES: usize = 12;
 /// The most bytes of one request that the memory keeps.
 const REQUEST_LIMIT: usize = 8000;
 
 /// The facts of the harness that a render shows beside the notes.
 #[derive(Debug, Clone, Default)]
 pub struct Facts {
-    pub objective: String,
-    /// Each governing declaration, its fingerprint, and true when it
-    /// changed since the work started.
-    pub governing: Vec<(String, String, bool)>,
     /// The changed files with their current revisions.
     pub changed: Vec<(String, String)>,
-    /// The latest run of each check after the last change, and whether it
-    /// passed.
-    pub checks: Vec<(String, bool)>,
-    /// Recent failures: the result id, the summary and the diagnostic.
+    /// The last failures: the result id, the summary and the diagnostic.
     pub failures: Vec<(String, String, String)>,
-    /// Unresolved review findings, in words.
-    pub findings: Vec<String>,
-    /// The patterns that the progress monitor found since the last
-    /// progress. They are approaches that did not work.
-    pub patterns: Vec<String>,
-    /// Facts that the harness observed, such as a skipped activity.
-    pub notes: Vec<String>,
 }
 
 /// The current revision of a file below `root`, or "deleted".
@@ -331,19 +128,11 @@ impl Memory {
         }
     }
 
-    /// Adds the outcome of a handoff.
-    pub fn add_outcome(&mut self, text: &str) {
-        self.outcomes.push(clip(text, 600));
-        if self.outcomes.len() > OUTCOMES {
-            self.outcomes.remove(0);
-        }
-    }
-
     /// Records a note from the input of the note tool. `fingerprints` gives
     /// the current fingerprint of each declaration by its short name.
     pub fn record(&mut self, role: &str, input: &Value, root: &Path, fingerprints: &BTreeMap<String, String>) -> ToolOutput {
         let Some(kind) = input.get("kind").and_then(Value::as_str).and_then(Kind::parse) else {
-            return ToolOutput::error(TOOL, "give kind: discovery, failed, next or focus");
+            return ToolOutput::error(TOOL, "give kind: discovery, failed or next");
         };
         let text = input.get("text").and_then(Value::as_str).unwrap_or("").trim();
         if text.is_empty() {
@@ -416,50 +205,19 @@ impl Memory {
         before - self.notes.len()
     }
 
-    /// Ends the next step of a role, such as when the work that it named
-    /// is done.
-    pub fn clear_next(&mut self, role: &str) {
-        self.notes.retain(|n| !(n.role == role && n.kind == Kind::Next));
-    }
-
     /// The memory as the model reads it after a renewal: facts of the
     /// harness first, then the notes of the role as its own account.
     // piton: ContextRenewal.memory
     pub fn render(&self, role: &str, facts: &Facts, root: &Path, fingerprints: &BTreeMap<String, String>) -> String {
         let mut out = String::from("## Operation memory\n\n");
         let mut observed = Vec::new();
-        if !facts.objective.is_empty() {
-            observed.push(format!("Current objective: {}", facts.objective));
-        }
-        let changed: Vec<String> = facts.governing.iter().filter(|g| g.2).map(|g| g.0.clone()).collect();
-        if !facts.governing.is_empty() {
-            let names: Vec<String> = facts.governing.iter().map(|(n, f, _)| format!("{n} @{}", &f[..f.len().min(10)])).collect();
-            observed.push(format!("Governing declarations: {}", names.join(", ")));
-        }
-        if !changed.is_empty() {
-            observed.push(format!(
-                "Changed in the specification since the work started: {}. Their current text is in this message; assumptions from before no longer hold",
-                changed.join(", ")
-            ));
-        }
         if !facts.changed.is_empty() {
             let files: Vec<String> = facts.changed.iter().map(|(p, r)| format!("{p} @{}", &r[..r.len().min(10)])).collect();
-            observed.push(format!("Files changed in this operation: {}", files.join(", ")));
-        }
-        if !facts.checks.is_empty() {
-            let checks: Vec<String> = facts.checks.iter().map(|(c, ok)| format!("`{c}` {}", if *ok { "passed" } else { "failed" })).collect();
-            observed.push(format!("Latest checks after the last change: {}", checks.join("; ")));
+            observed.push(format!("Files changed in this session: {}", files.join(", ")));
         }
         for (rid, summary, diagnostic) in &facts.failures {
             observed.push(format!("Failure {rid}: {summary}{}", if diagnostic.is_empty() { String::new() } else { format!(" — {diagnostic}") }));
         }
-        for finding in &facts.findings {
-            observed.push(format!("Unresolved finding: {finding}"));
-        }
-        for pattern in &facts.patterns {
-            observed.push(format!("Repeated without progress, do not do it again: {pattern}"));
-        }
-        observed.extend(facts.notes.iter().cloned());
         if !observed.is_empty() {
             out.push_str("Observed by the harness:\n");
             for line in &observed {
@@ -491,15 +249,15 @@ impl Memory {
 pub fn tool_spec() -> crate::provider::ToolSpec {
     crate::provider::ToolSpec {
         name: TOOL.into(),
-        description: "Record one engineering conclusion that the work needs later: a discovery, a failed approach with its cause, the next step, or the focus: the declarations that you work on now. The note survives a renewal of the context; the conversation may not. Use it rarely, for what is not obvious from the code.".into(),
+        description: "Record one engineering conclusion that the work needs later: a discovery, a failed approach with its cause, or the next step. The note survives a renewal of the context; the conversation may not. Use it rarely, for what is not obvious from the code.".into(),
         schema: json!({
             "type": "object",
             "properties": {
-                "kind": {"type": "string", "enum": ["discovery", "failed", "next", "focus"]},
+                "kind": {"type": "string", "enum": ["discovery", "failed", "next"]},
                 "subject": {"type": "string", "description": "a few words; a later note with the same subject replaces this one"},
                 "text": {"type": "string", "description": "the conclusion in one or two sentences"},
                 "files": {"type": "array", "items": {"type": "string"}, "description": "files that the note rests on"},
-                "declarations": {"type": "array", "items": {"type": "string"}, "description": "specification declarations that the note rests on; for focus, the declarations that you work on now"}
+                "declarations": {"type": "array", "items": {"type": "string"}, "description": "specification declarations that the note rests on"}
             },
             "required": ["kind", "text"],
             "additionalProperties": false
@@ -517,15 +275,15 @@ mod tests {
         let mut memory = Memory::default();
         let none = BTreeMap::new();
         for i in 0..20 {
-            memory.record("implementer", &json!({"kind": "discovery", "subject": format!("s{i}"), "text": "x"}), &root, &none);
+            memory.record("author", &json!({"kind": "discovery", "subject": format!("s{i}"), "text": "x"}), &root, &none);
         }
-        assert_eq!(memory.of("implementer").count(), DISCOVERIES);
-        memory.record("implementer", &json!({"kind": "discovery", "subject": "S19", "text": "replaced"}), &root, &none);
-        assert_eq!(memory.of("implementer").count(), DISCOVERIES);
-        assert!(memory.of("implementer").any(|n| n.text == "replaced"));
-        memory.record("implementer", &json!({"kind": "next", "text": "a"}), &root, &none);
-        memory.record("implementer", &json!({"kind": "next", "text": "b"}), &root, &none);
-        assert_eq!(memory.of("implementer").filter(|n| n.kind == Kind::Next).count(), 1);
-        assert!(memory.record("implementer", &json!({"kind": "maybe", "text": "a"}), &root, &none).is_error);
+        assert_eq!(memory.of("author").count(), DISCOVERIES);
+        memory.record("author", &json!({"kind": "discovery", "subject": "S19", "text": "replaced"}), &root, &none);
+        assert_eq!(memory.of("author").count(), DISCOVERIES);
+        assert!(memory.of("author").any(|n| n.text == "replaced"));
+        memory.record("author", &json!({"kind": "next", "text": "a"}), &root, &none);
+        memory.record("author", &json!({"kind": "next", "text": "b"}), &root, &none);
+        assert_eq!(memory.of("author").filter(|n| n.kind == Kind::Next).count(), 1);
+        assert!(memory.record("author", &json!({"kind": "maybe", "text": "a"}), &root, &none).is_error);
     }
 }

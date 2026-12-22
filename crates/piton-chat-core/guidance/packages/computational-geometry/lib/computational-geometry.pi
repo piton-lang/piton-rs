@@ -5,7 +5,7 @@ export domain-guidance ComputationalGeometry:
     summary:
         Geometric and numerical code: robust predicates, tolerances and
         degenerate cases.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     includes: [AlgorithmVerification]
     dependencies: [nalgebra, glam, cgmath, euclid, kurbo, lyon, geo, parry2d, parry3d, shapely]
     words: [geometry, geometric, polygon, mesh, intersection, curve, bezier, triangulation, transform]
@@ -27,7 +27,7 @@ export practice RobustPredicates:
     summary:
         Exact geometric decisions: orientation and incircle predicates, adaptive
         precision, and consistent topology.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     predicates:
         - Decide orientation, incircle and side-of-line tests with robust
             predicates, such as the adaptive predicates of Shewchuk or the
@@ -43,7 +43,7 @@ export practice DegenerateCases:
     discipline: Geometry
     summary:
         The degenerate input of geometric code, and how to test it.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     cases:
         - Zero-length edges, zero-area faces and coincident vertices.
         - Collinear and coplanar points, and parallel or overlapping segments.

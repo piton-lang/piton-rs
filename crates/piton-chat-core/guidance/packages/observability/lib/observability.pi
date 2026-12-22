@@ -6,7 +6,7 @@ export domain-guidance Observability:
     summary:
         Logs, traces and metrics that show which step was slow or failed,
         without private data.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     dependencies: [tracing, tracing-subscriber, opentelemetry, log, prometheus, sentry, @opentelemetry/api, @sentry/node, prom-client, sentry-sdk, opentelemetry-api, prometheus-client]
     see: [@{SlowStepDiagnosis}, @{PrivateTelemetry}, @{PartialMetrics}]
     orientation:
@@ -23,7 +23,7 @@ export practice SlowStepDiagnosis:
     summary:
         Which part of a workflow was slow or failed: spans, correlation ids,
         queue time vs service time, counts with denominators, percentiles.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [latency, span, spans, correlation, percentile, p99, bottleneck, traceparent]
     see: [@{PartialMetrics}]
     steps:
@@ -80,7 +80,7 @@ export practice PrivateTelemetry:
     summary:
         Actionable errors and telemetry without credentials, personal data or
         full private conversations; error reporters, sampling and retention.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [telemetry, pii, sampling, retention, sentry, anonymize]
     see: [@{SlowStepDiagnosis}]
     actionable:
@@ -123,7 +123,7 @@ export practice PartialMetrics:
     summary:
         Unknown is not zero: partial data, missing sources, incomplete time
         windows, empty denominators and honest confidence in reports.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [unknown, partial, incomplete, nan, denominator, confidence]
     see: [@{SlowStepDiagnosis}]
     unknownIsNotZero:

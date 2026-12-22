@@ -110,7 +110,7 @@ pub fn items(text: &str, cursor: usize, sources: &Sources) -> (usize, Vec<Item>)
 }
 
 fn commands(filter: &str) -> Vec<Item> {
-    let all = views::commands().map(|(name, args, help)| (name.trim_start_matches('/').to_string(), (*name, *args, *help)));
+    let all = views::COMMANDS.iter().map(|(name, args, help)| (name.trim_start_matches('/').to_string(), (*name, *args, *help)));
     ranked(filter, all, 40)
         .into_iter()
         .map(|(_, _, (name, args, help))| Item {
@@ -138,8 +138,7 @@ fn arguments(command: &str, filter: &str, sources: &Sources) -> Vec<Item> {
         "/mode" => values(filter, fixed(&["read-only", "edit", "auto", "full"])),
         "/resume" => values(filter, sources.sessions.clone()),
         "/spec" => {
-            let mut options = fixed(&["browse", "changes", "check", "unused", "format"]);
-            options.push(("context".to_string(), "the task of the last handoff".to_string()));
+            let mut options = fixed(&["browse", "changes", "check", "unused", "format", "compare"]);
             options.extend(sources.declarations.iter().map(|(name, key, _)| (name.clone(), key.clone())));
             values(filter, options)
         }

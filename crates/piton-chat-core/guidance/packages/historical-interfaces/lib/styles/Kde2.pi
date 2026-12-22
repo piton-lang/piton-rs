@@ -11,7 +11,7 @@ export practice Kde2:
         Use warm beige surfaces with thin bevels and a bright blue window frame.
         Put one panel at the bottom with a menu, launchers, numbered desktops,
         windows and a digital clock.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [kde 2, kde2, kde 2.2, old kde]
     structure:
         - The title bar has the icon and a pin at the left, then the title, and

@@ -14,7 +14,7 @@ use std::path::Path;
 use serde_json::json;
 
 use crate::guidance::{Role, Signals};
-use crate::knowledge_tests::{delivered, empty_project, lacks, role_of, rust_project};
+use crate::knowledge_tests::{delivered, empty_project, lacks, rust_project};
 use crate::permissions::Answer;
 use crate::provider::mock::{Mock, Step};
 use crate::provider::Request;
@@ -38,7 +38,6 @@ fn phase_answer() -> Step {
 pub(crate) fn asking(root: &Path, mode: &str, steps: Vec<Step>) -> (crate::agent::Agent, std::sync::Arc<Mock>) {
     let (base, _) = spec_agent(&root.to_path_buf(), Vec::new());
     let mut config = base.config.clone();
-    config.harness.review.mode = Some(crate::review::Mode::Off);
     config.harness.guidance.selection = Some(mode.into());
     let ctx = std::sync::Arc::new(crate::setup::tool_context(root, &config));
     let mock = std::sync::Arc::new(Mock::new(steps));
@@ -58,20 +57,14 @@ fn entries(agent: &crate::agent::Agent, role: &str) -> crate::guidance::Selectio
 const WRONG: &[&str] = &["TerminalUi", "TerminalLayout", "TerminalInputRouting", "TerminalStreaming", "CritiqueTerminalSession", "CritiqueAnimatedTaskList", "CritiqueBilingualMenu"];
 
 /// 1: the request of PHASE. One discovery sees each discipline, and the
-/// author, the implementer and the reviewer get the knowledge of it.
+/// author gets the knowledge of it.
 #[tokio::test]
-async fn phase_gets_its_disciplines_for_each_role() {
+async fn phase_gets_its_disciplines() {
     let root = empty_project("exp-phase");
     let steps = vec![
         phase_answer(),
-        Mock::tool("a0", "set_execution_brief", json!({"review": "always"})),
         Mock::tool("a1", "edit", write("spec/app.pi", PHASE_SPEC)),
-        Mock::tool("a2", "begin_implementation", json!({})),
-        Mock::tool("i1", "edit", write("src/main.rs", "// piton: Phase\nfn main() {}\n")),
-        Mock::tool("i2", "run", json!({"command": "true"})),
-        Mock::done("Done."),
-        Mock::tool("r1", "submit_review", json!({"summary": "Fine.", "findings": []})),
-        Mock::text("Reported."),
+        Mock::text("Written."),
     ];
     let (mut agent, mock) = asking(&root, "auto", steps);
     let path = crate::continuation_tests::record(&mut agent, &root);
@@ -87,24 +80,18 @@ async fn phase_gets_its_disciplines_for_each_role() {
     }
     assert!(asked.contains("Use Rust and egui/eframe.") && asked.contains("no source code yet"));
     assert!(asked.len() < 90_000, "{} bytes", asked.len());
-    for role in ["author", "implementer", "reviewer"] {
-        let request = requests.iter().skip(1).find(|r| role_of(r) == role).unwrap_or_else(|| panic!("no {role}"));
-        let d = delivered(request);
-        eprintln!("PHASE {role}: ~{} tokens, {:?}", d.tokens, d.entries);
-        assert!(lacks(&d, WRONG).is_empty(), "{role}: {:?}", d.entries);
-        assert!(d.entries.iter().any(|e| e == "Egui"), "{role}: {:?}", d.entries);
-        assert!(d.entries.iter().any(|e| e.contains("Motion") || e.contains("Animation") || e.contains("Frame")), "{role} motion: {:?}", d.entries);
-        // The text of the model is in no request of a role.
-        assert!(!request.system.contains("UNIQUE-REASON") && !request_text(request).contains("UNIQUE-REASON"), "{role}");
-    }
-    let implementer = delivered(requests.iter().find(|r| role_of(r) == "implementer").unwrap());
-    assert!(implementer.entries.iter().any(|e| e == "Rust"), "{:?}", implementer.entries);
+    let d = delivered(&requests[1]);
+    assert!(lacks(&d, WRONG).is_empty(), "{:?}", d.entries);
+    assert!(d.entries.iter().any(|e| e == "Egui"), "{:?}", d.entries);
+    assert!(d.entries.iter().any(|e| e.contains("Motion") || e.contains("Animation") || e.contains("Frame")), "motion: {:?}", d.entries);
+    // The text of the model is in no request of the author.
+    assert!(!requests[1].system.contains("UNIQUE-REASON") && !request_text(&requests[1]).contains("UNIQUE-REASON"));
     // The ledger charges it once, and the session file keeps its origin.
     let ledger: Vec<_> = agent.ledger.by_role().into_iter().filter(|(r, _)| r == "guidance selection").collect();
-    assert_eq!(ledger.first().map(|(_, t)| t.requests), Some(4), "two walks for the message and two for the handoff");
+    assert_eq!(ledger.first().map(|(_, t)| t.requests), Some(2), "two walks for the message");
     let log = std::fs::read_to_string(&path).unwrap();
     assert!(log.contains("\"kind\":\"discovery\"") && log.contains("UNIQUE-REASON for egui/EguiDevelopment"));
-    let shown = crate::inspect::Inspector::summary(&entries(&agent, "implementer")).join("\n");
+    let shown = crate::inspect::Inspector::summary(&entries(&agent, "author")).join("\n");
     assert!(shown.contains("primary EguiDevelopment: UNIQUE-REASON") && shown.contains("unknown cost") | shown.contains('$'), "{shown}");
 
     // A resumed session has the discovery again, without a request.
@@ -146,17 +133,19 @@ async fn genuine_tasks_keep_their_knowledge() {
     let requests = mock.requests.lock().unwrap().clone();
     assert!(delivered(&requests[1]).entries.iter().any(|e| e.starts_with("Terminal")), "{:?}", delivered(&requests[1]).entries);
 
+    // The critique holds techniques of the code, so the agent of
+    // conventional coding gets it.
     let root = empty_project("exp-real-list");
-    let list_spec = "export anchor Tasks:\n    description: A small animated task list for the web.\n    motion: A completed task moves to the completed group, and the list closes the gap with motion.\n";
-    let (mut agent, mock) = asking(&root, "auto", vec![answer(&["interface/VisualDesign", "interface/Animation"], &["interface/InteractionDesign"]), Mock::tool("a1", "edit", write("spec/app.pi", list_spec)), Mock::tool("a2", "begin_implementation", json!({})), Mock::done("Nothing yet."), Mock::text("Nothing."), Mock::text("Noted.")]);
+    let (mut agent, mock) = asking(&root, "auto", vec![answer(&["interface/VisualDesign", "interface/Animation"], &["interface/InteractionDesign"]), Mock::text("Noted.")]);
+    agent.config.harness.spec_first = false;
     let _ = run(&mut agent, "Build a small animated task list for the web, where items move to their new place when they are completed, and review the motion of the animated list.", Answer::Once).await;
     let requests = mock.requests.lock().unwrap().clone();
-    let list = delivered(requests.iter().skip(1).find(|r| role_of(r) == "implementer").expect("a handoff"));
+    let list = delivered(&requests[1]);
     assert!(list.entries.iter().any(|e| e == "Critique Animated Task List"), "{:?}", list.entries);
 
     // A discipline that only the project declares.
     let root = spec_project("exp-project");
-    std::fs::write(root.join("spec/knowledge.pi"), "use @piton/guidance\n\nexport discipline TidalModelling:\n    summary: Tides and currents: harmonic constituents, datum planes and tide tables.\n    entries: [HarmonicConstituents]\n\nexport guidance HarmonicConstituents:\n    discipline: TidalModelling\n    summary: The harmonic constituents of a tide and their epochs.\n    roles: [author, implementer, reviewer]\n    knowledge: Keep the M2 and S2 constituents apart and name the datum of each height.\n").unwrap();
+    std::fs::write(root.join("spec/knowledge.pi"), "use @piton/guidance\n\nexport discipline TidalModelling:\n    summary: Tides and currents: harmonic constituents, datum planes and tide tables.\n    entries: [HarmonicConstituents]\n\nexport guidance HarmonicConstituents:\n    discipline: TidalModelling\n    summary: The harmonic constituents of a tide and their epochs.\n    roles: [author, implementer]\n    knowledge: Keep the M2 and S2 constituents apart and name the datum of each height.\n").unwrap();
     std::fs::write(root.join("spec/index.pi"), "import ./knowledge\n").unwrap();
     let (mut agent, mock) = asking(&root, "auto", vec![answer(&["project/TidalModelling"], &[]), Mock::text("Noted.")]);
     let _ = run(&mut agent, "Build a planner that tells a small harbour when a deep ship can leave over the sandbank, and redesign its calendar around that.", Answer::Once).await;
@@ -203,7 +192,7 @@ async fn a_spent_budget_asks_nothing() {
     let root = empty_project("exp-budget");
     let (mut agent, mock) = asking(&root, "auto", vec![Mock::text("Noted.")]);
     agent.config.limits.max_cost = Some(0.01);
-    agent.ledger.push(crate::usage::Record { model: "opus".into(), usage: Default::default(), estimated: false, outcome: crate::usage::Outcome::Completed, elapsed_ms: 1, first_event_ms: None, cost: Some(0.02), role: None, handoff: None });
+    agent.ledger.push(crate::usage::Record { model: "opus".into(), usage: Default::default(), estimated: false, outcome: crate::usage::Outcome::Completed, elapsed_ms: 1, first_event_ms: None, cost: Some(0.02), role: None });
     let _ = run(&mut agent, PHASE, Answer::Once).await;
     assert_eq!(discoveries(&mock.requests.lock().unwrap()), 0);
     assert!(agent.inspector.lock().unwrap().discovery[0].contains("cost budget"), "{:?}", agent.inspector.lock().unwrap().discovery);
@@ -237,33 +226,25 @@ async fn a_timeout_falls_back() {
     let signals = Signals::task(Role::Author, PHASE, &library);
     let mock = Mock::new(vec![Step::Hang(String::new())]);
     let call = crate::selector::Call { provider: &mock, model: "mock".into(), max_tokens: 512, params: Default::default(), options: Default::default(), cancel: piton_source::process::Cancel::new(), timeout: std::time::Duration::from_millis(30) };
-    let answer = crate::selector::discover(&call, &library, &crate::tree::of_library(&library), &signals, crate::selector::Task::Message(PHASE)).await;
+    let answer = crate::selector::discover(&call, &library, &crate::tree::of_library(&library), &signals, PHASE).await;
     assert!(matches!(&answer.end, crate::selector::End::Fallback(why) if why.contains("no answer")));
     assert!(!call.cancel.is_cancelled());
 }
 
-/// The specification wins: a technology that the discovery chose and that
-/// the specification does not name selects nothing for the implementer, and
-/// a new task asks again while a follow-up does not.
+/// A new task asks again, and a follow-up does not.
 #[tokio::test]
-async fn the_specification_wins_and_a_new_task_asks_again() {
+async fn a_new_task_asks_again() {
     let root = empty_project("exp-conflict");
     let steps = vec![
         answer(&["react/ReactDevelopment", "rust/RustEngineering"], &["interface/VisualDesign"]),
         Mock::tool("a1", "edit", write("spec/app.pi", PHASE_SPEC)),
-        Mock::tool("a2", "begin_implementation", json!({})),
-        Mock::tool("i1", "edit", write("src/main.rs", "// piton: Phase\nfn main() {}\n")),
-        Mock::done("Done."),
-        Mock::text("Reported."),
+        Mock::text("Written."),
         Mock::text("Noted."),
         answer(&["databases/DataStorage"], &[]),
         Mock::text("Noted."),
     ];
     let (mut agent, mock) = asking(&root, "auto", steps);
     let _ = run(&mut agent, PHASE, Answer::Once).await;
-    let selection = entries(&agent, "implementer");
-    assert_eq!(selection.unconfirmed, ["ReactDevelopment"]);
-    assert!(!selection.disciplines.iter().any(|d| d.name == "ReactDevelopment"), "{:?}", selection.disciplines);
     let _ = run(&mut agent, "Continue.", Answer::Once).await;
     assert_eq!(discoveries(&mock.requests.lock().unwrap()), 1, "a follow-up reuses it");
     let _ = run(&mut agent, "Design a new storage layer with PostgreSQL: a schema for compositions and revisions, migrations, transactions for concurrent edits, and queries that list the recent projects of a person quickly.", Answer::Once).await;

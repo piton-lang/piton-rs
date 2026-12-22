@@ -1,5 +1,4 @@
-//! The models of the session and of the roles, their prompts and the
-//! tool definitions of each context.
+//! The model of the session, its system prompt and its tool definitions.
 
 use super::*;
 
@@ -19,8 +18,7 @@ impl Agent {
     // piton: ChatTesting.writing
     pub async fn place_test(&mut self, question: String, events: &UnboundedSender<AgentEvent>) -> Option<String> {
         let system = self.ctx.library().get("TestPlacement")?.text.clone();
-        let (name, model) = self.role_model(crate::guidance::Role::Author);
-        let provider = self.role_models.get(crate::guidance::Role::Author.as_str()).map(|r| r.provider.clone()).unwrap_or_else(|| self.provider.clone());
+        let (name, model, provider) = (self.model_name.clone(), self.model.clone(), self.provider.clone());
         let settings = crate::inference::resolve(&self.config, &model, &crate::profile::ReasoningChoice { enabled: Some(false), effort: Some("low".into()) });
         let question = crate::secrets::redact(&question, &[]);
         let size = usage::estimate_tokens(&system) + usage::estimate_tokens(&question);
@@ -39,7 +37,6 @@ impl Agent {
             first_event_ms: None,
             cost,
             role: Some("test placement".into()),
-            handoff: None,
         };
         self.finish_request(record, events);
         answer.map(|a| a.message.text())
@@ -49,8 +46,7 @@ impl Agent {
     /// nobody stated it.
     // piton: ContextRenewal.window
     pub(super) fn ask_window(&mut self) {
-        let (name, model, _, _) = self.runtime();
-        let (name, id, provider) = (name.to_string(), model.id.clone(), model.provider.clone());
+        let (name, id, provider) = (self.model_name.clone(), self.model.id.clone(), self.model.provider.clone());
         if !self.window.asks_window || self.window.windows.contains(&name) || self.config.states_window(&name) {
             return;
         }
@@ -90,10 +86,6 @@ impl Agent {
             fit(&mut self.model);
             self.settings = crate::inference::resolve(&self.config, &self.model, &self.reasoning);
         }
-        for role in self.role_models.values_mut().filter(|r| r.name == name) {
-            fit(&mut role.model);
-            role.settings = crate::inference::resolve(&self.config, &role.model, &self.reasoning);
-        }
         self.event("window", json!({"model": name, "tokens": context, "before": before}));
         let need = self.fixed_tokens() * 2;
         if context < need {
@@ -121,7 +113,7 @@ impl Agent {
         self.model = model;
         self.model_name = name.to_string();
         self.provider = provider;
-        self.rebuild_prompts();
+        self.rebuild_prompt();
         self.settings = crate::inference::resolve(&self.config, &self.model, &self.reasoning);
         notices.extend(self.settings.warnings.clone());
         self.event("model", json!(name));
@@ -129,79 +121,25 @@ impl Agent {
         Ok(notices)
     }
 
-    /// Assembles the prompts of the author and of the implementer again,
-    /// after a change of the model.
-    pub(super) fn rebuild_prompts(&mut self) {
-        use crate::guidance::Role as G;
-        self.rebuild_author_prompt();
-        let (name, model) = self.role_model(G::Implementer);
-        let signals = self.signals_for(G::Implementer, &model.id);
-        let implementer = crate::prompt::assemble(&self.config, &self.ctx, &name, &model, G::Implementer, Some(signals), None);
-        self.implementation_system = implementer.text();
-        self.assemblies.insert("implementer".into(), implementer);
-    }
-
-    pub(super) fn rebuild_author_prompt(&mut self) {
+    /// Assembles the system prompt again, after a change of the model or of
+    /// the guidance.
+    pub(super) fn rebuild_prompt(&mut self) {
         let role = crate::guidance::Role::Author;
         let signals = self.signals_for(role, &self.model.id);
-        let author = crate::prompt::assemble(&self.config, &self.ctx, &self.model_name, &self.model, role, Some(signals), None);
-        self.system = author.text();
-        self.assemblies.insert("author".into(), author);
+        self.assembly = crate::prompt::assemble(&self.config, &self.ctx, &self.model_name, &self.model, role, Some(signals));
+        self.system = self.assembly.text();
     }
 
-    /// The name and the configuration of the model of a role.
-    pub fn role_model(&self, role: crate::guidance::Role) -> (String, ModelConfig) {
-        match self.role_models.get(role.as_str()) {
-            Some(r) => (r.name.clone(), r.model.clone()),
-            None => (self.model_name.clone(), self.model.clone()),
-        }
-    }
-
-    /// Gives a role its own model, or the session model when `provider` is
-    /// `None`. The providers and the credentials are the same as for the
-    /// session model.
-    // piton: Chat.specificationFirst.roles
-    pub fn set_role_model(&mut self, role: crate::guidance::Role, name: &str, provider: Option<Arc<dyn Provider>>) -> Result<(), String> {
-        match provider {
-            Some(provider) if name != self.model_name => {
-                let model = self.config.model(name)?.clone();
-                let settings = crate::inference::resolve(&self.config, &model, &self.reasoning);
-                self.role_models.insert(role.as_str().to_string(), RoleModel { name: name.to_string(), model, provider, settings });
-            }
-            _ => {
-                self.role_models.remove(role.as_str());
-            }
-        }
-        self.event("role_model", json!({"role": role.as_str(), "model": name}));
-        self.rebuild_prompts();
-        self.write_manifest();
-        Ok(())
-    }
-
-    /// The role of the context that runs.
+    /// The role whose guidance the agent uses: the author, or the
+    /// implementer of conventional coding.
     pub fn current_role(&self) -> crate::guidance::Role {
-        if !self.spec_first() {
-            return crate::guidance::Role::Author;
-        }
-        crate::prompt::role_of(self.workflow.context())
-    }
-
-    /// The model name, the model, the provider and the settings of the
-    /// context that runs.
-    pub(super) fn runtime(&self) -> (&str, &ModelConfig, &Arc<dyn Provider>, &Settings) {
-        match self.role_models.get(self.current_role().as_str()) {
-            Some(r) => (&r.name, &r.model, &r.provider, &r.settings),
-            None => (&self.model_name, &self.model, &self.provider, &self.settings),
-        }
+        if self.spec_first() { crate::guidance::Role::Author } else { crate::guidance::Role::Implementer }
     }
 
     /// Changes the reasoning choice of the session. Returns warnings.
     pub fn set_reasoning(&mut self, choice: ReasoningChoice) -> Vec<String> {
         self.reasoning = choice;
         self.settings = crate::inference::resolve(&self.config, &self.model, &self.reasoning);
-        for role in self.role_models.values_mut() {
-            role.settings = crate::inference::resolve(&self.config, &role.model, &self.reasoning);
-        }
         self.event("reasoning", json!({"enabled": self.reasoning.enabled, "effort": self.reasoning.effort}));
         self.write_manifest();
         self.settings.warnings.clone()
@@ -209,37 +147,15 @@ impl Agent {
 
     /// The tool definitions that the model gets. They have the built-in text
     /// or the reference text, and the overrides of the profile.
+    // piton: AuthoringWorkflow.author
     pub fn tool_specs(&self) -> Vec<crate::provider::ToolSpec> {
-        self.tool_specs_for(self.workflow.context())
-    }
-
-    /// The tool definitions of one context. With the workflow off, the
-    /// workflow tools are absent.
-    // piton: Chat.specificationFirst
-    pub fn tool_specs_for(&self, context: crate::workflow::Context) -> Vec<crate::provider::ToolSpec> {
-        use crate::workflow::{REPAIR, RETURN, TRANSITION};
         let mut specs = self.registry.specs();
         // piton: WebResearch.permissions
         if self.ctx.web.settings().mode == crate::web::Mode::Off {
             specs.retain(|spec| !crate::tools::web::NAMES.contains(&spec.name.as_str()));
         }
         if self.spec_first() {
-            let allowed = context.tools();
-            specs.retain(|spec| allowed.contains(&spec.name.as_str()));
-            // piton: SpecificationOnlyMode.behaviour
-            if self.spec_only {
-                specs.retain(|spec| ![TRANSITION, REPAIR, crate::brief::TOOL].contains(&spec.name.as_str()));
-            }
-            // piton: ImportAdoption.adoption
-            if self.ctx.import.driven.load(std::sync::atomic::Ordering::SeqCst) {
-                specs.retain(|spec| ![TRANSITION, REPAIR].contains(&spec.name.as_str()));
-            }
-            // piton: ImplementationLifecycle.completionBoundary
-            if self.workflow.reporting() {
-                specs.retain(|spec| context.reports_with(&spec.name));
-            }
-        } else {
-            specs.retain(|spec| ![TRANSITION, REPAIR, RETURN, crate::brief::TOOL, crate::review::TOOL].contains(&spec.name.as_str()));
+            specs.retain(|spec| crate::workflow::SPECIFICATION_TOOLS.contains(&spec.name.as_str()));
         }
         // piton: InstructionLibrary.selection
         // A profile can take tools away. Selection sees the same tools.
@@ -247,9 +163,9 @@ impl Agent {
         // piton: InstructionLibrary.tools
         // The descriptions come from the tool guidance of the library.
         let library = self.ctx.library();
-        let specification = self.spec_first() && context == crate::workflow::Context::Specification;
-        // The description and the schema name only what the dispatcher of
-        // the context accepts: without process, run has no background.
+        let specification = self.spec_first();
+        // The description and the schema name only what the dispatcher
+        // accepts: without process, run has no background.
         let process = specs.iter().any(|spec| spec.name == "process");
         for spec in specs.iter_mut() {
             if let Some(text) = library.tool_text(&spec.name, "description") {
@@ -271,35 +187,17 @@ impl Agent {
     }
 
     /// The selection signals of a role from the project, with the tools
-    /// that its context has.
+    /// that the agent has.
     pub fn signals_for(&self, role: crate::guidance::Role, model: &str) -> crate::guidance::Signals {
         let mut signals = crate::guidance::Signals::project(role, &self.ctx, model);
-        signals.tools = Some(self.tool_names(role));
-        signals.window = self.role_model(role).1.context_window;
+        signals.tools = Some(self.tool_names());
+        signals.window = self.model.context_window;
         signals.working = self.budget().share;
         signals
     }
 
-    /// The names of the tools of the context of a role.
-    pub fn tool_names(&self, role: crate::guidance::Role) -> std::collections::BTreeSet<String> {
-        use crate::guidance::Role as G;
-        use crate::workflow::Context;
-        let context = match role {
-            G::Author if self.spec_first() => Context::Specification,
-            G::Reviewer => Context::Review,
-            _ => Context::Implementation,
-        };
-        self.tool_specs_for(context).into_iter().map(|s| s.name).collect()
-    }
-
-    /// The system prompt of the context that runs.
-    pub fn current_system(&self) -> &str {
-        match &self.workflow.active {
-            Some(active) => match &active.review {
-                Some(review) => &review.system,
-                None => &active.system,
-            },
-            None => &self.system,
-        }
+    /// The names of the tools of the agent.
+    pub fn tool_names(&self) -> std::collections::BTreeSet<String> {
+        self.tool_specs().into_iter().map(|s| s.name).collect()
     }
 }

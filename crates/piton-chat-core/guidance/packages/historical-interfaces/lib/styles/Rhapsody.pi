@@ -10,7 +10,7 @@ export practice Rhapsody:
     brief:
         Use light grey Platinum windows with ridged titles and a menu bar at the
         top, together with the column browser and the panels of NeXT.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [rhapsody dr2, apple rhapsody, mac os x server 1]
     structure:
         - The menu bar is at the top of the screen, and a menu can also be a

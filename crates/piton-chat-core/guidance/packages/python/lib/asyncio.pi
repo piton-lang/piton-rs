@@ -6,38 +6,38 @@ export practice PythonAsyncio:
     summary:
         Python asyncio: blocking calls that freeze the event loop, lost tasks
         from create_task, TaskGroup, CancelledError and timeouts.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     languages: [python]
     words: [asyncio, coroutine, coroutines, taskgroup, cancelled, cancellederror, aiohttp]
     blocking:
-        One blocking call inside an async function stops every task on the
-        loop until it returns. The symptom is that unrelated requests stall
-        together and timeouts fire everywhere. The usual causes are
-        requests, time.sleep, a synchronous database driver, a large file
-        read and a CPU-heavy loop. Use the async form of the library, such as
-        httpx.AsyncClient or asyncio.sleep, or move the call off the loop
-        with await asyncio.to_thread(fn, arg). Send CPU-heavy work to a
-        process pool, because threads share the interpreter lock. A thread
-        cannot be cancelled: when the awaiting task is cancelled, the
-        function keeps running in its thread, so give the blocking call its
-        own timeout. Debug mode of asyncio logs callbacks that hold the loop
-        too long, which finds the blocker.
+        One blocking call inside an async function stops every task on the loop
+        until it returns. The symptom is that unrelated requests stall together
+        and timeouts fire everywhere. The usual causes are requests, time.sleep,
+        a synchronous database driver, a large file read and a CPU-heavy loop.
+        Use the async form of the library, such as httpx.AsyncClient or
+        asyncio.sleep, or move the call off the loop with await
+        asyncio.to_thread(fn, arg). Send CPU-heavy work to a process pool,
+        because threads share the interpreter lock. A thread cannot
+        be cancelled: when the awaiting task is cancelled, the function keeps
+        running in its thread, so give the blocking call its own timeout. Debug
+        mode of asyncio logs callbacks that hold the loop too long, which finds
+        the blocker.
     ownership:
         The event loop keeps only weak references to tasks, so a task from
         create_task that nobody holds can be garbage collected before it
-        finishes, and its exception is never seen. Give every task an owner.
-        On Python 3.11 or later, prefer asyncio.TaskGroup: the block waits for
-        its tasks, the first failure cancels the others, and the failures
-        arrive as an ExceptionGroup that except* can match. With plain gather,
-        when one awaitable fails, the others keep running. The
-        engineering entry ResourceOwnership covers who owns long-lived work.
+        finishes, and its exception is never seen. Give every task an owner. On
+        Python 3.11 or later, prefer asyncio.TaskGroup: the block waits for its
+        tasks, the first failure cancels the others, and the failures arrive as
+        an ExceptionGroup that except* can match. With plain gather, when one
+        awaitable fails, the others keep running. The engineering entry
+        ResourceOwnership covers who owns long-lived work.
     cancellation:
         Cancellation arrives as CancelledError at an await. It derives from
-        BaseException, so except Exception does not catch it, but a bare
-        except or except BaseException does. Put cleanup in finally, and if
-        you catch CancelledError, raise it again; TaskGroup and timeouts rely
-        on it. Use asyncio.timeout on 3.11 or later, or asyncio.wait_for, and
-        catch TimeoutError outside the timeout block.
+        BaseException, so except Exception does not catch it, but a bare except
+        or except BaseException does. Put cleanup in finally, and if you catch
+        CancelledError, raise it again; TaskGroup and timeouts rely on it. Use
+        asyncio.timeout on 3.11 or later, or asyncio.wait_for, and catch
+        TimeoutError outside the timeout block.
     example:
         ```python
         \\\

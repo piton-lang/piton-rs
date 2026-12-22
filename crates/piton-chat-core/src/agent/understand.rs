@@ -9,12 +9,9 @@ use std::time::Duration;
 use super::*;
 use crate::understand::{self, Brief, Reading, Researched, Topic, Learned, STEPS};
 
-/// What the user asked and answered, for the brief and the readiness of a
-/// handoff.
+/// What the user asked and what the brief left open.
 #[derive(Default)]
 pub struct Understanding {
-    /// The requests of the user since the last handoff.
-    pub(super) requested: Vec<String>,
     /// The messages that nothing compared with the specification yet.
     pub(super) uncompared: Vec<String>,
     /// What the specification must settle for the brief of the request.
@@ -23,11 +20,6 @@ pub struct Understanding {
     pub(super) asked: Option<String>,
     /// The topics that wait for a specification to hold them.
     pub(super) unsaved: Vec<crate::understand::Learned>,
-    /// The questions of the author that the user answered in these requests.
-    pub(super) answered: Vec<String>,
-    /// The durable constraints of the project with their declarations.
-    // piton: ImplementationLifecycle.readiness
-    pub constraints: crate::readiness::Constraints,
 }
 
 impl Understanding {
@@ -35,12 +27,6 @@ impl Understanding {
     pub(super) fn clear(&mut self) {
         self.uncompared.clear();
         self.owed.clear();
-    }
-
-    /// A handoff took the requests and the answers since the last one.
-    pub(super) fn handed_off(&mut self) {
-        self.requested.clear();
-        self.answered.clear();
     }
 }
 
@@ -205,7 +191,7 @@ impl Researcher<'_> {
                     Ok(learned) => return (Ok(learned), records),
                     Err(why) => {
                         wrong += 1;
-                        if wrong >= crate::strategy::TRIES {
+                        if wrong >= understand::TRIES {
                             return (Err(if web { why } else { "the web research is off".into() }), records);
                         }
                         messages.push(Message::user(format!("That answer is not valid: {why}. Answer again in the form, with one JSON object and nothing else.")));
@@ -237,7 +223,7 @@ pub(super) async fn timed(provider: &dyn Provider, request: &Request, cancel: &C
     let size = usage::estimate_tokens(&request.system) + request.messages.iter().map(|m| usage::estimate_tokens(&m.text())).sum::<u64>();
     let cost = usage.as_ref().and_then(|u| usage::cost(u, model.pricing.as_ref()));
     let estimated = usage.is_none();
-    let record = Record { model: name.into(), usage: usage.unwrap_or_else(|| Usage { input: Some(size), ..Usage::default() }), estimated, outcome, elapsed_ms: started.elapsed().as_millis() as u64, first_event_ms: None, cost, role: Some(label.into()), handoff: None };
+    let record = Record { model: name.into(), usage: usage.unwrap_or_else(|| Usage { input: Some(size), ..Usage::default() }), estimated, outcome, elapsed_ms: started.elapsed().as_millis() as u64, first_event_ms: None, cost, role: Some(label.into()) };
     let answer = match result {
         Err(_) => Err(format!("no answer in {} seconds", timeout.as_secs())),
         Ok(Err(error)) => Err(error.to_string()),
@@ -246,23 +232,85 @@ pub(super) async fn timed(provider: &dyn Provider, request: &Request, cancel: &C
     (record, answer)
 }
 
-/// What the brief says about a message, for the steps after it.
-pub(super) enum Understood {
-    /// Nothing to choose: no strategies follow.
-    Nothing,
-    /// No brief: the step failed or is off.
-    Plain,
-    Block(String),
-}
-
 impl Agent {
-    /// Writes the brief of a message: what it means, what is not known yet,
-    /// the research of that, and the whole brief with the findings.
+    /// True when the steps before the author apply to a message: it asks
+    /// for a solution as far as the discovery knows, and the budget is open.
+    // piton: RequestBrief.moment
+    pub(super) fn solution_asked(&self, text: &str) -> bool {
+        // piton: RequestBrief.choice
+        if self.config.before_writing == crate::understand::Choice::Off {
+            return false;
+        }
+        if !self.spec_first() || self.ctx.import.running() || text.trim().is_empty() || self.turn.turn_cancel.is_cancelled() {
+            return false;
+        }
+        let known = self.knowledge.of_message(text).and_then(|d| d.solution);
+        if known == Some(false) {
+            return false;
+        }
+        !matches!((self.config.limits.max_cost, self.session_cost()), (Some(limit), Some(cost)) if cost >= limit)
+    }
+
+    /// The facts of a message for the requests before the author works: the
+    /// recent conversation, the specification that it concerns, and the
+    /// message with the blocks of the harness.
+    pub(super) async fn request_facts(&self, text: &str, message: &Message) -> String {
+        let blocks: Vec<&str> = message.content.iter().filter_map(|b| if let Block::Text { text } = b { Some(text.as_str()) } else { None }).collect();
+        let mut facts = format!("The recent conversation:\n{}\n\n", understand::recent(&self.conversation.messages));
+        // Without a choice of the discovery, the words of the message find the
+        // declarations.
+        if !blocks.iter().any(|b| b.starts_with(crate::deliver::CHOSEN_ITEMS)) {
+            let root = self.ctx.root.clone();
+            let query = text.to_string();
+            let (spec, _) = tokio::task::spawn_blocking(move || crate::guidance::specification_context(&root, &[], Some(&query), 8)).await.unwrap_or_default();
+            if !spec.trim().is_empty() {
+                facts.push_str(&format!("Declarations of the specification that the message concerns:\n{spec}\n\n"));
+            }
+        }
+        facts.push_str(&format!("The message, with the facts that the harness adds in brackets and headings:\n{}", blocks.join("\n\n")));
+        crate::secrets::redact(&facts, &self.ctx.secret_values)
+    }
+
+    /// Makes one request whose answer is data, and asks once more after an
+    /// answer that is not valid. Nothing after a cancel.
+    // piton: RequestBrief.failure
+    pub(super) async fn ask_data<T>(&mut self, label: &str, prompt: Option<(String, String)>, read: impl Fn(&str) -> Result<T, String>, events: &UnboundedSender<AgentEvent>) -> Option<Result<T, String>> {
+        let Some((system, user)) = prompt else { return Some(Err("the library has no instructions for it".into())) };
+        let (name, model, provider, settings) = (self.model_name.clone(), self.model.clone(), self.provider.clone(), self.settings.clone());
+        let timeout = std::time::Duration::from_secs(self.config.limits.request_timeout.max(1));
+        let cancel = self.turn.turn_cancel.clone();
+        let mut messages = vec![Message::user(user)];
+        let mut failure = String::new();
+        for _ in 0..understand::TRIES {
+            let request = Request { model: model.id.clone(), system: system.clone(), tools: Vec::new(), messages: messages.clone(), max_tokens: settings.max_tokens, params: settings.params.clone(), options: settings.options.clone() };
+            self.log_request(&request);
+            let (record, result) = timed(provider.as_ref(), &request, &cancel, timeout, &name, &model, label).await;
+            let cancelled = record.outcome == Outcome::Cancelled;
+            self.finish_request(record, events);
+            let answer = match result {
+                Err(_) if cancelled => return None,
+                Err(error) => return Some(Err(error)),
+                Ok(answer) => answer.text(),
+            };
+            match read(&answer) {
+                Ok(found) => return Some(Ok(found)),
+                Err(why) => failure = why,
+            }
+            if !answer.trim().is_empty() {
+                messages.push(Message { role: Role::Assistant, content: vec![Block::Text { text: answer }] });
+                messages.push(Message::user(format!("That answer is not valid: {failure}. Answer again in the form, with one JSON object and nothing else.")));
+            }
+        }
+        Some(Err(failure))
+    }
+
+    /// Writes the brief of a message with one request, and learns what it
+    /// does not know. Gives the block for the author, or nothing.
     // piton: RequestBrief
-    pub(super) async fn understand(&mut self, text: &str, message: &Message, events: &UnboundedSender<AgentEvent>, approver: &dyn Approver) -> Understood {
+    pub(super) async fn understand(&mut self, text: &str, message: &Message, events: &UnboundedSender<AgentEvent>, approver: &dyn Approver) -> Option<String> {
         let asked = self.understanding.asked.take();
         if !self.config.harness.brief || !self.solution_asked(text) {
-            return Understood::Plain;
+            return None;
         }
         self.show("understanding the request", events);
         let library = self.ctx.library();
@@ -275,40 +323,33 @@ impl Agent {
         }
         let known = |name: &str| library.get(name).is_some();
         // An earlier message can hold the words that this one refers to.
-        let spoken = self.understanding.requested.iter().map(String::as_str).chain([text]).collect::<Vec<_>>().join(" . ");
+        let spoken = self.memory.requests.iter().map(String::as_str).chain([text]).collect::<Vec<_>>().join(" . ");
         let read = |answer: &str| understand::reading(answer, &spoken, known);
-        let brief = match self.ask_data("request brief", understand::ask(&library, &facts, &knowledge, None), read, events).await {
-            None => return Understood::Plain,
+        let brief = match self.ask_data("request brief", understand::ask(&library, &facts, &knowledge), read, events).await {
+            None => return None,
             Some(Err(why)) => {
                 self.event("brief-request", json!({"status": "failed", "why": why}));
                 let _ = events.send(AgentEvent::Notice(format!("No brief was written for your request: {why}. The work goes on from your message alone.")));
-                return Understood::Plain;
+                return None;
             }
-            Some(Ok(Reading::Other)) => return Understood::Nothing,
+            Some(Ok(Reading::Other)) => return None,
             Some(Ok(Reading::Clear)) => {
                 self.understanding.owed.clear();
-                return Understood::Nothing;
+                return None;
             }
             Some(Ok(Reading::Open(brief))) => brief,
         };
         let researched = self.learn(&brief, &library, &tree, events, approver).await;
         if self.turn.turn_cancel.is_cancelled() {
-            return Understood::Plain;
+            return None;
         }
         let mut last = brief;
-        if researched.iter().any(|r| r.learned.is_ok()) {
-            self.show("understanding the request", events);
-            // The first brief stands with the findings when this one fails.
-            if let Some(Ok(Reading::Open(whole))) = self.ask_data("request brief", understand::ask(&library, &facts, &knowledge, Some((&last, &researched))), read, events).await {
-                last = whole;
-            }
-        }
         last.topics.clear();
         self.understanding.owed = last.obligations();
         self.understanding.asked = last.question.clone();
         self.event("brief-request", json!({"status": "written", "message": text, "brief": last, "topics": researched, "owed": self.understanding.owed}));
         let _ = events.send(AgentEvent::Notice(last.notice(&researched)));
-        Understood::Block(last.block(&self.ctx.library(), &researched))
+        Some(last.block(&self.ctx.library(), &researched))
     }
 
     /// Learns the topics of a brief at the same time, and keeps the result
@@ -325,8 +366,7 @@ impl Agent {
         let chosen: Vec<String> = brief.knowledge.iter().cloned().chain(picked).collect();
         self.show(&format!("researching {}", names.join(", ")), events);
         let left = self.config.limits.max_cost.map(|limit| (limit - self.session_cost().unwrap_or(0.0)).max(0.0) / names.len() as f64);
-        let (name, model, provider, settings) = self.runtime();
-        let (name, model, provider, settings) = (name.to_string(), model.clone(), provider.clone(), settings.clone());
+        let (name, model, provider, settings) = (self.model_name.clone(), self.model.clone(), self.provider.clone(), self.settings.clone());
         // The pages count as read for the research and not for the author.
         let seen = self.ctx.web_seen.lock().unwrap().clone();
         let mode = self.policy.mode;
@@ -442,7 +482,7 @@ impl Agent {
     /// point of the brief open. The turn goes on once.
     // piton: RequestBrief.control
     pub(super) async fn author_left_brief(&mut self, events: &UnboundedSender<AgentEvent>) -> bool {
-        if self.understanding.owed.is_empty() || !self.spec_first() || !self.workflow.specified || self.workflow.implementing() || self.workflow.invalid.is_some() {
+        if self.understanding.owed.is_empty() || !self.spec_first() || !self.workflow.specified || self.workflow.invalid.is_some() {
             return false;
         }
         let Some((_, declarations)) = self.changed_declarations().await else { return false };

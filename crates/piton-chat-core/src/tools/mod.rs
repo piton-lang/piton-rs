@@ -99,10 +99,9 @@ pub struct ToolContext {
     pub edit_context: bool,
     /// Extract errors and a tail from command output.
     pub command_digest: bool,
-    /// The confinement of commands now. The agent sets it for the
-    /// implementation context.
+    /// The confinement of commands now. Auto mode sets it.
     pub confine: Mutex<Option<shell::Confinement>>,
-    /// The web research of the session, shared by both contexts.
+    /// The web research of the session, shared with the topic research.
     pub web: Arc<crate::web::Research>,
     /// The pages that web_fetch gave in the current context, to know a
     /// repeated read. A change of context empties it.
@@ -378,14 +377,8 @@ impl Registry {
                 registry.add(Arc::new(piton::PitonTool { definition }));
             }
         }
-        // The agent offers these only when the workflow is on.
-        registry.add(Arc::new(piton::Workflow::transition()));
-        registry.add(Arc::new(piton::Workflow::repair()));
-        registry.add(Arc::new(piton::Workflow::back()));
-        registry.add(Arc::new(piton::Harnessed(crate::brief::Brief::tool_spec)));
-        registry.add(Arc::new(piton::Harnessed(crate::review::tool_spec)));
+        // The agent runs these itself.
         registry.add(Arc::new(piton::Harnessed(crate::memory::tool_spec)));
-        registry.add(Arc::new(piton::Harnessed(crate::accounting::tool_spec)));
         registry.add(Arc::new(crate::import::Evidence));
         registry.add(Arc::new(piton::Harnessed(crate::import::update_spec)));
         registry.add(Arc::new(piton::Harnessed(crate::import::adopt_spec)));

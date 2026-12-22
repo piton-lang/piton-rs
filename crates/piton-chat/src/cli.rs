@@ -32,14 +32,8 @@ pub struct Args {
     pub dump_request: Option<String>,
     /// List the profiles.
     pub profiles: bool,
-    /// Print the implementation state of the project. It reads only.
-    pub outstanding: bool,
-    /// End the work and report on it, without an edit or a command.
-    pub report: bool,
     /// Print the prompt of a build, with this note. It calls no model.
     pub build: Option<String>,
-    /// Write only the specification. Without a choice, a session does.
-    pub spec_only: Option<bool>,
 }
 
 pub fn main(args: Args) -> i32 {
@@ -53,19 +47,6 @@ pub fn main(args: Args) -> i32 {
             }
             Err(error) => {
                 eprintln!("error: {error}");
-                1
-            }
-        };
-    }
-    // piton: ImplementationLifecycle.reporting
-    if args.outstanding {
-        return match piton_chat_core::ledger::report(&root) {
-            Ok(text) => {
-                println!("{text}");
-                0
-            }
-            Err(why) => {
-                println!("{why}");
                 1
             }
         };
@@ -87,10 +68,6 @@ pub fn main(args: Args) -> i32 {
         }
         None => None,
     };
-    if !piton_chat_core::workflow::IMPLEMENTATION && (args.report || args.spec_only == Some(false)) {
-        eprintln!("error: {}", piton_chat_core::workflow::UNAVAILABLE);
-        return 2;
-    }
     let options = setup::Options {
         root: root.clone(),
         model: args.model.clone(),
@@ -100,8 +77,7 @@ pub fn main(args: Args) -> i32 {
         ephemeral: args.ephemeral,
         demo: args.demo,
         profile: args.profile.clone(),
-        spec_only: args.spec_only.or(args.report.then_some(false)),
-        remember_mode: args.prompt.is_none() && !args.report && args.dump_request.is_none(),
+        remember_mode: args.prompt.is_none() && args.dump_request.is_none(),
     };
     if let Some(prompt) = &args.dump_request {
         return dump_request(options, prompt);
@@ -121,9 +97,7 @@ pub fn main(args: Args) -> i32 {
                 return 1;
             }
         };
-        // piton: ExecutionBrief.interface
-        let prompt = args.prompt.clone().or_else(|| args.report.then(|| piton_chat_core::brief::REPORT.to_string()));
-        let code = match &prompt {
+        let code = match &args.prompt {
             Some(prompt) => {
                 for note in &notes {
                     eprintln!("note: {note}");
@@ -138,7 +112,7 @@ pub fn main(args: Args) -> i32 {
                 } else {
                     prompt.clone()
                 };
-                headless::run(&mut agent, &prompt, &headless::Options { approve: args.approve, json: args.json, report: args.report }).await
+                headless::run(&mut agent, &prompt, &headless::Options { approve: args.approve, json: args.json }).await
             }
             None => match crate::tui::run(agent, options, notes).await {
                 Ok(()) => 0,

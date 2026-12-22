@@ -7,7 +7,7 @@ export practice WorkedCancelSubprocess:
     summary:
         Cancelling a subprocess from async Rust: kill_on_drop, kill and wait,
         process groups for grandchildren, and an honest status after cancel.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [subprocess, zombie, orphan, kill]
     intent:
         A user cancels a long external command that the application started
@@ -68,7 +68,7 @@ export practice WorkedUiFreeze:
         Desktop UI freezes or stops repainting while it loads a file, calls a
         network service or runs a long computation; moving the work off the UI
         thread in Rust.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [freeze, freezes, frozen, unresponsive, hang, hangs]
     intent:
         A desktop app loads a project when the user clicks Open. During the load
@@ -133,7 +133,7 @@ export practice StaleWorkerResults:
     summary:
         Old async results overwrite newer state: out-of-order search or load
         results in Rust, fixed with generation counters or request ids.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [stale, outdated, overwrite, overwrites, superseded]
     symptom:
         Search as you type sends a request for each keystroke. The request for

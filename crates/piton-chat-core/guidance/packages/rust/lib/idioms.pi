@@ -7,18 +7,18 @@ from ./review import RustChecks
 export practice OwnershipChoices:
     discipline: RustEngineering
     summary:
-        Rust ownership decisions: borrowed input, owned output, shared
-        immutable data, lifetime parameters that spread, and when a small owned
-        copy is simpler.
+        Rust ownership decisions: borrowed input, owned output, shared immutable
+        data, lifetime parameters that spread, and when a small owned copy is
+        simpler.
     brief:
         Decide ownership from who must outlive whom. Take a borrow when the
-        function only reads, and ownership when it stores or returns the
-        value. Share large immutable data with Arc or Rc and mutate at one
-        owning boundary. Keep lifetime parameters for short-lived views such
-        as parsers and iterators, never on long-lived application state, where
-        the lifetime spreads to every owner. Prefer a small owned copy or Arc
-        str when data is small or read rarely.
-    roles: [implementer, reviewer]
+        function only reads, and ownership when it stores or returns the value.
+        Share large immutable data with Arc or Rc and mutate at one owning
+        boundary. Keep lifetime parameters for short-lived views such as parsers
+        and iterators, never on long-lived application state, where the lifetime
+        spreads to every owner. Prefer a small owned copy or Arc str when data
+        is small or read rarely.
+    roles: [implementer]
     words: [ownership, lifetime, lifetimes, borrowed, owned]
     see: [@{BorrowDiagnosis}, @{RustApiDesign}, @{RustSharedData}]
     decide:
@@ -32,14 +32,14 @@ export practice OwnershipChoices:
         messages.
 
         A lifetime parameter on a struct is a promise that the struct never
-        outlives the data it points into. That suits short-lived views: a
-        parser over an input string, an iterator, a borrowed row for one frame.
-        It does not suit long-lived application state. When a
-        `Session<'a>` must be stored in an App, every owner up the chain
-        gains `'a` too, and the borrowed source must be kept alive somewhere
-        above all of them. The errors that follow ("borrowed value does not
-        live long enough", "lifetime may not live long enough") are the
-        compiler pointing at a design that has no owner for the source.
+        outlives the data it points into. That suits short-lived views: a parser
+        over an input string, an iterator, a borrowed row for one frame. It does
+        not suit long-lived application state. When a `Session<'a>` must be
+        stored in an App, every owner up the chain gains `'a` too, and the
+        borrowed source must be kept alive somewhere above all of them. The
+        errors that follow ("borrowed value does not live long enough",
+        "lifetime may not live long enough") are the compiler pointing at a
+        design that has no owner for the source.
     preferCopy:
         Keep a small owned copy when the data is small, read rarely, or must
         stay fixed while the original changes. A String with a file name, a
@@ -65,32 +65,30 @@ export practice BorrowDiagnosis:
         E0505): find the overlapping uses, then shorten, split or restructure
         before you clone or add Arc, RefCell or unsafe.
     brief:
-        Read all three places the diagnostic names, because the conflict
-        exists only through the later use of the first borrow. Shorten the
-        borrow, borrow disjoint fields directly instead of calling methods on
-        self, use split_at_mut, mem take, retain or collected ids, or return
-        an index. Do not silence the checker with Rc RefCell, Arc Mutex,
-        cloned collections, static bounds or unsafe, which turn a compile
-        error into runtime cost or panics. Clone only where ownership really
-        changes.
-    roles: [implementer, reviewer]
+        Read all three places the diagnostic names, because the conflict exists
+        only through the later use of the first borrow. Shorten the borrow,
+        borrow disjoint fields directly instead of calling methods on self, use
+        split_at_mut, mem take, retain or collected ids, or return an index. Do
+        not silence the checker with Rc RefCell, Arc Mutex, cloned collections,
+        static bounds or unsafe, which turn a compile error into runtime cost or
+        panics. Clone only where ownership really changes.
+    roles: [implementer]
     words: [borrow, borrowck, borrowed, mutable, refcell]
     see: [@{OwnershipChoices}, @{RustSharedData}, @{UnsafeChanges}]
     diagnosis:
-        Read the whole diagnostic. It names three places: where the first
-        borrow starts, where the conflicting use is, and where the first borrow
-        is used later. The conflict exists only because the third place
-        exists. A borrow ends at its last use, so most fixes move or remove
-        that later use, or make the two borrows touch different data.
+        Read the whole diagnostic. It names three places: where the first borrow
+        starts, where the conflicting use is, and where the first borrow is used
+        later. The conflict exists only because the third place exists. A borrow
+        ends at its last use, so most fixes move or remove that later use, or
+        make the two borrows touch different data.
 
         - Shorten the borrow. Finish the work with the first reference before
             the conflicting call, or copy the small value you need (an index, a
             length, a Copy field) into a local.
         - Split disjoint fields. A `&mut self` method borrows all of self.
             Direct field access borrows only that field, so two fields can be
-            borrowed at once. For two elements of one slice, use
-            split_at_mut or get_disjoint_mut (stable since Rust 1.86; check
-            the toolchain).
+            borrowed at once. For two elements of one slice, use split_at_mut or
+            get_disjoint_mut (stable since Rust 1.86; check the toolchain).
         - Take ownership explicitly. std::mem::take or Option::take moves a
             value out, the code works on it, and puts it back. For E0505
             ("cannot move out of x because it is borrowed"), end the borrow
@@ -129,11 +127,11 @@ export practice BorrowDiagnosis:
         ```
 
         The tempting fix changes the data model: docs become
-        `Vec<Rc<RefCell<Doc>>>`, or the editor goes behind `Arc<Mutex<_>>`.
-        It compiles, but every access now pays a runtime check, a borrow
-        conflict becomes a panic instead of a compile error, and the change
-        spreads through every caller. Cloning the document and writing it back
-        is the other costly reflex.
+        `Vec<Rc<RefCell<Doc>>>`, or the editor goes behind `Arc<Mutex<_>>`. It
+        compiles, but every access now pays a runtime check, a borrow conflict
+        becomes a panic instead of a compile error, and the change spreads
+        through every caller. Cloning the document and writing it back is the
+        other costly reflex.
 
         The simple fix is to move `doc.dirty = true` above `self.record`. When
         both borrows must really live at once, borrow the fields instead of
@@ -148,40 +146,40 @@ export practice BorrowDiagnosis:
         \\\
         ```
 
-        The same reading applies to E0502 in a loop such as
-        `for entry in &self.entries` that calls `self.evict(entry.key)`. The
-        loop holds the shared borrow until it ends. Use retain with the expiry
-        test, or collect the expired keys first and evict them after the loop.
-        `for entry in self.entries.clone()` also compiles, but it copies the
-        whole collection on every pass to hide the design question.
+        The same reading applies to E0502 in a loop such as `for entry in
+        &self.entries` that calls `self.evict(entry.key)`. The loop holds the
+        shared borrow until it ends. Use retain with the expiry test, or collect
+        the expired keys first and evict them after the loop. `for entry in
+        self.entries.clone()` also compiles, but it copies the whole collection
+        on every pass to hide the design question.
     whenCloningIsRight:
         Clone when you need an independent value: a snapshot that must not
-        follow later edits, data moved into a thread or a 'static closure,
-        a small String or struct off a hot path, or an Rc or Arc whose clone is
-        a count increment. Write the clone where the ownership changes, not as
-        a blanket `.clone()` on every argument.
+        follow later edits, data moved into a thread or a 'static closure, a
+        small String or struct off a hot path, or an Rc or Arc whose clone is a
+        count increment. Write the clone where the ownership changes, not as a
+        blanket `.clone()` on every argument.
     avoid:
-        Do not silence the checker with Rc<RefCell>, Arc<Mutex>, a String
-        copy of every &str, 'static bounds or unsafe. Each one is right in some
-        design, and each is a decision about shared ownership or threads, not
-        a fix for one error. A reviewer who sees one of these appear in the
-        same change as a borrow error should ask which overlap it resolved.
+        Do not silence the checker with Rc<RefCell>, Arc<Mutex>, a String copy
+        of every &str, 'static bounds or unsafe. Each one is right in some
+        design, and each is a decision about shared ownership or threads, not a
+        fix for one error. A reviewer who sees one of these appear in the same
+        change as a borrow error should ask which overlap it resolved.
 
 export practice RustTypesForInvariants:
     discipline: RustEngineering
     summary:
-        Rust data modeling: enums instead of flag combinations, newtypes for
-        ids and units, validated constructors, private fields and exhaustive
+        Rust data modeling: enums instead of flag combinations, newtypes for ids
+        and units, validated constructors, private fields and exhaustive
         matches.
     brief:
         Replace bools and Options that are valid only in certain combinations
         with an enum whose variants carry their own data. Use newtypes only
-        where mixing values or units would be a bug. Keep fields private
-        behind one constructor that returns Result or a TryFrom, and remember
-        that public fields, Default and derived Deserialize bypass it. Match
-        the crate's own enums exhaustively where a new variant needs a
-        decision. Try to construct the invalid state in a test.
-    roles: [implementer, reviewer]
+        where mixing values or units would be a bug. Keep fields private behind
+        one constructor that returns Result or a TryFrom, and remember that
+        public fields, Default and derived Deserialize bypass it. Match the
+        crate's own enums exhaustively where a new variant needs a decision. Try
+        to construct the invalid state in a test.
+    roles: [implementer]
     words: [newtype, enum, invariant, invariants]
     see: [@{RustApiDesign}, @{RustErrors}]
     model:
@@ -204,10 +202,10 @@ export practice RustTypesForInvariants:
         \\\
         ```
 
-        A newtype such as `struct OrderId(u64)` pays off where mixing two
-        values of the same primitive type would be a bug, or where a unit must
-        stay explicit. Do not wrap every String: a newtype with no invariant and
-        no confusion risk only adds conversions.
+        A newtype such as `struct OrderId(u64)` pays off where mixing two values
+        of the same primitive type would be a bug, or where a unit must stay
+        explicit. Do not wrap every String: a newtype with no invariant and no
+        confusion risk only adds conversions.
     validate:
         When a value has a rule (a non-empty name, a port in a range, a sorted
         list), keep the field private and give one constructor that returns
@@ -217,10 +215,10 @@ export practice RustTypesForInvariants:
         deserialization through TryFrom; check that the project uses serde
         before you add it.
     matching:
-        Match the project's own enums exhaustively where a new variant needs
-        its own decision, as in a state transition, a permission or a
-        serialization format. A `_ =>` arm there turns the next variant into a silent default. A
-        wildcard is fine where the remaining cases truly share one behaviour.
+        Match the project's own enums exhaustively where a new variant needs its
+        own decision, as in a state transition, a permission or a serialization
+        format. A `_ =>` arm there turns the next variant into a silent default.
+        A wildcard is fine where the remaining cases truly share one behaviour.
         An enum marked #[non_exhaustive] in another crate always needs a
         wildcard arm; decide deliberately what it does.
     check:
@@ -231,38 +229,37 @@ export practice RustTypesForInvariants:
 export practice RustApiDesign:
     discipline: RustEngineering
     summary:
-        Rust function and type signatures: &str and slices vs owned values,
-        Into and AsRef, generics vs dyn, builders, public fields, documented
-        panics and errors.
+        Rust function and type signatures: &str and slices vs owned values, Into
+        and AsRef, generics vs dyn, builders, public fields, documented panics
+        and errors.
     brief:
-        Take str, slices or Path when a function reads and owned values when
-        it stores them. Use Into and AsRef for widely used public
-        constructors, not internal helpers. Keep fields private when the type
-        has an invariant or may grow. Choose generics or dyn by need, add a
-        trait only for two real implementations or a designed extension point,
-        and replace unclear bool parameters with an enum. Document Panics and
-        Errors on public functions.
-    roles: [implementer, reviewer]
+        Take str, slices or Path when a function reads and owned values when it
+        stores them. Use Into and AsRef for widely used public constructors, not
+        internal helpers. Keep fields private when the type has an invariant or
+        may grow. Choose generics or dyn by need, add a trait only for two real
+        implementations or a designed extension point, and replace unclear bool
+        parameters with an enum. Document Panics and Errors on public functions.
+    roles: [implementer]
     words: [signature, generics, builder, trait, dyn, reusable, component, public api, api design, widget]
     see: [@{OwnershipChoices}, @{RustErrors}, @{RustCratesAndFeatures}]
     parameters:
-        Take &str, &[T] or &Path when the function reads. Take String or
-        Vec<T> when it stores the value, so the caller can move it.
-        `impl Into<String>` and `impl AsRef<Path>` make call sites nicer, but
-        each one makes the function generic. That is right for a widely used
-        public constructor, and noise on an internal helper with three
-        callers. Return an owned value or `impl Iterator<Item = &T>` rather
-        than a Vec built only for the caller to iterate.
+        Take &str, &[T] or &Path when the function reads. Take String or Vec<T>
+        when it stores the value, so the caller can move it. `impl Into<String>`
+        and `impl AsRef<Path>` make call sites nicer, but each one makes the
+        function generic. That is right for a widely used public constructor,
+        and noise on an internal helper with three callers. Return an owned
+        value or `impl Iterator<Item = &T>` rather than a Vec built only for the
+        caller to iterate.
 
-        A bool parameter whose meaning is unclear at the call site
-        (`open(path, true)`) is better as a small enum.
+        A bool parameter whose meaning is unclear at the call site (`open(path,
+        true)`) is better as a small enum.
     decisions:
-        - Public fields are a permanent commitment. Another crate can then
-            build the struct literally, so a new field breaks it. Keep fields
-            private when the type has an invariant or may grow.
+        - Public fields are a permanent commitment. Another crate can then build
+            the struct literally, so a new field breaks it. Keep fields private
+            when the type has an invariant or may grow.
         - Generics give static dispatch and inlining, and cost compile time and
-            binary size for each instantiation. A trait object (dyn Trait)
-            gives one compiled body and heterogeneous collections, and costs an
+            binary size for each instantiation. A trait object (dyn Trait) gives
+            one compiled body and heterogeneous collections, and costs an
             indirect call and the trait's dyn-compatibility rules. Choose by
             need. Neither is the default.
         - A trait is worth adding when two real implementations exist or a
@@ -274,44 +271,42 @@ export practice RustApiDesign:
         - Derive the common traits (Debug, Clone, PartialEq, Default, Hash)
             where they make sense; a missing Debug blocks callers' own derives.
     document:
-        A public function that can panic states the condition under a
-        "# Panics" heading in its doc comment, and one that returns Result
-        states the failure cases under "# Errors". When you cannot write that
-        section honestly, the function probably panics on input it should
-        reject with an error. Add #[must_use] where ignoring the return value
-        is almost certainly a mistake.
+        A public function that can panic states the condition under a "# Panics"
+        heading in its doc comment, and one that returns Result states the
+        failure cases under "# Errors". When you cannot write that section
+        honestly, the function probably panics on input it should reject with an
+        error. Add #[must_use] where ignoring the return value is almost
+        certainly a mistake.
 
 export practice RustErrors:
     discipline: RustEngineering
     summary:
-        Rust error handling: Option vs Result vs panic, error context and
-        source chains, library vs application error types, when expect is
-        justified.
+        Rust error handling: Option vs Result vs panic, error context and source
+        chains, library vs application error types, when expect is justified.
     brief:
         Classify the failure first. Normal absence is Option, invalid external
         input and recoverable operational failures are Result and never panic,
         and only a broken internal invariant may panic, with an expect message
         that says why the value should exist. Add context naming the file,
         record or step. Include the inner error in Display or in source, not
-        both, and never log and also return an error. Libraries return
-        matchable error types, applications may use anyhow.
-    roles: [implementer, reviewer]
+        both, and never log and also return an error. Libraries return matchable
+        error types, applications may use anyhow.
+    roles: [implementer]
     words: [unwrap, expect, anyhow, thiserror, panic, panics]
     see: [@{RustTypesForInvariants}, @{RustApiDesign}]
     classify:
         Classify the failure before you choose its type.
 
         - Absence that is normal (no cached entry, no selection) is Option.
-        - Invalid external input (a file, a request, user text) is a Result
-            with an error the caller can report or act on. It never panics.
-        - A recoverable operational failure (network, disk, a busy resource)
-            is a Result that keeps its cause, so the caller can retry or report
-            it.
-        - A broken internal invariant (an index the code itself just checked,
-            a state the type system cannot express) may panic. Use expect with
-            a message that says why the value should be there, in the style of
-            `.expect("worker map should contain every spawned id")`. The
-            message is for the developer who reads the panic.
+        - Invalid external input (a file, a request, user text) is a Result with
+            an error the caller can report or act on. It never panics.
+        - A recoverable operational failure (network, disk, a busy resource) is
+            a Result that keeps its cause, so the caller can retry or report it.
+        - A broken internal invariant (an index the code itself just checked, a
+            state the type system cannot express) may panic. Use expect with a
+            message that says why the value should be there, in the style of
+            `.expect("worker map should contain every spawned id")`. The message
+            is for the developer who reads the panic.
     context:
         Add context where the code knows something the inner error does not:
         which file, which record, which step. A bare `?` that converts
@@ -327,8 +322,8 @@ export practice RustErrors:
 
         An error either includes its inner error's message in its own Display
         text or returns it from source(), not both. Doing both prints the cause
-        twice in any reporter that walks the chain. Do not log an error and
-        also return it; the caller then reports it a second time.
+        twice in any reporter that walks the chain. Do not log an error and also
+        return it; the caller then reports it a second time.
     libraryOrApplication:
         A library returns a specific error type, usually an enum the caller can
         match, so callers can distinguish the cases they handle. thiserror
@@ -351,21 +346,21 @@ export practice RustCratesAndFeatures:
         Draw module boundaries around one concept and add a crate only for its
         own consumers, dependencies or a measured build benefit. Keep spec
         vocabulary in Rust form, with snake_case fields and as, to and into
-        conversions. Make Cargo features strictly additive, and test
-        non-default features when the change touches them. For published
-        crates, treat removed items, new fields on all-public structs, new
-        variants in exhaustive enums and tighter bounds as breaking. Never
-        raise the MSRV as a side effect.
-    roles: [implementer, reviewer]
+        conversions. Make Cargo features strictly additive, and test non-default
+        features when the change touches them. For published crates, treat
+        removed items, new fields on all-public structs, new variants in
+        exhaustive enums and tighter bounds as breaking. Never raise the MSRV as
+        a side effect.
+    roles: [implementer]
     words: [crate, crates, workspace, msrv, semver, cfg]
     see: [@{RustApiDesign}, @{RustChecks}]
     structure:
-        Put a module boundary around one concept and keep its internals
-        private, with pub(crate) for what sibling modules need. Add a new crate
-        to a workspace when it has its own consumers, its own dependencies or
-        a real compile-time benefit; RustBuild covers the build side. Do not
-        create a crate, a trait hierarchy or a dependency for reuse that no
-        second caller needs yet.
+        Put a module boundary around one concept and keep its internals private,
+        with pub(crate) for what sibling modules need. Add a new crate to a
+        workspace when it has its own consumers, its own dependencies or a real
+        compile-time benefit; RustBuild covers the build side. Do not create a
+        crate, a trait hierarchy or a dependency for reuse that no second caller
+        needs yet.
     naming:
         Keep the specification's vocabulary and give it Rust's form. A spec
         concept "OpeningScene" is the type OpeningScene; its property
@@ -376,19 +371,19 @@ export practice RustCratesAndFeatures:
         Cargo features must be additive. Cargo unifies the features that all
         dependents request, so a feature that removes or changes behaviour
         breaks a crate elsewhere in the graph. When the project already names
-        optional dependencies with the dep: prefix, follow it. A feature
-        that the default build does not enable is not compiled by plain cargo
-        check; test it with that feature when the change touches it.
+        optional dependencies with the dep: prefix, follow it. A feature that
+        the default build does not enable is not compiled by plain cargo check;
+        test it with that feature when the change touches it.
     compatibility:
-        For a published crate, a removed or renamed public item, a new field
-        in a struct with all-public fields, a new variant in an exhaustive
-        public enum, or a tighter trait bound breaks callers. Mark types that
-        may grow #[non_exhaustive] when the crate is designed that way.
+        For a published crate, a removed or renamed public item, a new field in
+        a struct with all-public fields, a new variant in an exhaustive public
+        enum, or a tighter trait bound breaks callers. Mark types that may grow
+        #[non_exhaustive] when the crate is designed that way.
 
-        Honour the rust-version field in Cargo.toml and the rust-toolchain
-        file. Before you use a recently stabilized API, compare its "since"
-        version in the std docs with the MSRV. Do not raise the MSRV or edit
-        the toolchain file as a side effect of a feature.
+        Honour the rust-version field in Cargo.toml and the rust-toolchain file.
+        Before you use a recently stabilized API, compare its "since" version in
+        the std docs with the MSRV. Do not raise the MSRV or edit the toolchain
+        file as a side effect of a feature.
 
 export practice UnsafeChanges:
     discipline: RustEngineering
@@ -397,15 +392,14 @@ export practice UnsafeChanges:
         lifetime, initialization, layout and Send/Sync obligations in a SAFETY
         comment, and check with Miri only when available.
     brief:
-        Look for a safe API first, such as split_at_mut, to_ne_bytes or a
-        zeroed Vec, and add unsafe for speed only with a measurement. When
-        unsafe code changes, check each obligation it relies on, namely
-        aliasing, lifetimes across reallocation, initialization, repr layout
-        and Send or Sync over every access path. Put a SAFETY comment above
-        each block that says why each obligation holds, keep blocks small, and
-        run Miri only when installed, otherwise say what you checked by
-        reading.
-    roles: [implementer, reviewer]
+        Look for a safe API first, such as split_at_mut, to_ne_bytes or a zeroed
+        Vec, and add unsafe for speed only with a measurement. When unsafe code
+        changes, check each obligation it relies on, namely aliasing, lifetimes
+        across reallocation, initialization, repr layout and Send or Sync over
+        every access path. Put a SAFETY comment above each block that says why
+        each obligation holds, keep blocks small, and run Miri only when
+        installed, otherwise say what you checked by reading.
+    roles: [implementer]
     words: [unsafe, miri, ffi, transmute, uninit]
     see: [@{BorrowDiagnosis}]
     preferSafe:
@@ -413,24 +407,23 @@ export practice UnsafeChanges:
         come from split_at_mut or get_disjoint_mut; a byte view of plain data
         comes from to_ne_bytes or, if the project already depends on it,
         bytemuck; a buffer to fill can start as a zeroed Vec instead of
-        MaybeUninit. Do
-        not add unsafe for speed without a measurement that shows the safe
-        version is the bottleneck (see RustMeasurement).
+        MaybeUninit. Do not add unsafe for speed without a measurement that
+        shows the safe version is the bottleneck (see RustMeasurement).
     obligations:
         When existing unsafe code must change, write down which obligations the
         block relies on and check each one against the new code.
 
         - Aliasing. No &mut overlaps any other live reference to the same
             memory, including references the caller still holds.
-        - Lifetimes. A raw pointer or a reference made from one does not
-            outlive its allocation, and does not survive a Vec reallocation.
+        - Lifetimes. A raw pointer or a reference made from one does not outlive
+            its allocation, and does not survive a Vec reallocation.
         - Initialization. Memory is initialized before it is read as a T; a
             set_len covers only written elements.
         - Layout. A cast or transmute relies on #[repr(C)] or
-            #[repr(transparent)] and on alignment, never on the default
-            layout of a Rust struct.
-        - Synchronization. An unsafe impl of Send or Sync is a claim about
-            every access path, including drop.
+            #[repr(transparent)] and on alignment, never on the default layout
+            of a Rust struct.
+        - Synchronization. An unsafe impl of Send or Sync is a claim about every
+            access path, including drop.
     document:
         Put a comment that starts with `// SAFETY:` directly above each unsafe
         block. It says why each obligation holds here, not what the block does.
@@ -439,6 +432,6 @@ export practice UnsafeChanges:
         inside a safe function whose checks establish the conditions.
     check:
         Miri finds many undefined-behaviour errors in tests, but it needs a
-        nightly toolchain with the miri component and does not run most FFI.
-        Run it, or a sanitizer, only when it is installed and the task allows
-        it; otherwise say which obligations you checked by reading.
+        nightly toolchain with the miri component and does not run most FFI. Run
+        it, or a sanitizer, only when it is installed and the task allows it;
+        otherwise say which obligations you checked by reading.

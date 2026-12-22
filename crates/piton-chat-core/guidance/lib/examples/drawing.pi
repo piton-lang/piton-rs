@@ -7,8 +7,8 @@ export example DrawingApplication:
         what nobody asked for.
     words: [drawing, editor, tool, canvas, vector, bezier, bézier, drawing application]
     request:
-        A vector drawing app with a select tool and a pen tool,
-        Escape to cancel, and undo.
+        A vector drawing app with a select tool and a pen tool, Escape to
+        cancel, and undo.
     judgments:
         - Explicit: a select tool, a pen tool, Escape cancels, undo.
         - Necessary delegated decisions: how each tool works at the level that

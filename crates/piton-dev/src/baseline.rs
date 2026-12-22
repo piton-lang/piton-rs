@@ -1,7 +1,8 @@
-//! The optional implementation baseline.
+//! The implementation baseline.
 //!
 //! `.piton/baseline.json` records, for each declaration, the content that a
-//! developer or an agent reported as implemented. The current specification
+//! developer or an agent reported as implemented, or that the declaration is
+//! unconfirmed: tracked with no claim either way. The current specification
 //! compared with it gives the outstanding work. The file is plain JSON,
 //! sorted by key, with no time stamps. Thus a project can commit it and
 //! review its changes.
@@ -27,8 +28,9 @@ use serde::{Deserialize, Serialize};
 
 pub const FILE: &str = ".piton/baseline.json";
 
-/// The version of the file that this build writes and reads.
-pub const VERSION: u32 = 1;
+/// The version of the file that this build writes. It reads the earlier
+/// versions too. Version 2 added the unconfirmed declarations.
+pub const VERSION: u32 = 2;
 
 // piton: Baseline.damage
 /// Why a state file that exists cannot be used. A missing file is no fault.
@@ -48,11 +50,15 @@ pub enum Fault {
 pub fn fault(path: &Path, fault: Fault, detail: &str) -> String {
     let (what, next) = match fault {
         Fault::Unreadable => ("cannot be read", "Correct its permissions or its disk, then try again"),
+        Fault::Malformed if detail == CONFLICT => ("is damaged", "Resolve the conflict in the file: keep the entries of both sides, or take one side with git checkout --ours or --theirs, then add the file"),
         Fault::Malformed => ("is damaged", "Restore it from version control or a backup, or correct it. To start a new state on purpose, move it away first"),
         Fault::Incompatible => ("has a version that this piton does not know", "Use the piton that wrote it, or update this one"),
     };
     format!("the implementation state {} {what}: {detail}. Piton changed nothing and marks nothing as implemented until it is recovered. {next}.", path.display())
 }
+
+/// The detail of a file with the conflict markers of a merge.
+const CONFLICT: &str = "it holds the conflict markers of a git merge";
 
 /// Reads a JSON state file. `None` when it is missing.
 pub fn read_state(path: &Path, version: u32) -> Result<Option<serde_json::Value>, String> {
@@ -62,6 +68,11 @@ pub fn read_state(path: &Path, version: u32) -> Result<Option<serde_json::Value>
         Err(error) if error.kind() == std::io::ErrorKind::InvalidData => return Err(fault(path, Fault::Malformed, &error.to_string())),
         Err(error) => return Err(fault(path, Fault::Unreadable, &error.to_string())),
     };
+    // piton: ImplementationLifecycle.state
+    // A conflict of a merge is damage with a recovery of its own.
+    if text.lines().any(|line| line.starts_with("<<<<<<<") || line.starts_with(">>>>>>>")) {
+        return Err(fault(path, Fault::Malformed, CONFLICT));
+    }
     let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| fault(path, Fault::Malformed, &e.to_string()))?;
     if !value.is_object() {
         return Err(fault(path, Fault::Malformed, "it holds no JSON object"));
@@ -121,9 +132,14 @@ pub struct Baseline {
     pub scope: Scope,
     #[serde(default)]
     pub declarations: BTreeMap<String, Entry>,
+    /// The declarations that nobody confirmed, in the form that they had
+    /// when the record started. They are neither outstanding nor
+    /// implemented until they change.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unconfirmed: BTreeMap<String, DeclSnapshot>,
 }
 
-const NOTE: &str = "The Piton implementation baseline. Each entry is the specification content that a developer or an agent reported as implemented. `piton baseline acknowledge` changes it; `piton baseline status` compares it with the current specification.";
+const NOTE: &str = "The Piton implementation baseline. Each entry of declarations is the specification content that a developer or an agent reported as implemented; each entry of unconfirmed is tracked with no claim either way. `piton baseline acknowledge` changes it; `piton baseline status` compares it with the current specification.";
 
 /// One item of outstanding work.
 #[derive(Debug, Clone, Serialize)]
@@ -143,6 +159,8 @@ pub struct Report {
     pub tracked: usize,
     pub implemented: usize,
     pub outstanding: Vec<Outstanding>,
+    /// Declarations that nobody confirmed and that did not change since.
+    pub unconfirmed: Vec<String>,
     /// Declarations that the entry point reached when they were
     /// acknowledged, and does not reach now.
     pub unreached: Vec<String>,
@@ -204,12 +222,15 @@ impl Baseline {
     }
 
     pub fn new(scope: Scope) -> Baseline {
-        Baseline { version: VERSION, note: NOTE.to_string(), scope, declarations: BTreeMap::new() }
+        Baseline { version: VERSION, note: NOTE.to_string(), scope, declarations: BTreeMap::new(), unconfirmed: BTreeMap::new() }
     }
 
     pub fn save(&self, root: &Path) -> Result<PathBuf, String> {
         let path = Baseline::path(root);
-        let text = serde_json::to_string_pretty(self).map_err(|error| error.to_string())? + "\n";
+        let mut written = self.clone();
+        written.version = VERSION;
+        written.note = NOTE.to_string();
+        let text = serde_json::to_string_pretty(&written).map_err(|error| error.to_string())? + "\n";
         piton_source::edit::write(&path, &text)?;
         Ok(path)
     }
@@ -223,6 +244,24 @@ impl Baseline {
                 .map(|(key, entry)| (key.clone(), entry.snapshot.clone()))
                 .collect(),
         }
+    }
+
+    /// The form that the outstanding work starts from: the acknowledged
+    /// content, and the first form of each unconfirmed declaration.
+    pub fn origin(&self) -> SpecSnapshot {
+        let mut origin = self.snapshot();
+        for (key, then) in &self.unconfirmed {
+            origin.declarations.entry(key.clone()).or_insert_with(|| then.clone());
+        }
+        origin
+    }
+
+    /// The unconfirmed declarations that did not change since the record
+    /// started.
+    // piton: Baseline.status
+    pub fn unconfirmed(&self, current: &SpecSnapshot) -> Vec<String> {
+        let same = |key: &String, then: &DeclSnapshot| current.declarations.get(key).is_some_and(|now| self.scope.tracks(now) && now.fingerprints.resolved == then.fingerprints.resolved);
+        self.unconfirmed.iter().filter(|(key, then)| !self.declarations.contains_key(*key) && same(key, then)).map(|(key, _)| key.clone()).collect()
     }
 
     /// The tracked part of a current snapshot.
@@ -240,7 +279,7 @@ impl Baseline {
     /// Compares the baseline with the current specification.
     pub fn report(&self, current: &SpecSnapshot, health: &Health) -> Report {
         let tracked = self.tracked(current);
-        let diff = diff::diff(&self.snapshot(), &tracked);
+        let diff = diff::diff(&self.origin(), &tracked);
         let outstanding = diff
             .changes
             .iter()
@@ -251,9 +290,11 @@ impl Baseline {
                 acknowledged_at: self.declarations.get(&change.key).and_then(|entry| entry.revision.clone()),
             })
             .collect::<Vec<_>>();
+        let unconfirmed = self.unconfirmed(current);
         Report {
             tracked: tracked.declarations.len(),
-            implemented: tracked.declarations.len() - outstanding.iter().filter(|o| o.status != Status::Removed).count(),
+            implemented: tracked.declarations.len() - outstanding.iter().filter(|o| o.status != Status::Removed).count() - unconfirmed.len(),
+            unconfirmed,
             unreached: self.declarations.iter().filter(|(key, entry)| entry.reached && current.declarations.contains_key(*key) && !health.reached.contains(*key)).map(|(key, _)| key.clone()).collect(),
             errors: health.errors.clone(),
             outstanding,
@@ -289,13 +330,13 @@ impl Baseline {
                     }
                     planned.push((key.clone(), Some(snapshot.clone())));
                 }
-                None => match self.declarations.get(key) {
+                None => match self.declarations.get(key).map(|entry| &entry.snapshot).or_else(|| self.unconfirmed.get(key)) {
                     // A removal: the declaration is gone, and the baseline
                     // still has it.
-                    Some(entry) => {
+                    Some(then) => {
                         if let Some(expected) = expected {
-                            if *expected != entry.snapshot.fingerprints.resolved {
-                                return Err(format!("{key} was removed; its fingerprint is {}, not {expected}", entry.snapshot.fingerprints.resolved));
+                            if *expected != then.fingerprints.resolved {
+                                return Err(format!("{key} was removed; its fingerprint is {}, not {expected}", then.fingerprints.resolved));
                             }
                         }
                         planned.push((key.clone(), None));
@@ -308,10 +349,13 @@ impl Baseline {
         for (key, snapshot) in planned {
             match snapshot {
                 Some(snapshot) => {
+                    // An unconfirmed declaration becomes implemented.
+                    self.unconfirmed.remove(&key);
                     self.declarations.insert(key.clone(), Entry { revision: revision.clone(), reached: health.reached.contains(&key), snapshot });
                     done.push(key);
                 }
                 None => {
+                    self.unconfirmed.remove(&key);
                     self.declarations.remove(&key);
                     done.push(format!("{key} (removal)"));
                 }
@@ -338,7 +382,10 @@ pub fn resolve_targets(model: &Model<'_>, baseline: &Baseline, targets: &[String
                 .declarations
                 .into_keys()
                 .chain(baseline.declarations.keys().cloned())
+                .chain(baseline.unconfirmed.keys().cloned())
                 .filter(|key| key.starts_with(target.as_str()))
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
                 .collect();
             if found.is_empty() {
                 return Err(format!("no declaration below {target}"));
@@ -346,7 +393,7 @@ pub fn resolve_targets(model: &Model<'_>, baseline: &Baseline, targets: &[String
             keys.extend(found);
             continue;
         }
-        if baseline.declarations.contains_key(target) || model.decl_by_key(target).is_some() {
+        if baseline.declarations.contains_key(target) || baseline.unconfirmed.contains_key(target) || model.decl_by_key(target).is_some() {
             keys.push(target.clone());
             continue;
         }
@@ -361,6 +408,7 @@ pub fn resolve_targets(model: &Model<'_>, baseline: &Baseline, targets: &[String
                 let removed: Vec<&String> = baseline
                     .declarations
                     .keys()
+                    .chain(baseline.unconfirmed.keys().filter(|key| !baseline.declarations.contains_key(*key)))
                     .filter(|key| key.rsplit_once('#').is_some_and(|(_, name)| name == target))
                     .collect();
                 match removed.as_slice() {

@@ -10,7 +10,7 @@ export practice Windows2:
     brief:
         Let windows overlap, with flat white content and a thick frame. Use pure
         EGA colours, with cyan for the ground and the menus. Do not use bevels.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [windows 2, windows 2.0, windows 2.03, windows 286, windows 386]
     structure:
         - The title bar has a box with one bar at the left, the title in a black

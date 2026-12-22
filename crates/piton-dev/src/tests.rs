@@ -284,6 +284,42 @@ fn a_damaged_baseline_is_not_a_missing_one() {
     assert!(Baseline::load(&root).unwrap_err().contains("cannot be read"));
 }
 
+// piton: Baseline.status
+/// An unconfirmed declaration is neither outstanding nor implemented. Its
+/// change makes it outstanding, and an acknowledgement makes it
+/// implemented. A file of version 1 still reads, and a conflict of a merge
+/// is damage.
+#[test]
+fn baseline_status_counts_unconfirmed_declarations() {
+    let root = project("unconfirmed");
+    let tools = Tools::new(&root);
+    let (current, health) = tools.health();
+    let mut baseline = Baseline::new(Scope::default());
+    baseline.unconfirmed = baseline.tracked(&current).declarations;
+    let count = baseline.unconfirmed.len();
+    let report = baseline.report(&current, &health);
+    assert_eq!((report.unconfirmed.len(), report.outstanding.len(), report.implemented), (count, 0, 0));
+    let text = crate::tools::status_report(&report, &[], crate::doc::Format::Markdown, false);
+    assert!(text.contains(&format!("0 implemented as specified, 0 outstanding, {count} unconfirmed")) && text.contains("Unconfirmed"), "{text}");
+    let key = current.declarations.keys().find(|k| k.ends_with("#Panel")).unwrap().clone();
+    baseline.acknowledge(&current, &[(key.clone(), None)], None, &health).unwrap();
+    assert!(baseline.declarations.contains_key(&key) && !baseline.unconfirmed.contains_key(&key));
+    assert_eq!(baseline.report(&current, &health).implemented, 1);
+    edit(&root, "refraction: 1.5", "refraction: 1.7");
+    let (changed, health) = Tools::new(&root).health();
+    let report = baseline.report(&changed, &health);
+    assert!(!report.outstanding.is_empty() && report.outstanding.iter().all(|o| o.status != Status::Added), "a change of an unconfirmed one is outstanding as modified");
+    baseline.save(&root).unwrap();
+    let saved = std::fs::read_to_string(Baseline::path(&root)).unwrap();
+    assert!(saved.contains("\"version\": 2") && saved.contains("\"unconfirmed\""));
+    // Version 1 has no unconfirmed declarations.
+    std::fs::write(Baseline::path(&root), "{\"version\":1,\"declarations\":{}}").unwrap();
+    assert!(Baseline::load(&root).unwrap().unwrap().unconfirmed.is_empty());
+    std::fs::write(Baseline::path(&root), format!("<<<<<<< HEAD\n{saved}=======\n{saved}>>>>>>> other\n")).unwrap();
+    let error = Baseline::load(&root).unwrap_err();
+    assert!(error.contains("is damaged") && error.contains("conflict markers") && error.contains("Resolve the conflict"), "{error}");
+}
+
 // piton: Associations.landmarks
 #[test]
 fn landmarks_resolve_and_report_problems() {

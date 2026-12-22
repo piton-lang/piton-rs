@@ -11,7 +11,7 @@ export practice RiscOs3:
         Put an icon bar across the full bottom of the screen, with devices at
         the left and applications at the right. Use pale grey frames with a
         cream title on the active window. Menus open at the pointer.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [risc os, riscos, acorn computer, acorn risc, risc pc]
     structure:
         - There is no menu bar. The middle mouse button opens a menu at the

@@ -175,7 +175,7 @@ PreparatoryRefactoring, EveryPathOfAFeature, KnowledgeBoundaries,
 AuthoritativeState, CacheDesign, ExplicitLifecycles, DistinctValues,
 AccidentalSimilarity, NamesAndComments, InterfaceEvolution, BuildOrAdopt,
 DurableContext, PerformanceInvestigation, DataMovement, DiscriminatingTests,
-EvidenceLimits, ReviewFindings, ReadingFailingChecks, ErrorBoundaries,
+EvidenceLimits, ReadingFailingChecks, ErrorBoundaries,
 ResourceOwnership, BoundedConcurrency, ParallelWork, StaleResults, the four
 Worked* entries). Several echo published practice (preparatory refactoring
 and "make the change easy" from Fowler, *Refactoring* 2nd ed.; semantic
@@ -206,7 +206,7 @@ belong in the language packages.
 |---|---|---|---|---|
 | Graphics | sRGB storage, blending/lighting in linear space | standard | IEC 61966-2-1 (sRGB transfer function) | |
 | Graphics | no per-frame allocation/resource creation; frame budget | editorial | | |
-| GraphicsVerification / VisualReview | observe rendered output; state test is not visual evidence; capture discovery, not mandatory | editorial | | |
+| GraphicsVerification | observe rendered output; state test is not visual evidence; capture discovery, not mandatory | editorial | | |
 | materials.pi: BackdropMaterial | chain of backdrop, blur, displacement, tint, highlights, foreground; blur before displaced sampling; reduced-resolution separable or down/up-sample blur | editorial | | |
 | materials.pi: MaterialEvidence | a moving high-contrast pattern separates tint, static texture, blur and displacement; limits of frames | editorial | | |
 
@@ -285,7 +285,7 @@ verification.pi and the remaining practices are **editorial**.
 | piton.pi: SpecLandmarks | `piton: Name` comments link code to declarations | framework | spec/instructions/Specification.pi; spec/scope/tooling/cli/Query.pi | changes with this repo |
 | piton.pi | `piton check`, `piton query` | framework | spec/scope/tooling/cli/Check.pi, Query.pi | changes with this repo |
 | work.pi: CompileTimeSpecData | `piton compile` feeding build scripts | framework | spec/scope/tooling/cli/Compile.pi, spec/scope/tooling/cargo/ | changes with this repo |
-| work.pi: BehaviourOrDefect, OperationConstraints | | editorial | | |
+| work.pi: BehaviourOrDefect, CompileTimeSpecData | | editorial | | |
 
 Re-check against the specification with `piton query NAME` when those
 declarations change; the specification is the authority, not this table.

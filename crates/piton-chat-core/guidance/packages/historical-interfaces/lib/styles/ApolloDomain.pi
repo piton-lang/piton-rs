@@ -10,7 +10,7 @@ export practice ApolloDomain:
     brief:
         Use black pads with white text and white lines. Give each pad a thin
         title strip, and keep one command line at the bottom of the screen.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [apollo domain, domain/os, apollo workstation]
     structure:
         - Pads overlap as plain rectangles with a thin outline. A pad has its

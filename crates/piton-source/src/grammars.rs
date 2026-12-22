@@ -113,8 +113,23 @@ pub fn for_extension(extension: &str) -> Option<&'static str> {
     registry().write().ok()?.names.get_or_insert_with(scan).get(extension).copied()
 }
 
+/// The stack for the compiler of WebAssembly.
+const COMPILER_STACK: usize = 32 << 20;
+
+/// Runs a step that compiles WebAssembly on a thread with a large stack. The
+/// compiler goes deep for some modules, and a worker thread has too little
+/// stack for it. An overflow there ends the whole process.
+fn compiling<T: Send>(step: impl FnOnce() -> Option<T> + Send) -> Option<T> {
+    std::thread::scope(|scope| std::thread::Builder::new().name("grammar compiler".into()).stack_size(COMPILER_STACK).spawn_scoped(scope, step).ok()?.join().ok()?)
+}
+
+/// A new store. It compiles the library that the grammars share.
+fn store() -> Option<WasmStore> {
+    compiling(|| WasmStore::new(engine()).ok())
+}
+
 fn compile(name: &str, module: &[u8], tags: &str) -> Option<Loaded> {
-    let language = WasmStore::new(engine()).ok()?.load_language(name, module).ok()?;
+    let language = compiling(|| WasmStore::new(engine()).ok()?.load_language(name, module).ok())?;
     let query = if tags.trim().is_empty() { None } else { Some(Query::new(&language, tags).ok()?) };
     Some(Loaded { language, query })
 }
@@ -158,7 +173,7 @@ pub fn parse(name: &'static str, text: &str) -> Option<Tree> {
         let mut held = held.borrow_mut();
         if held.is_none() {
             let mut parser = Parser::new();
-            parser.set_wasm_store(WasmStore::new(engine()).ok()?).ok()?;
+            parser.set_wasm_store(store()?).ok()?;
             *held = Some(parser);
         }
         let parser = held.as_mut()?;
@@ -190,4 +205,22 @@ pub fn install(entry: &'static Entry, module: &[u8]) -> Result<(), String> {
         held.loaded.remove(entry.name);
     }
     load(entry.name).map(|_| ()).ok_or_else(|| format!("the grammar for {} does not load", entry.title))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A worker thread can have a small stack. The compiler of the grammars
+    /// must not use it.
+    #[test]
+    fn a_grammar_compiles_from_a_thread_with_a_small_stack() {
+        let parsed = std::thread::Builder::new()
+            .stack_size(384 * 1024)
+            .spawn(|| parse("svelte", "<button on:click={save}>Send</button>\n").is_some())
+            .expect("thread")
+            .join()
+            .expect("no overflow");
+        assert!(parsed);
+    }
 }

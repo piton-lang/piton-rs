@@ -29,15 +29,13 @@
 //! factor at a time:
 //!
 //! - prompt: `base`, `harness`, `piton`, `specification`,
-//!   `implementation`, `instructions`,
-//!   `model_instructions`;
+//!   `instructions`, `model_instructions`;
 //! - tool text: `tool_wording`, `tool_descriptions`,
 //!   `parameter_descriptions`;
 //! - tool behaviour: `edit_context`, `command_digest`, `repetition_notes`;
-//! - workflow: `spec_first` (the specification and implementation
-//!   contexts; off gives conventional coding), `brief` (the brief of a
-//!   request with its research, before the author works), `strategies` (the
-//!   comparison of three strategies before the author works);
+//! - workflow: `spec_first` (the author writes only the specification; off
+//!   gives conventional coding), `brief` (the brief of a request with its
+//!   research, before the author works);
 //! - context acquisition: `project_card`, `localize`,
 //!   `scoped_instructions`, `session_context`;
 //! - inference: `model`, `reasoning`, `temperature`, `top_p`,
@@ -131,15 +129,9 @@ pub struct Profile {
     pub harness_file: Option<PathBuf>,
     pub piton: Option<String>,
     pub piton_file: Option<PathBuf>,
-    /// The part of the specification context, with the workflow on.
+    /// The role part of the author, with the workflow on.
     pub specification: Option<String>,
     pub specification_file: Option<PathBuf>,
-    /// The part of the implementation context, with the workflow on.
-    pub implementation: Option<String>,
-    pub implementation_file: Option<PathBuf>,
-    /// The part of the review context.
-    pub reviewer: Option<String>,
-    pub reviewer_file: Option<PathBuf>,
     pub instructions: Option<String>,
     // The guidance library. See [`crate::guidance`].
     /// Another library root instead of the bundled library.
@@ -156,10 +148,6 @@ pub struct Profile {
     pub selection_model: Option<String>,
     /// Tools that this profile takes away from each context, such as run.
     pub tools_off: Option<Vec<String>>,
-    // The roles and the review.
-    /// The model of a role: `author`, `implementer` or `reviewer`.
-    pub roles: BTreeMap<String, String>,
-    pub review: Option<crate::review::ReviewConfig>,
     /// Instructions by model. The key is a configured model name or a model
     /// id. It can also be a prefix that ends in `*`, or `*` for all models.
     pub model_instructions: BTreeMap<String, String>,
@@ -178,8 +166,6 @@ pub struct Profile {
     pub spec_first: Option<bool>,
     /// The brief of a request and its research, before the author works.
     pub brief: Option<bool>,
-    /// The comparison of three strategies before the author works.
-    pub strategies: Option<bool>,
     // Context acquisition.
     pub project_card: Option<bool>,
     pub localize: Option<bool>,
@@ -220,33 +206,22 @@ pub struct Harness {
     pub harness: Option<Text>,
     pub piton: Option<Text>,
     pub specification: Option<Text>,
-    pub implementation: Option<Text>,
-    pub reviewer: Option<Text>,
     pub guidance: crate::guidance::Settings,
-    /// The model of each role, by role name.
-    pub roles: BTreeMap<String, String>,
-    pub review: crate::review::ReviewConfig,
     pub instructions: Option<String>,
     pub model_instructions: Vec<(String, Text)>,
     pub reference_tools: bool,
-    /// Tools that no context gets.
+    /// Tools that the agent does not get.
     pub tools_off: Vec<String>,
     pub tool_descriptions: BTreeMap<String, String>,
     pub parameter_descriptions: BTreeMap<String, String>,
     pub edit_context: bool,
     pub command_digest: bool,
     pub repetition_notes: bool,
-    /// The specification-driven workflow: the two contexts, the handoff
-    /// and the prompt parts of each context.
+    /// The specification-driven workflow. False gives conventional coding.
     pub spec_first: bool,
     /// The brief of a request and its research, before the author works.
     // piton: RequestBrief.cost
     pub brief: bool,
-    /// The comparison of three strategies before the author works.
-    // piton: StrategyComparison.cost
-    pub strategies: bool,
-    /// The spec-only mode of the session. The session sets it; no file does.
-    pub spec_only: bool,
     pub project_card: bool,
     pub localize: bool,
     pub scoped_instructions: bool,
@@ -273,11 +248,7 @@ impl Default for Harness {
             harness: None,
             piton: None,
             specification: None,
-            implementation: None,
-            reviewer: None,
             guidance: crate::guidance::Settings::default(),
-            roles: BTreeMap::new(),
-            review: crate::review::ReviewConfig::default(),
             instructions: None,
             model_instructions: Vec::new(),
             reference_tools: false,
@@ -289,8 +260,6 @@ impl Default for Harness {
             repetition_notes: true,
             spec_first: true,
             brief: true,
-            strategies: true,
-            spec_only: false,
             project_card: true,
             localize: true,
             scoped_instructions: true,
@@ -446,18 +415,6 @@ pub fn resolve(name: &str, user: &BTreeMap<String, Profile>, base_dir: &Path) ->
         if let Some(path) = &profile.specification_file {
             harness.specification = Some(read(base_dir, path, "specification prompt", key)?);
         }
-        if let Some(text) = &profile.implementation {
-            harness.implementation = Some(Text { text: text.clone(), source: origin.clone() });
-        }
-        if let Some(path) = &profile.implementation_file {
-            harness.implementation = Some(read(base_dir, path, "implementation prompt", key)?);
-        }
-        if let Some(text) = &profile.reviewer {
-            harness.reviewer = Some(Text { text: text.clone(), source: origin.clone() });
-        }
-        if let Some(path) = &profile.reviewer_file {
-            harness.reviewer = Some(read(base_dir, path, "reviewer prompt", key)?);
-        }
         if profile.instructions.is_some() {
             harness.instructions = profile.instructions.clone();
         }
@@ -486,20 +443,6 @@ pub fn resolve(name: &str, user: &BTreeMap<String, Profile>, base_dir: &Path) ->
         if let Some(names) = &profile.tools_off {
             harness.tools_off = names.clone();
         }
-        for (role, model) in &profile.roles {
-            if crate::guidance::Role::parse(role).is_none() {
-                return Err(format!("profile {key}: roles.{role} is not author, implementer or reviewer"));
-            }
-            harness.roles.insert(role.clone(), model.clone());
-        }
-        if let Some(review) = &profile.review {
-            if review.mode.is_some() {
-                harness.review.mode = review.mode;
-            }
-            if review.rounds.is_some() {
-                harness.review.rounds = review.rounds;
-            }
-        }
         for (pattern, text) in &profile.model_instructions {
             harness.model_instructions.retain(|(p, _)| p != pattern);
             harness.model_instructions.push((pattern.clone(), Text { text: text.clone(), source: origin.clone() }));
@@ -520,7 +463,7 @@ pub fn resolve(name: &str, user: &BTreeMap<String, Profile>, base_dir: &Path) ->
         macro_rules! flag {
             ($($field:ident),*) => { $(if let Some(value) = profile.$field { harness.$field = value; })* };
         }
-        flag!(edit_context, command_digest, repetition_notes, spec_first, brief, strategies, project_card, localize, scoped_instructions, session_context);
+        flag!(edit_context, command_digest, repetition_notes, spec_first, brief, project_card, localize, scoped_instructions, session_context);
         if let Some(choice) = &profile.reasoning {
             harness.reasoning = choice.over(&harness.reasoning);
         }

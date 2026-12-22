@@ -6,8 +6,8 @@ use super::*;
 /// The discovery of the task and the deliveries of guidance.
 #[derive(Default)]
 pub(super) struct Knowledge {
-    /// The discovery of the task. Each role, each renewal and a resume use
-    /// it until the task or the catalogue changes.
+    /// The discovery of the task. Each renewal and a resume use it
+    /// until the task or the catalogue changes.
     // piton: InstructionLibrary.assistance
     pub(super) discovery: Option<crate::selector::Discovery>,
     /// False while the current message is another, smaller matter.
@@ -15,15 +15,8 @@ pub(super) struct Knowledge {
     /// The knowledge tree of the latest selection.
     // piton: KnowledgeTree
     pub(super) tree: Option<Arc<crate::tree::Tree>>,
-    /// The selection of the latest handoff, for the implementer and the
-    /// reviewer, with the declarations that the work holds already.
-    // piton: KnowledgeTree.roles
-    pub(super) work: Option<(crate::selector::Discovery, std::collections::BTreeSet<String>)>,
-    /// Recoveries delivered: role, handoff, event and subject.
+    /// The recoveries and the guidance of paths that were delivered.
     pub(super) delivered: std::collections::BTreeSet<String>,
-    /// The match of each activity guidance entry that was given, and its
-    /// deliveries: by role, handoff and entry.
-    pub(super) activity_given: std::collections::HashMap<String, (String, u32)>,
 }
 
 impl Knowledge {
@@ -45,11 +38,6 @@ impl Knowledge {
         found.primary.retain(held);
         found.supporting.retain(held);
         Some(found)
-    }
-
-    /// The guidance choices of the handoff, when it has some.
-    fn work_discovery(&self) -> Option<crate::selector::Discovery> {
-        self.work.as_ref().map(|(found, _)| found.clone()).filter(|f| !f.primary.is_empty() || !f.supporting.is_empty())
     }
 
     /// Restores the discovery from an event of the session. Returns the
@@ -103,7 +91,7 @@ impl Agent {
         let library = self.ctx.library();
         let earlier = self.earlier_request(&library, text);
         let mut signals = crate::guidance::Signals::of_message(role, &self.ctx, &library, &self.model.id, text, earlier.as_deref());
-        signals.tools = Some(self.tool_names(role));
+        signals.tools = Some(self.tool_names());
         signals.present = crate::inspect::present(&library, &self.system, &self.conversation.messages);
         signals.window = self.model.context_window;
         signals.working = self.budget().share;
@@ -117,7 +105,7 @@ impl Agent {
     // piton: InstructionLibrary.budget
     pub fn request_size(&self, system: &str) -> u64 {
         let messages: u64 = self.conversation.messages.iter().map(|m| crate::usage::estimate_tokens(&m.text())).sum();
-        let tools = crate::usage::estimate_tokens(&serde_json::to_string(&self.tool_specs_for(self.workflow.context())).unwrap_or_default());
+        let tools = crate::usage::estimate_tokens(&serde_json::to_string(&self.tool_specs()).unwrap_or_default());
         crate::usage::estimate_tokens(system) + messages + tools
     }
 
@@ -211,7 +199,7 @@ impl Agent {
                 return self.note_discovery("fallback", "the cost budget is spent");
             }
         }
-        match self.choose(role, &signals, selector::Task::Message(text), events).await {
+        match self.choose(&signals, text, events).await {
             End::Found(mut found) => {
                 found.key = key;
                 found.task = task;
@@ -231,9 +219,9 @@ impl Agent {
         }
     }
 
-    /// Selects from the knowledge tree for a role, and records each request.
+    /// Selects from the knowledge tree, and records each request.
     // piton: KnowledgeTree.selection
-    pub(super) async fn choose(&mut self, role: crate::guidance::Role, signals: &crate::guidance::Signals, task: crate::selector::Task<'_>, events: &UnboundedSender<AgentEvent>) -> crate::selector::End {
+    pub(super) async fn choose(&mut self, signals: &crate::guidance::Signals, message: &str, events: &UnboundedSender<AgentEvent>) -> crate::selector::End {
         use crate::selector::{self, End};
         let library = self.ctx.library();
         let (name, model, provider) = match &library.settings.selection_model {
@@ -246,18 +234,14 @@ impl Agent {
                     Err(error) => return End::Fallback(error),
                 }
             }
-            None => {
-                let (name, model) = self.role_model(role);
-                let provider = self.role_models.get(role.as_str()).map(|r| r.provider.clone()).unwrap_or_else(|| self.provider.clone());
-                (name, model, provider)
-            }
+            None => (self.model_name.clone(), self.model.clone(), self.provider.clone()),
         };
         self.show("knowledge selection", events);
         let tree = crate::tree::current(&self.ctx, crate::tree::WAIT).await;
         self.knowledge.tree = Some(tree.clone());
         let settings = crate::inference::resolve(&self.config, &model, &crate::profile::ReasoningChoice { enabled: Some(false), effort: Some("low".into()) });
         let call = selector::Call { provider: provider.as_ref(), model: model.id.clone(), max_tokens: settings.max_tokens.clamp(256, 2048), params: settings.params, options: settings.options, cancel: self.turn.turn_cancel.clone(), timeout: selector::TIMEOUT };
-        let mut answer = selector::discover(&call, &library, &tree, signals, task).await;
+        let mut answer = selector::discover(&call, &library, &tree, signals, message).await;
         let (mut total, mut reported) = (Usage::default(), true);
         let mut spent = Some(0.0);
         let last = answer.steps.len();
@@ -275,7 +259,7 @@ impl Agent {
             total.input = Some(total.input.unwrap_or(0) + usage.total_input());
             total.output = Some(total.output.unwrap_or(0) + usage.output.unwrap_or(0));
             let counted = if known { usage } else { Usage { input: Some(step.size), ..Usage::default() } };
-            let record = Record { model: name.clone(), usage: counted, estimated: !known, outcome, elapsed_ms: step.elapsed_ms, first_event_ms: None, cost, role: Some("guidance selection".into()), handoff: None };
+            let record = Record { model: name.clone(), usage: counted, estimated: !known, outcome, elapsed_ms: step.elapsed_ms, first_event_ms: None, cost, role: Some("guidance selection".into()) };
             self.finish_request(record, events);
         }
         let elapsed = answer.elapsed_ms;
@@ -289,59 +273,12 @@ impl Agent {
         answer.end
     }
 
-    /// Selects for the implementer and the reviewer of a handoff. A repair
-    /// of the same work reuses the selection. `held` names the declarations
-    /// that the task text holds.
-    // piton: KnowledgeTree.roles
-    pub(super) async fn choose_work(&mut self, signals: &crate::guidance::Signals, task: &str, held: std::collections::BTreeSet<String>, events: &UnboundedSender<AgentEvent>) {
-        use crate::selector::{self, End, Mode};
-        let library = self.ctx.library();
-        let id = piton_source::revision(held.iter().map(|h| format!("{h}\n")).collect::<String>().as_bytes());
-        let key = selector::key(signals, &library);
-        if Mode::of(&library.settings) == Mode::Deterministic {
-            self.knowledge.work = None;
-            return;
-        }
-        if self.knowledge.work.as_ref().is_some_and(|(found, _)| found.task == id && found.key == key) {
-            return;
-        }
-        self.knowledge.work = None;
-        if let (Some(limit), Some(cost)) = (self.config.limits.max_cost, self.session_cost()) {
-            if cost >= limit {
-                return;
-            }
-        }
-        match self.choose(crate::guidance::Role::Implementer, signals, selector::Task::Work(task), events).await {
-            End::Found(mut found) => {
-                found.key = key;
-                found.task = id;
-                found.why = "a handoff".into();
-                self.event("work_discovery", json!({"status": "asked", "found": found}));
-                self.knowledge.work = Some((found, held));
-            }
-            End::Fallback(why) => self.event("work_discovery", json!({"status": "fallback", "why": why})),
-            End::Cancelled => self.event("work_discovery", json!({"status": "cancelled"})),
-        }
-    }
-
-    /// The items of the project that the selection of the handoff chose, as
-    /// they are now.
-    pub(super) fn work_items(&self) -> Option<Block> {
-        let (found, held) = self.knowledge.work.as_ref()?;
-        crate::deliver::block(&self.ctx, self.knowledge.tree.as_ref()?, found, held).map(|text| Block::Text { text })
-    }
-
-    /// The guidance choices of the handoff, else those of the task.
-    pub(super) fn work_discovery(&self) -> Option<crate::selector::Discovery> {
-        self.knowledge.work_discovery().or_else(|| self.task_discovery())
-    }
-
-    /// The guidance for the current activity of the implementation: what
-    /// the implementer says that it does next, the diagnostics of a failed
-    /// command and the files that it changed. Only entries that this
-    /// activity matches come in, once each. No model call.
+    /// The guidance for the current activity in conventional coding: the
+    /// files that the agent opens and changes, their landmarks and the
+    /// diagnostics of a failed command. An entry that the context still has
+    /// does not come again. No model call.
     // piton: InstructionLibrary.placement
-    pub(crate) fn activity_guidance(&mut self, events: &str, landmarks: &str, said: &str) -> Option<String> {
+    pub(crate) fn activity_guidance(&mut self, events: &str, landmarks: &str) -> Option<String> {
         if events.trim().is_empty() && landmarks.trim().is_empty() {
             return None;
         }
@@ -360,25 +297,16 @@ impl Agent {
             let (spec, _) = crate::guidance::specification_context(&self.ctx.root, &named, None, 4);
             signals.add_words(&spec);
         }
-        // piton: InstructionLibrary.placement
-        // The prose of the agent is weak: it selects only within a discipline
-        // that the events recognized.
-        signals.weak = said.to_string();
-        signals.tools = Some(self.tool_names(role));
-        signals.discovery = if role == crate::guidance::Role::Author { self.task_discovery() } else { self.work_discovery() };
-        // An entry that the context still has is not sent again. One that
-        // compaction removed comes again when the work needs it.
-        signals.present = crate::inspect::present(&library, self.current_system(), &self.conversation.messages);
-        signals.window = self.role_model(role).1.context_window;
+        signals.tools = Some(self.tool_names());
+        signals.discovery = self.task_discovery();
+        signals.present = crate::inspect::present(&library, &self.system, &self.conversation.messages);
+        signals.window = self.model.context_window;
         signals.working = self.budget().share;
-        signals.used = self.request_size(self.current_system());
+        signals.used = self.request_size(&self.system);
         // piton: InstructionLibrary.intent
-        // The objectives of the operation rank the knowledge of an activity
-        // too. They add no words: a compiler error brings what it needs,
-        // and the knowledge of the objective stays in the system prompt.
-        if let Some(assembly) = self.assemblies.get(role.as_str()) {
-            signals.objectives = assembly.selection.objectives.clone();
-        }
+        // The objectives rank the knowledge of an activity too. They add no
+        // words: a compiler error brings what it needs.
+        signals.objectives = self.inspector.lock().unwrap().selections.get(role.as_str()).map(|s| s.objectives.clone()).unwrap_or_default();
         let mut selection = library.select(&signals);
         // The entry points of a discipline that the events recognized count;
         // those of the technologies of the project are in the context already.
@@ -386,69 +314,27 @@ impl Agent {
         if selection.selected.is_empty() {
             return None;
         }
-        let handoffs = self.workflow.handoffs;
-        // piton: ContextRenewal.growth
-        // An entry comes again only when its match changed. Otherwise one
-        // line names it, and guidance_query gives its text.
-        let mut held: Vec<String> = Vec::new();
-        // The first delivery, and one more after the entry left the
-        // context, pass.
-        selection.selected.retain(|s| {
-            let key = format!("{}|{handoffs}|{}", role.as_str(), s.name);
-            match self.knowledge.activity_given.get_mut(&key) {
-                Some((matched, count)) if *matched == s.reason && *count >= 2 => {
-                    held.push(s.name.clone());
-                    false
-                }
-                Some((matched, count)) if *matched == s.reason => {
-                    *count += 1;
-                    true
-                }
-                _ => {
-                    self.knowledge.activity_given.insert(key, (s.reason.clone(), 1));
-                    true
-                }
-            }
-        });
-        if let Some(progress) = self.workflow.active.as_mut().map(|a| &mut a.progress) {
-            progress.metrics.guidance_deliveries += selection.selected.len() as u64;
-            progress.metrics.guidance_held += held.len() as u64;
-        }
-        let held_line = (!held.is_empty()).then(|| format!("Guidance given earlier in this work, for the same match: {}. guidance_query gives its text.", held.join(", ")));
-        if !held.is_empty() {
-            self.event("guidance_held", json!({"role": role.as_str(), "entries": held}));
-        }
-        if selection.selected.is_empty() {
-            return held_line;
-        }
         for s in &selection.selected {
-            let again = !self.knowledge.delivered.insert(format!("{}|{handoffs}|activity|{}", role.as_str(), s.name));
-            let why = if again { format!("{} (delivered again: the context no longer has it)", s.reason) } else { s.reason.clone() };
-            self.inspector.lock().unwrap().correction(role.as_str(), &s.name, "activity", &why);
+            self.inspector.lock().unwrap().correction(role.as_str(), &s.name, "activity", &s.reason);
         }
         selection.catalogue.clear();
         selection.unavailable.clear();
         self.event("guidance", json!({"role": role.as_str(), "activity": selection.selected.iter().map(|s| json!({"name": s.name, "reason": s.reason, "tokens": s.tokens})).collect::<Vec<_>>()}));
-        let mut text = format!("{}\n\n{}", crate::inspect::ACTIVITY_GUIDANCE, library.selected_text_plain(&selection));
-        if let Some(line) = held_line {
-            text.push_str(&format!("\n\n{line}"));
-        }
-        Some(text)
+        Some(format!("{}\n\n{}", crate::inspect::ACTIVITY_GUIDANCE, library.selected_text_plain(&selection)))
     }
 
     /// Updates the inspector from a request as the provider gets it.
     // piton: ContextInspector.grounding
     pub fn observe(&self, request: &Request) {
         let library = self.ctx.library();
-        let key = if self.spec_first() { self.current_role().as_str() } else { "author" };
-        let assembly = self.assemblies.get(key).filter(|a| a.text() == request.system);
+        let assembly = Some(&self.assembly).filter(|a| a.text() == request.system);
         let role = assembly.map(|a| a.role).unwrap_or_else(|| self.current_role());
         let retrieved = self.ctx.retrieved.lock().unwrap().clone();
         let mut inspector = self.inspector.lock().unwrap();
         let task = inspector.task.get(role.as_str()).cloned();
         let previous = inspector.view(role.as_str()).cloned();
-        let protocol = self.runtime().2.protocol();
-        let (model, _, _, _) = self.runtime();
+        let protocol = self.provider.protocol();
+        let model = self.model_name.as_str();
         let mut view = crate::inspect::observe(
             &library,
             request,
@@ -461,13 +347,4 @@ impl Agent {
         inspector.set(view, library);
     }
 
-    /// Keeps the view of an earlier context of a role apart from the next
-    /// one, so the views never merge.
-    pub(super) fn retire_view(&self, role: &str, label: &str) {
-        let mut inspector = self.inspector.lock().unwrap();
-        if let Some(view) = inspector.views.iter_mut().find(|v| v.role == role) {
-            view.role = label.to_string();
-        }
-        inspector.task.remove(role);
-    }
 }

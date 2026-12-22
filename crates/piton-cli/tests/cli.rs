@@ -365,6 +365,19 @@ fn check_warns_about_a_landmark_that_names_no_declaration() {
     assert_eq!(report["problems"][0]["line"], 2, "{stdout}");
 }
 
+// piton: Associations.problems
+#[test]
+fn check_warns_about_an_association_that_names_no_file() {
+    let fixture = Fixture::new("associations");
+    fixture.write("piton.config.pi", "use @piton/config\n\nexport piton-config App:\n    root: ./spec\n");
+    fixture.write("spec/index.pi", "export anchor Board:\n    cells: 9\n    implementation:\n        - src/board.rs\n        - src/gone.rs\n");
+    fixture.write("src/board.rs", "pub struct Board;\n");
+    let (_, stderr, code) = fixture.run(&["check"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(stderr.contains("spec/index.pi:3") && stderr.contains("src/gone.rs") && stderr.contains("[invalid-association]"), "{stderr}");
+    assert!(stderr.contains("1 warning"), "{stderr}");
+}
+
 #[test]
 fn check_passes_on_a_clean_file() {
     let fixture = Fixture::new("clean");

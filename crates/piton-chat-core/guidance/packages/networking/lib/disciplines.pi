@@ -4,8 +4,8 @@ use @piton/guidance
 export discipline NetworkServices:
     within: ServicesAndData
     summary:
-        Knowledge of networking: HTTP clients and servers, timeouts, retries, websockets
-        and protocols.
+        Knowledge of networking: HTTP clients and servers, timeouts, retries,
+        websockets and protocols.
     dependencies: [reqwest, hyper, axum, actix-web, tonic, tokio-tungstenite, fastify, aiohttp, httpx, fastapi]
     words: [http, https, websocket, endpoint, grpc, rest api, web server, http client]
     entries: [Networking]

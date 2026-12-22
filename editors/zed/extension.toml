@@ -4,7 +4,7 @@ description = "Piton language support: tree-sitter highlighting and the Piton la
 version = "0.1.0"
 schema_version = 1
 authors = ["Piton"]
-repository = "https://github.com/mctavishdynamics/piton"
+repository = "https://github.com/piton-lang/piton-rs"
 
 [grammars.piton]
 # Zed fetches this exact revision and builds it, so the repository has to be

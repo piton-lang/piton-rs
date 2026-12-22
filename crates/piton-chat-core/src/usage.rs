@@ -31,14 +31,10 @@ pub struct Record {
     pub first_event_ms: Option<u64>,
     /// The cost in US dollars, or `None` when the price is unknown.
     pub cost: Option<f64>,
-    /// The role of the request: `author`, `implementer` or `reviewer`.
+    /// What the request was for, such as `author` or `topic research`.
     /// Older sessions have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
-    /// The number of the handoff whose context made the request.
-    // piton: ExecutionRecord.usage
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub handoff: Option<usize>,
 }
 
 /// The cost of a usage at a price. Cache counts without a cache price use
@@ -85,12 +81,11 @@ impl Ledger {
         Self::sum(self.records.iter())
     }
 
-    /// The totals of each role, in the order author, implementer,
-    /// reviewer. Records without a role count as `other`.
+    /// The totals of each role, the author first. Records without a role count as `other`.
     // piton: Chat.usage
     pub fn by_role(&self) -> Vec<(String, Totals)> {
         let mut out = Vec::new();
-        let mut roles = vec!["author", "request brief", "topic research", "brief check", "strategies", "strategy assessment", "implementer", "reviewer", "permission review", "guidance selection", "other"];
+        let mut roles = vec!["author", "request brief", "topic research", "brief check", "permission review", "guidance selection", "other"];
         // A role that this list does not name has its own line too.
         for role in self.records.iter().filter_map(|r| r.role.as_deref()) {
             if !roles.contains(&role) {
@@ -104,11 +99,6 @@ impl Ledger {
             }
         }
         out
-    }
-
-    /// The totals of the records of one handoff.
-    pub fn of_handoff(&self, handoff: usize) -> Totals {
-        Self::sum(self.records.iter().filter(|r| r.handoff == Some(handoff)))
     }
 
     fn sum<'a>(records: impl Iterator<Item = &'a Record>) -> Totals {
@@ -207,7 +197,7 @@ mod tests {
         let priced = cost(&usage, Some(&pricing)).unwrap();
         assert!((priced - (0.004 + 0.01 + 0.02 + 0.01)).abs() < 1e-9, "{priced}");
         let mut ledger = Ledger::default();
-        let record = |cost, outcome| Record { model: "m".into(), usage: usage.clone(), estimated: false, outcome, elapsed_ms: 10, first_event_ms: None, cost, role: None, handoff: None };
+        let record = |cost, outcome| Record { model: "m".into(), usage: usage.clone(), estimated: false, outcome, elapsed_ms: 10, first_event_ms: None, cost, role: None };
         ledger.push(record(Some(priced), Outcome::Completed));
         ledger.push(record(None, Outcome::Cancelled));
         let totals = ledger.totals();

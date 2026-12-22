@@ -11,7 +11,7 @@ export practice AppleIIDesktop:
         Take the layout of the first Macintosh and draw it on pixels that are
         twice as tall as they are wide. Keep windows black and white. The Apple
         IIGS adds a periwinkle desktop and bright yellow folders.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [apple ii, apple iigs, iigs, gs/os, apple ii desktop]
     structure:
         - The menu bar, the striped title bars and the place of the Trash are as

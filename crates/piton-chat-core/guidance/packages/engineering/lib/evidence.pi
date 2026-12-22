@@ -1,14 +1,12 @@
 use @piton/guidance
 
-from ./design import
-    CacheDesign,
-    AuthoritativeState
 from ./change import FailureDiagnosis
+from ./design import AuthoritativeState, CacheDesign
 from ./worked import WorkedWrongOutputTest
 
 // Performance starts with the metric.
 export practice PerformanceInvestigation:
-    roles: [implementer, reviewer]
+    roles: [implementer]
     discipline: Performance
     summary:
         Investigating a slow program or agent run: choose the metric and a
@@ -19,44 +17,42 @@ export practice PerformanceInvestigation:
         what to measure. Much more wall time than CPU time means waiting,
         retained memory that grows per repetition is a leak, and tail latency
         needs the distribution, not the mean. Measure an optimized build, keep
-        cold and warm runs apart, and work on the largest phase. For slow
-        agent tasks, split model wait, tool runs and compiles. Report before
-        and after over several runs with spread.
+        cold and warm runs apart, and work on the largest phase. For slow agent
+        tasks, split model wait, tool runs and compiles. Report before and after
+        over several runs with spread.
     words: [sluggish, profiler, profiling, bottleneck, flamegraph, latency, hangs, slow, laggy, performance, responsive]
     see: [@{DataMovement}, @{CacheDesign}]
     metric:
         This goes deeper than RuntimePerformance and PerformanceVerification in
         the bundled library. Restate the complaint as a metric on a workload,
-        such as "time from launch until the largest sample project is
-        editable". Then choose what to measure.
+        such as "time from launch until the largest sample project is editable".
+        Then choose what to measure.
 
         - Wall time against CPU time: much more wall time than CPU time means
             waiting (disk, network, locks, sleeps, a model). CPU time near wall
             time on one core means one busy thread.
-        - Allocations: many small allocations show up as time in the
-            allocator or the garbage collector. An allocation profiler counts
-            them.
+        - Allocations: many small allocations show up as time in the allocator
+            or the garbage collector. An allocation profiler counts them.
         - Retained memory against peak memory: memory that grows with each
             repetition of one operation is a leak; a high peak is a spike.
-        - Disk I/O: many small reads, repeated metadata calls, a sync per
-            write.
-        - Startup: time to the first useful frame or response, and the work
-            that could wait.
+        - Disk I/O: many small reads, repeated metadata calls, a sync per write.
+        - Startup: time to the first useful frame or response, and the work that
+            could wait.
         - Tail latency: the slowest requests, not the mean. The mean hides the
             stall that people notice, so record the distribution.
-        - Interactivity: frame time and input delay; a long task on the
-            thread of the interface.
+        - Interactivity: frame time and input delay; a long task on the thread
+            of the interface.
     workload:
-        Use data of a realistic size, keep cold and warm runs apart, and
-        measure an optimized build: a debug build can mislead badly, above all
-        in Rust. Profile or time the phases before you change code, and work
-        on the largest phase.
+        Use data of a realistic size, keep cold and warm runs apart, and measure
+        an optimized build: a debug build can mislead badly, above all in Rust.
+        Profile or time the phases before you change code, and work on the
+        largest phase.
     agentTime:
         When an agent task feels slow, split its time into waiting for the
-        model, running tools and compiling. Use the timestamps of the session
-        or of each tool result where they exist. A slow task is often repeated
-        full builds or a whole test suite, which a change of code does not
-        fix, and model latency is not a defect of the project.
+        model, running tools and compiling. Use the timestamps of the session or
+        of each tool result where they exist. A slow task is often repeated full
+        builds or a whole test suite, which a change of code does not fix, and
+        model latency is not a defect of the project.
     report:
         Compare before and after on the same workload, over several runs, and
         give the spread. One run does not show an improvement.
@@ -65,44 +61,43 @@ export practice PerformanceInvestigation:
 export practice DataMovement:
     discipline: Performance
     summary:
-        Slow code that computes little: repeated copying, serialization,
-        lookups and round trips; when to index or batch and when a small scan
-        is better.
+        Slow code that computes little: repeated copying, serialization, lookups
+        and round trips; when to index or batch and when a small scan is better.
     brief:
         Tell algorithmic growth from data movement, such as per-frame clones,
         serialization between layers, a query per row or a boundary call per
         item, and from coupling that recomputes too broadly. Add an index only
         when lookups repeat over large data, since a scan of a few dozen
-        contiguous items is as fast and needs no invalidation. Batch with
-        rules for partial failure and size limits. Try the largest input the
-        product allows, and assert on operation counts.
-    roles: [implementer, reviewer]
+        contiguous items is as fast and needs no invalidation. Batch with rules
+        for partial failure and size limits. Try the largest input the product
+        allows, and assert on operation counts.
+    roles: [implementer]
     words: [quadratic, batching, indexing, roundtrip, roundtrips, copying, serialization]
     see: [@{PerformanceInvestigation}, @{CacheDesign}, @{AuthoritativeState}]
     distinguish:
         - Algorithmic work: the operation count grows faster than the input, as
             in a nested loop over two collections.
-        - Data movement: each step is cheap but moves data. Examples are a
-            large structure cloned each frame, a value serialized between two
-            layers of one process, a query for each row, the same file read
-            again, a call across a process, FFI or GPU boundary for each item.
+        - Data movement: each step is cheap but moves data. Examples are a large
+            structure cloned each frame, a value serialized between two layers
+            of one process, a query for each row, the same file read again, a
+            call across a process, FFI or GPU boundary for each item.
         - Coupling: one component recomputes because another notifies too
             broadly.
     indexOrScan:
-        An index (a map from key to item) wins when lookups repeat inside a
-        loop over another collection and the data is large. It costs memory
-        and a second structure to keep correct (see AuthoritativeState). For a
-        few dozen items, a linear scan over contiguous data is as fast or
-        faster and has nothing to invalidate. Do not add an index for a scale
-        the data never reaches, but check the largest input that the product allows:
+        An index (a map from key to item) wins when lookups repeat inside a loop
+        over another collection and the data is large. It costs memory and a
+        second structure to keep correct (see AuthoritativeState). For a few
+        dozen items, a linear scan over contiguous data is as fast or faster and
+        has nothing to invalidate. Do not add an index for a scale the data
+        never reaches, but check the largest input that the product allows:
         people paste large tables.
     batch:
-        One query for many keys, one request with many items, one upload
-        instead of many. Batching costs latency for the first item, needs
-        rules for partial failure, and meets the size limits of the receiver.
+        One query for many keys, one request with many items, one upload instead
+        of many. Batching costs latency for the first item, needs rules for
+        partial failure, and meets the size limits of the receiver.
     growth:
-        Ask what input size people can produce, and try that size once. Look
-        for histories, logs and caches that grow per item without a bound.
+        Ask what input size people can produce, and try that size once. Look for
+        histories, logs and caches that grow per item without a bound.
     check:
         Count operations, not only time: queries, allocations, bytes copied,
         calls across a boundary. Counts are deterministic, so "one query for a
@@ -123,16 +118,16 @@ export practice DiscriminatingTests:
         clocks, seeds and id generators and sort unordered output. Use the
         cheapest check that reaches the defect, remembering that mocks cannot
         see integration defects and snapshots approve whatever was produced.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [flaky, assertion, assertions, fixture, fixtures, snapshot, fuzz, fuzzing, mock]
     see: [@{EvidenceLimits}, @{FailureDiagnosis}, @{WorkedWrongOutputTest}]
     discriminate:
         This builds on VerificationPrinciples and DefectVerification in the
-        bundled library. Ask what a plausible wrong implementation would do,
-        and choose inputs where it differs from the right one. If the old code
-        also produces the expected output, the test proves nothing about the
-        change. See it fail once: run it against the code before the fix, or
-        revert the fix for a moment.
+        bundled library. Ask what a plausible wrong implementation would do, and
+        choose inputs where it differs from the right one. If the old code also
+        produces the expected output, the test proves nothing about the change.
+        See it fail once: run it against the code before the fix, or revert the
+        fix for a moment.
     inputs:
         - Boundaries: exactly at a cutoff and one step either side; empty, one
             and many; first and last; equal keys and equal labels; the longest
@@ -147,18 +142,17 @@ export practice DiscriminatingTests:
     determinism:
         Inject the clock, random seeds and identifier generators. A fake clock
         tests a timeout without sleeping. Sort unordered output before you
-        compare it. A test must not depend on test order, the wall clock or
-        the network.
+        compare it. A test must not depend on test order, the wall clock or the
+        network.
     choosingTheCheck:
         Pick the cheapest check that reaches the defect: a type, a unit test,
-        one run of the command on a fixture, a screenshot. When the defect is
-        in an integration, such as a serialized format, a real query or the
-        request as sent, a unit test with mocks cannot see it (see
-        EvidenceLimits).
+        one run of the command on a fixture, a screenshot. When the defect is in
+        an integration, such as a serialized format, a real query or the request
+        as sent, a unit test with mocks cannot see it (see EvidenceLimits).
     properties:
         Property tests and fuzzing are worth it when the input space is large
         and an invariant is easy to state: parsers, round trips, idempotent
-        normalization. Use them when the project has the tooling or the brief
+        normalization. Use them when the project has the tooling or the user
         allows a new development dependency, and keep failing seeds.
     limits:
         A snapshot test approves whatever was produced; read its diff by
@@ -174,98 +168,44 @@ export practice EvidenceLimits:
         compiles but never runs.
     brief:
         Know what passing evidence cannot see. State checks miss wrong pixels,
-        mocks miss malformed requests on the wire, compiling code may never
-        run, a green suite may have run no test touching the change, and a log
-        line may precede the durable write. Render and inspect, assert on the
-        serialized request, or show the line ran or break it deliberately.
-        When only weaker evidence was possible, report which claim it supports
-        and which stays unobserved.
-    roles: [implementer, reviewer]
+        mocks miss malformed requests on the wire, compiling code may never run,
+        a green suite may have run no test touching the change, and a log line
+        may precede the durable write. Render and inspect, assert on the
+        serialized request, or show the line ran or break it deliberately. When
+        only weaker evidence was possible, report which claim it supports and
+        which stays unobserved.
+    roles: [implementer]
     words: [mocked, mocks, headless, screenshot, coverage, unreachable]
-    see: [@{DiscriminatingTests}, @{ReadingFailingChecks}, @{ReviewFindings}]
+    see: [@{DiscriminatingTests}, @{ReadingFailingChecks}]
     gaps:
-        - State against pixels: a test that an animation is active cannot tell
-            a thin ring from a filled disk, and a changed selection index does
-            not show which row is highlighted. Render to an image and inspect
-            the region, inspect the draw commands or the DOM, or capture a
-            frame in the middle of the effect.
+        - State against pixels: a test that an animation is active cannot tell a
+            thin ring from a filled disk, and a changed selection index does not
+            show which row is highlighted. Render to an image and inspect the
+            region, inspect the draw commands or the DOM, or capture a frame in
+            the middle of the effect.
         - Mock against wire: a mock that accepts any arguments shows that the
             code called the client, not that the URL, headers, encoding, field
-            names or authentication are right. Assert on the serialized
-            request, compare it with the documented schema of the service, or
-            run once against a sandbox where the brief allows.
+            names or authentication are right. Assert on the serialized request,
+            compare it with the documented schema of the service, or run once
+            against a sandbox where the user allows.
         - Compiles against runs: a handler registered under the wrong name, a
-            route that is never mounted, an implementation that is never
-            chosen, a feature flag that is off. Show that the line ran in the
-            scenario, with a log, a breakpoint or coverage, or break it on
-            purpose and see a check fail.
+            route that is never mounted, an implementation that is never chosen,
+            a feature flag that is off. Show that the line ran in the scenario,
+            with a log, a breakpoint or coverage, or break it on purpose and see
+            a check fail.
         - Types against data: a cast or a serialization default can hide a
             missing field until real data arrives.
         - Green against relevant: a suite can pass while no test touches the
             changed lines, tests are skipped, or a filter ran zero tests. Read
             the count.
-        - Log against effect: "saved" can be logged before the write is
-            durable.
-        - Here against there: another platform, locale, time zone, an
-            optimized build or WebAssembly.
+        - Log against effect: "saved" can be logged before the write is durable.
+        - Here against there: another platform, locale, time zone, an optimized
+            build or WebAssembly.
     reporting:
-        When only weaker evidence was possible, say which claim it supports
-        and which claim remains unobserved. That is a limit of the report, not
-        a defect of the code. Do not add permanent test infrastructure only to
+        When only weaker evidence was possible, say which claim it supports and
+        which claim remains unobserved. That is a limit of the report, not a
+        defect of the code. Do not add permanent test infrastructure only to
         close the gap unless the task asks for it.
-
-// The form of a review finding. Only the reviewer gets it.
-export practice ReviewFindings:
-    discipline: Verification
-    summary:
-        Writing a review finding that holds: trigger, observable consequence,
-        broken requirement or invariant, and evidence; approve a clean diff.
-    brief:
-        Write each finding with a concrete trigger, the consequence a user or
-        caller observes, the requirement or invariant it breaks, and checkable
-        evidence, and label anything less as a question or risk. Ask whether
-        any check would fail if the fix were reverted, and report a missing
-        one as an evidence gap. Preferences, tolerated style, vague requests
-        for more tests and pre-existing problems are not findings. Approve a
-        clean diff and say what you checked.
-    roles: [reviewer]
-    words: [finding, findings, nitpick, approve, approval]
-    see: [@{EvidenceLimits}, @{ReadingFailingChecks}, @{WorkedWrongOutputTest}]
-    form:
-        This complements AdversarialReview in the bundled library. A finding
-        has four parts.
-
-        - Trigger: a concrete input, sequence or state.
-        - Consequence: what a user or caller observes.
-        - Requirement: the specification declaration, the documented contract
-            or an invariant that the code itself establishes.
-        - Evidence: the lines, a check that you ran, or a chain of reasoning
-            whose steps can each be checked against the code.
-
-        Without all four it is a question or a risk. Label it so, at lower
-        significance. Scale significance with consequence and likelihood.
-    example:
-        A weak finding says that the caching approach might cause consistency
-        issues. A strong one says that after a file is renamed in the tree,
-        search still returns the old path, because the search index is keyed
-        by path and the rename handler updates only the tree; the declaration
-        FileSearch requires results that reflect the current tree.
-    removeTheFix:
-        Ask whether any check would fail if the fix were reverted. If none
-        would, the claim of verification is unsupported. Report that as a gap
-        in evidence and name the check that would show it; it is not by itself
-        a defect.
-    notFindings:
-        Architecture that you would prefer without a concrete consequence;
-        style that the project tolerates; "add more tests" without the
-        behaviour they would check; requirements nobody stated; problems that
-        predate the diff (mention a serious one separately, marked as
-        pre-existing).
-    cleanDiff:
-        When the change does what was asked, the evidence covers it, and you
-        could not construct a failing case, approve and say what you checked.
-        Minor findings invented to look thorough cost the author time and bury
-        the real ones.
 
 // Failing checks and their history.
 export practice ReadingFailingChecks:
@@ -279,34 +219,29 @@ export practice ReadingFailingChecks:
         revision and whether its trace touches your code. Fix regressions,
         report pre-existing failures and fix them only in scope, report flaky
         checks with evidence instead of rerunning until green, and report
-        environment failures as not run. Never weaken or skip a check to make
-        it pass. Respect briefs that skip tests or limit scope, and state what
-        was not checked and why.
-    roles: [implementer, reviewer]
+        environment failures as not run. Never weaken or skip a check to make it
+        pass. Respect a request to skip tests or limit scope, and state what was
+        not checked and why.
+    roles: [implementer]
     words: [failing, preexisting, baseline, ci, skipped, ignored]
-    see: [@{EvidenceLimits}, @{ReviewFindings}, @{FailureDiagnosis}]
+    see: [@{EvidenceLimits}, @{FailureDiagnosis}]
     baseline:
-        Before you blame the change, find out whether the check fails without it:
-        the result of the base revision in CI, or the same check on the base
-        revision in a separate worktree when the brief permits checks. Read the
-        failure itself: does its trace touch the code you changed?
+        Before you blame the change, find out whether the check fails
+        without it: the result of the base revision in CI, or the same check on
+        the base revision in a separate worktree when the user permits checks.
+        Read the failure itself: does its trace touch the code you changed?
     classify:
         - Regression: fails with the change, passes without it. Fix it.
         - Pre-existing: fails both ways. Report it; fix it only when it is in
             scope.
-        - Flaky: passes on a rerun of the same code. Report it as flaky with
-            the evidence. Do not rerun until it passes and call it passed.
+        - Flaky: passes on a rerun of the same code. Report it as flaky with the
+            evidence. Do not rerun until it passes and call it passed.
         - Environment: a missing tool, network, permission or sandbox limit.
             Report the check as not run, with the reason.
 
-        A historical log belongs to a revision; check which one before you
-        draw a conclusion from it. Never weaken or skip a check to make it pass.
+        A historical log belongs to a revision; check which one before you draw
+        a conclusion from it. Never weaken or skip a check to make it pass.
     instructions:
-        When the brief says to skip tests or limits the scope, run no suite and
+        When the user says to skip tests or limits the scope, run no suite and
         do not wander into unrelated failures. Say in the report what was not
         checked and why.
-    reviewer:
-        Evidence the author could not obtain, such as a view of the running
-        interface, is a limit to state, not a defect. A defect needs a trigger
-        and a consequence (see ReviewFindings). Do not demand checks that the
-        brief excluded.

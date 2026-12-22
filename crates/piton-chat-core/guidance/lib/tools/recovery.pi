@@ -13,20 +13,6 @@ export recovery-guidance StaleEdit:
         derive a new edit from the current text. If that change conflicts with
         the intended effect, explain the conflict before you act.
 
-export recovery-guidance OmittedRegion:
-    summary: A read covered only part of the code that it refers to.
-    event: omitted-region
-    next:
-        Read the omitted region with find_symbol or a read of its range if the
-        final behaviour depends on it.
-
-export recovery-guidance WithdrawnCapability:
-    summary: A tool is not available in this context.
-    event: capability
-    next:
-        Continue with the tools of this context. Do not reach the same effect
-        another way; report what the missing tool would have shown.
-
 export recovery-guidance RepeatedFailure:
     summary: The same call failed twice with the same inputs and result.
     event: repeated-failure
@@ -49,19 +35,6 @@ export recovery-guidance ResumeAfterCompaction:
         Continue from the next unresolved step. Read a file again before an
         edit; a summary or a recalled result is not a current read.
 
-export recovery-guidance ZeroTests:
-    summary: A test command passed, but its runner selected zero tests.
-    event: zero-tests
-    next:
-        Inspect the available test names before you rely on this run.
-
-export recovery-guidance MissingOutcome:
-    summary: The context ended without the outcome that the operation needs.
-    event: missing-outcome
-    next:
-        Do the missing action now, or state the exact blocker or the evidence
-        that no change is needed. A final message alone changes no status.
-
 export recovery-guidance SpecificationErrors:
     summary:
         The work on the specification ended while the specification has errors.
@@ -73,124 +46,6 @@ export recovery-guidance SpecificationErrors:
         one cause, so find that first. Do not remove a requirement to silence an
         error. When none is left, tell the user the result.
 
-export recovery-guidance MissingAccounting:
-    summary:
-        The implementer ended without an accounting of declarations of the work.
-    event: missing-accounting
-    next:
-        The work is over: edits and commands no longer run. Read what you need,
-        then call report_implementation for these declarations only. Cite for
-        each the exact symbol, property or changed file that carries it; a
-        shared mechanism can serve several. State open what is not finished,
-        with the reason. A failed check stays in the report as it is.
-
-export recovery-guidance WorkEnded:
-    summary: The user ended the work and asks for the report.
-    event: work-ended
-    next:
-        Read the current files that you need, also work that an earlier pass
-        left. Then call report_implementation for each declaration: satisfied or
-        implemented at the exact symbol, property or changed file that carries
-        it, and open for the rest with what is missing. Name a failed check as
-        failed. Then write the final message.
-
-export recovery-guidance SpecificationMoved:
-    summary: The governing specification changed after the handoff.
-    event: spec-changed
-    next:
-        Stop work on the affected declarations. The author resolves the change,
-        and a new handoff continues the work.
-
-// The patterns of the progress monitor. The harness names what repeated;
-// next is the action. The second pattern without progress brings
-// ChangeApproach in place of the entry of the pattern.
-
-export recovery-guidance RepeatedCall:
-    summary: The same call gave the same result three times.
-    event: repeated-call
-    next:
-        The result will not change. Use what it showed, or observe another
-        thing, such as another file, another symbol or a small experiment.
-
-export recovery-guidance RepeatedResult:
-    summary: Different searches gave the same result.
-    event: repeated-result
-    next:
-        The searches find the same place. Read that place, or conclude that the
-        thing you look for is not there and act on that.
-
-export recovery-guidance RepeatedDiagnostic:
-    summary: A check failed three times in a row with the same diagnostic.
-    event: repeated-diagnostic
-    next:
-        The changes in between did not reach the cause. Read the diagnostic
-        again word by word, find the exact line and type it names, and test one
-        assumption about the cause before the next edit.
-
-export recovery-guidance OutsideSources:
-    summary: Many calls read sources outside the project without an edit.
-    event: outside-sources
-    next:
-        Stop the search through outside sources. Write the smallest code that
-        uses the interface as you expect it, build it, and let the compiler
-        errors show the real interface. Read one specific item of a dependency
-        only when an error names it.
-
-export recovery-guidance DiminishingDependency:
-    summary: Reads of one dependency package give almost no new lines.
-    event: diminishing-dependency
-    next:
-        The package already showed the interface that the note names. Do not
-        read more of it. If one detail is missing, make one focused docs lookup
-        for that item. Then write a small use of the interface that compiles,
-        and let the compiler show what is wrong.
-
-export recovery-guidance ToolLoop:
-    summary: A short sequence of calls repeats with the same results.
-    event: tool-loop
-    next:
-        Leave the loop. Decide from what the calls already showed, and make the
-        next change or run the next check.
-
-export recovery-guidance NoProgress:
-    summary: Many calls in a row found nothing new.
-    event: no-progress
-    next:
-        Name the next change that moves the task forward and make it now. If an
-        unknown fact blocks it, run one small experiment that decides it. If you
-        cannot continue, return the work with the blocker and what you know.
-
-export recovery-guidance ChangeApproach:
-    summary: A second pattern of repetition came without progress.
-    event: change-approach
-    next:
-        The current approach does not work. Write down in one sentence what you
-        tried and why it failed, then choose a different approach: a simpler
-        design, another interface, or a smaller step that a check can confirm.
-        Do not continue the approach that repeated.
-
-export recovery-guidance UnsettledCheck:
-    summary:
-        The implementer ended while a failed or unclear check is outstanding.
-    event: unsettled-check
-    next:
-        Run that check alone, without an edit or a filter in the same command.
-        When it passes, end with your report; the earlier work stands. Change
-        code only for a defect that it shows. When it cannot run here, say
-        exactly why.
-
-export recovery-guidance HandoffReadiness:
-    summary:
-        The specification lacks a constraint of the request, or its entry point
-        does not reach the work.
-    event: handoff-readiness
-    next:
-        Correct only these points. Write a missing constraint as a typed value
-        of the declaration that owns it, and connect a new area through an
-        import or a reference in the entry file. When a name is no durable
-        constraint, such as the name of a colour, give it with durable false and
-        why. A requirement of the user never leaves this way: when you think
-        that it must change, ask the user. Then call begin_implementation again.
 
 // piton: RequestCoverage.result
 export recovery-guidance RequestCoverageGaps:
@@ -204,9 +59,8 @@ export recovery-guidance RequestCoverageGaps:
         something else, correct the declaration that owns it. Add nothing when
         the specification says it in other words, when the user changed the
         request later, or when the sentence asks for nothing about the software.
-        Then go on with your work: hand off again when you were about to, else
-        answer the user. Tell the user in your answer which real requirement you
-        leave out, and why.
+        Then answer the user. Tell the user in your answer which real
+        requirement you leave out, and why.
 
 // piton: RequestBrief.control
 export recovery-guidance BriefGaps:
@@ -228,7 +82,7 @@ export recovery-guidance OutputLimitReached:
         and act on it now: write one file, or answer in a few sentences. Then do
         the next one. Decide the details of each file when you write it.
 
-// piton: Chat.specificationFirst.mandatory
+// piton: AuthoringWorkflow.mandatory
 export recovery-guidance NoSpecificationYet:
     summary: The project has no specification, and nothing wrote one yet.
     event: no-specification
@@ -237,13 +91,3 @@ export recovery-guidance NoSpecificationYet:
         the user asks for software, write the .pi files into that directory. The
         harness adds piton.config.pi and, when you did not write it, index.pi,
         with your first edit.
-
-// piton: SpecificationOnlyMode.guidance
-export recovery-guidance SpecificationOnlySession:
-    summary:
-        The user and the author write only the specification in this session.
-    event: spec-only
-    next:
-        The specification is the result, and no tool starts an implementation.
-        When the user asks for one, say once that Piton Chat only writes the
-        specification at present.

@@ -5,8 +5,8 @@
 //! this order:
 //!
 //! 1. the core guidance of the role, in four parts that a profile can
-//!    replace: `base`, `How this harness works`, `Piton` and the role (the
-//!    author, the implementer or the reviewer);
+//!    replace: `base`, `How this harness works`, `Piton` and the role of
+//!    the author;
 //! 2. `Project`: the project card (see [`crate::card`]), or a short
 //!    environment part when the profile turns the card off;
 //! 3. `Guidance for this work`: the selected guidance and the catalogue;
@@ -14,12 +14,10 @@
 //! 5. project instructions: the root `AGENTS.md`, `CLAUDE.md` and
 //!    `.piton/chat.md` (each text once), and the `instructions` of the
 //!    project file;
-//! 6. model instructions, user instructions and profile instructions;
-//! 7. `Execution brief`, for the implementer and the reviewer.
+//! 6. model instructions, user instructions and profile instructions.
 //!
-//! The author prompt is the same for each request of a session, so that the
-//! provider can cache it. The prompts of the implementer and the reviewer
-//! are assembled at each handoff and each review, and then stay the same.
+//! The prompt is the same for each request of a conversation, so that the
+//! provider can cache it.
 
 use crate::config::{Config, ModelConfig};
 use crate::guidance::{Library, Role, Selection, Signals};
@@ -83,31 +81,22 @@ fn resolve(text: &Text, library: &Library) -> (String, String) {
     }
 }
 
-/// The role of a context.
-pub fn role_of(context: crate::workflow::Context) -> Role {
-    match context {
-        crate::workflow::Context::Specification => Role::Author,
-        crate::workflow::Context::Implementation => Role::Implementer,
-        crate::workflow::Context::Review => Role::Reviewer,
-    }
-}
-
 /// Assembles the prompt of a role. `signals` adds what the harness knows
 /// about the work, such as the words of a task; without it selection uses
 /// the project alone.
-pub fn assemble(config: &Config, ctx: &ToolContext, model_name: &str, model: &ModelConfig, role: Role, signals: Option<Signals>, brief: Option<&crate::brief::Brief>) -> Assembly {
+pub fn assemble(config: &Config, ctx: &ToolContext, model_name: &str, model: &ModelConfig, role: Role, signals: Option<Signals>) -> Assembly {
     let harness = &config.harness;
     let library_now = ctx.library();
     let library = &*library_now;
-    // With the workflow off, the agent implements, and no role part applies.
+    // With the workflow off, the agent works on the code.
     let role = if harness.spec_first { role } else { Role::Implementer };
     let library_source = |what: &str| format!("guidance library ({}), {what}", library.source);
     let core = |part_name: &str, over: &Option<Text>| -> Option<(String, String)> {
         match over {
             Some(text) => Some(resolve(text, library)),
             None => {
-                let text = library.core_text(role, part_name, harness.spec_only);
-                let names: Vec<String> = library.core_in(role, part_name, harness.spec_only).iter().map(|e| e.name.clone()).collect();
+                let text = library.core_text(role, part_name);
+                let names: Vec<String> = library.core(role, part_name).iter().map(|e| e.name.clone()).collect();
                 Some((text, library_source(&names.join(", "))))
             }
         }
@@ -120,27 +109,18 @@ pub fn assemble(config: &Config, ctx: &ToolContext, model_name: &str, model: &Mo
     if let Some((text, source)) = core("harness", &harness.harness) {
         parts.push(part("How this harness works", source, text));
     }
-    // piton: Chat.specificationFirst
+    // piton: AuthoringWorkflow.author
     if harness.spec_first || ctx.piton.is_some() {
-        if let Some((mut text, source)) = core("piton", &harness.piton) {
-            if !harness.spec_first && harness.piton.is_none() {
-                if let Some(entry) = library.get("ConventionalCoding") {
-                    text.push_str("\n\n");
-                    text.push_str(&entry.text);
-                }
-            }
+        if let Some((text, source)) = core("piton", &harness.piton) {
             parts.push(part("Piton", source, text));
         }
     }
     if harness.spec_first {
-        let (name, over) = match role {
-            Role::Author => ("Your role: the specification author", &harness.specification),
-            Role::Implementer => ("Your role: the implementer", &harness.implementation),
-            Role::Reviewer => ("Your role: the independent reviewer", &harness.reviewer),
-        };
-        if let Some((text, source)) = core("role", over) {
-            parts.push(part(name, source, text));
+        if let Some((text, source)) = core("role", &harness.specification) {
+            parts.push(part("Your role: the specification author", source, text));
         }
+    } else if let Some((text, source)) = core("role", &None) {
+        parts.push(part("Your role", source, text));
     }
     if harness.project_card {
         let facts = ctx.facts();
@@ -199,17 +179,13 @@ pub fn assemble(config: &Config, ctx: &ToolContext, model_name: &str, model: &Mo
     if let Some(text) = &harness.instructions {
         parts.push(part("Profile instructions", format!("profile {}", harness.name), text.trim()));
     }
-    // piton: ExecutionBrief.lifecycle
-    if let Some(brief) = brief.filter(|b| role != Role::Author && !b.is_empty()) {
-        parts.push(part("Execution brief", "the specification author, from the user", brief.text()));
-    }
     Assembly { role, parts, selection }
 }
 
 /// The parts of the author prompt, or of the prompt of conventional coding
 /// when the workflow is off.
 pub fn parts(config: &Config, ctx: &ToolContext, model_name: &str, model: &ModelConfig) -> Vec<Part> {
-    assemble(config, ctx, model_name, model, Role::Author, None, None).parts
+    assemble(config, ctx, model_name, model, Role::Author, None).parts
 }
 
 /// Joins the parts: each part after the base gets a heading.

@@ -4,41 +4,56 @@ use @piton/guidance
 // selection is worthwhile. They are never text of a prompt.
 
 export guidance FeatureWork:
-    summary: Requests that add or build something, which are more than a small edit.
+    summary:
+        Requests that add or build something, which are more than a small edit.
     level: reference
     roles: []
     words: [add, build, create, implement, introduce, design, redesign, support, develop, make, finish, rewrite, refactor, port, integrate, extend]
-    note: A short request that starts with one of these words is feature work, not a small change.
+    note:
+        A short request that starts with one of these words is feature work, not
+        a small change.
 
 export guidance PrototypeWork:
-    summary: Requests for a quick, rough or throwaway result, which need less engineering detail.
+    summary:
+        Requests for a quick, rough or throwaway result, which need less
+        engineering detail.
     level: reference
     roles: []
     words: [prototype, mockup, mock-up, sketch, spike, rough, throwaway, proof of concept, quick and dirty, quick demo, minimal version]
     note: Such a request gets the guidance of one smaller scale.
 
 export guidance QualitativeRequirements:
-    summary: Qualities that the user asks for, which concern several disciplines at once.
+    summary:
+        Qualities that the user asks for, which concern several disciplines at
+        once.
     level: reference
     roles: []
     words: [polished, professional, beautiful, elegant, exceptional, stunning, fast, responsive, smooth, robust, reliable, intuitive, accessible, maintainable, scalable, efficient, delightful, premium, refined, clean, modern, native, fluid, snappy, solid]
-    note: A request with such a quality makes assisted selection worthwhile in auto mode.
+    note:
+        A request with such a quality makes assisted selection worthwhile in
+        auto mode.
 
 export guidance Emphasis:
-    summary: Words that stress the term after them, which gives its discipline more weight.
+    summary:
+        Words that stress the term after them, which gives its discipline more
+        weight.
     level: reference
     roles: []
     words: [very, extremely, really, highly, exceptional, exceptionally, truly, real, critical, crucial, essential, important, priority, must, especially, above all]
     note: A stressed discipline gets a larger share of the budget.
 
 export guidance FollowUpRequests:
-    summary: Words of a short request that refers to earlier work of the conversation.
+    summary:
+        Words of a short request that refers to earlier work of the
+        conversation.
     level: reference
     roles: []
     words: [it, this, that, same, other, again, more, now, also, too, finish, continue, rest, remaining, next, then]
-    note: A short request with one of these words continues the earlier task, which becomes context of its selection.
+    note:
+        A short request with one of these words continues the earlier task,
+        which becomes context of its selection.
 
-// The marks of importance in a request, a brief or a specification. The
+// The marks of importance in a request. The
 // harness reads them a statement at a time; it never shows them.
 export guidance IntentMarkers:
     summary: Words that mark the importance of a statement of the work.
@@ -52,13 +67,3 @@ export guidance IntentMarkers:
     limited: [simple, minimal, deliberately minimal, small scope, small application, small app, basic, lightweight, keep the scope small, keep it small]
     // A statement with one of these excludes its subject from the work.
     excluded: [avoid, skip, do not, don't, without, no need, not needed, unnecessary, out of scope, exclude, excluding, rather than]
-    // Properties of a specification that hold the intent of the product.
-    properties:
-        objective: primary
-        objectives: primary
-        priority: primary
-        priorities: primary
-        scope: limited
-        excludes: excluded
-        exclusions: excluded
-        preserves: preserved

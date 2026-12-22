@@ -13,7 +13,7 @@ export practice NodeRunsTypeScript:
         extension. Set erasableSyntaxOnly, verbatimModuleSyntax and module
         nodenext, so that the compiler reports what Node refuses. Run tsc with
         noEmit as its own check.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [node, node.js, tsconfig, esm, commonjs, type stripping, tsx, ts-node, module resolution, import extension, ERR_MODULE_NOT_FOUND, ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX]
     see: [@{ViteAndVitest}]
     practice:
@@ -41,7 +41,7 @@ export practice ViteAndVitest:
         version before you write config, because options move between releases.
         In Vitest choose the environment for each kind of test, reset mocks and
         timers after each test, and run once in CI, not in watch mode.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [vite, vitest, import.meta.env, hmr, bundler, rollup, rolldown, vite config, test environment, jsdom, fake timers, vi.mock]
     see: [@{NodeRunsTypeScript}]
     practice:

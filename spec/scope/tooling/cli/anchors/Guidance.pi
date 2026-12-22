@@ -11,8 +11,9 @@ export abstract anchor Guidance as guidance:
     // core, selected or demand. reference is guidance that only a profile
     // or the harness names. Only the bundled library gives core guidance.
     level:: string: demand
-    // The roles that get it: author, implementer and reviewer.
-    roles:: string[]: [author, implementer, reviewer]
+    // The roles that get it: author, which writes specifications, and
+    // implementer, which writes code. Another name is ignored.
+    roles:: string[]: [author, implementer]
     // A lower order comes first within its level.
     order:: number: 50
     // For core guidance, the part of the prompt that it belongs to: base,
@@ -31,7 +32,7 @@ export abstract anchor Guidance as guidance:
     // phrase, or two different words, is a match. Within a discipline that
     // the work concerns, one word is a match.
     words:: string[]: []
-    // Kinds of operation: repair, changes, outstanding, adversarial.
+    // Kinds of task: new-project, prioritized, limited-scope, exclusions.
     tasks:: string[]: []
     models:: string[]: []
     // Globs of project files. A read of a matching file delivers the
@@ -59,8 +60,8 @@ export abstract anchor Guidance as guidance:
     // is the specialization seen from the specialized side, so a package
     // can specialize the knowledge of a package that it depends on.
     specializes:: list: []
-    // The guidance that verifies work of this entry. An implementation or
-    // a review gets it with the entry.
+    // The guidance that verifies work of this entry. The implementer gets
+    // it with the entry.
     verifiedBy:: list: []
     // Alternative approaches that do not apply together with this one.
     conflicts:: list: []
@@ -84,14 +85,10 @@ export abstract anchor Core extends Guidance as core-guidance:
     order: 10
     part: base
 
-// The guidance of one role. A role has one for each mode, and can have
-// one more for the mode of the session.
+// The guidance of one role.
 export abstract anchor Role extends Guidance as role-guidance:
     level: core
     order: 20
-    // The mode of the session that the text is for: handoff or
-    // specification-only. null is for each mode.
-    mode:: string:: null: null
 
 // Practice that the agent reads when it needs it.
 export abstract anchor Practice extends Guidance as practice:
@@ -118,7 +115,7 @@ export abstract anchor Domain extends Guidance as domain-guidance:
 // A verification strategy. The kind of change selects it.
 export abstract anchor Verification extends Guidance as verification-guidance:
     level: selected
-    roles: [implementer, reviewer]
+    roles: [implementer]
     order: 50
 
 // Guidance for a family of models. The model id selects it.

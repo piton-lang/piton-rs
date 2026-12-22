@@ -2,7 +2,7 @@
 export anchor VisualSpecification:
     description:
         What the guidance teaches the author about the look of an application.
-        The implementer never sees the conversation, so a look that is not in
+        The coding agent never sees the conversation, so a look that is not in
         the specification gets guessed.
     levels:
         - The character is the one or two qualities that the user wants, the
@@ -30,6 +30,6 @@ export anchor VisualSpecification:
             controls of the platform.
     limits:
         The technique of drawing, the calls of a toolkit and the measure of a
-        single control stay with the implementer, unless the look depends on
+        single control stay with the coding agent, unless the look depends on
         them.
     implementation: crates/piton-chat-core/guidance/packages/interface/lib/specify.pi

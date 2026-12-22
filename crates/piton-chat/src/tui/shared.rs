@@ -89,7 +89,6 @@ impl Shared {
             use piton_chat_core::live::Change;
             match change {
                 Change::Mode(mode) => state.mode = mode,
-                Change::Review(mode) => state.config.harness.review.mode = Some(mode),
                 Change::Budget(budget) => state.config.limits.max_cost = budget,
                 Change::Reasoning(choice) => state.reasoning = choice,
                 Change::Settings(config) => {

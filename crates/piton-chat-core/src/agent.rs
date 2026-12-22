@@ -41,17 +41,15 @@ mod understand;
 
 mod compaction;
 mod dispatch;
-mod handoff;
-mod implementation;
+/// The commit at the end of each round.
+pub mod history;
 mod knowledge;
 mod live;
 mod models;
 mod permission;
 mod renewal;
-mod review;
 mod session;
 mod specification;
-mod strategies;
 mod turn;
 
 use specification::error_list;
@@ -74,50 +72,16 @@ pub enum AgentEvent {
     /// The context renewed its conversation.
     Renewed(crate::renewal::RenewalReport),
     Notice(String),
-    /// The context or the check that runs now: specification,
-    /// implementation or verification.
+    /// What runs now, for the status line.
     Phase(String),
-    /// A line of the workflow for the transcript: a handoff and its
-    /// outcome.
-    Workflow(String),
     /// The status of the user message, from facts.
     Status(String),
-    /// A handoff starts: its kind, its scope and its summary.
-    Handoff(HandoffScope),
-    /// A handoff ended with the status that the harness decided.
-    HandoffDone(HandoffResult),
     /// Queued messages of the user reached the model with tool results.
     Steered(Vec<String>),
     /// The harness formatted specification files.
     Formatted(Vec<piton_source::edit::FileChange>),
     /// The state of the context inspector changed.
     Context,
-}
-
-/// The scope of a handoff, for the display.
-#[derive(Debug, Clone, Default, serde::Serialize)]
-pub struct HandoffScope {
-    /// `changes`, `outstanding` or `repair`.
-    pub kind: String,
-    /// The changed declarations, with their change.
-    pub changed: Vec<(String, String)>,
-    pub affected: Vec<String>,
-    pub governing: Vec<String>,
-    pub summary: String,
-}
-
-/// The outcome of a handoff, for the display.
-#[derive(Debug, Clone, Default, serde::Serialize)]
-pub struct HandoffResult {
-    pub status: String,
-    /// True when the status is completed.
-    pub completed: bool,
-    /// True when the status is a failure.
-    pub failed: bool,
-    pub files: Vec<String>,
-    pub checks: Vec<(String, bool)>,
-    /// The counts of the checks, from their records.
-    pub tally: crate::checks::Tally,
 }
 
 /// The implementation state with the specification that it is compared to.
@@ -202,19 +166,10 @@ pub struct Agent {
     pub live: crate::live::Queue,
     /// The state of the setting views, published at each step.
     pub published: Arc<std::sync::Mutex<Option<crate::live::Published>>>,
-    /// The user and the author write only the specification.
-    // piton: SpecificationOnlyMode
-    pub spec_only: bool,
     /// The facts of the specification-driven workflow.
     pub workflow: crate::workflow::Workflow,
-    /// The system prompt of the implementation context with the project
-    /// signals alone. Each handoff assembles its own prompt.
-    pub implementation_system: String,
-    /// The model of a role that does not use the session model.
-    // piton: Chat.specificationFirst.roles
-    pub role_models: BTreeMap<String, RoleModel>,
-    /// The last assembled prompt of each role, for inspection.
-    pub assemblies: BTreeMap<String, crate::prompt::Assembly>,
+    /// The last assembled system prompt, for inspection.
+    pub assembly: crate::prompt::Assembly,
     /// The state of the context inspector. The display reads it.
     // piton: ContextInspector
     pub inspector: crate::inspect::Handle,
@@ -230,26 +185,19 @@ pub struct Agent {
     pub window: models::Window,
     /// The state of the specification of the project.
     pub spec: specification::SpecState,
-    /// What the user asked and answered, for the brief and the readiness.
+    /// What the user asked and the brief left open.
     pub understanding: understand::Understanding,
     /// Repeated failures and the drafts of refused writes.
     pub reliability: dispatch::Reliability,
+    /// The git repository of the project and the commits of the rounds.
+    // piton: ImplementationLifecycle.history
+    pub history: history::RoundHistory,
     /// The state of the turn loop.
     turn: turn::TurnState,
     /// The discovery of the task and the deliveries of guidance.
     knowledge: knowledge::Knowledge,
-    /// The renewals and compactions of the context, and the objective of
-    /// the implementer.
+    /// The renewals and compactions of the context.
     renewal: renewal::RenewalState,
-}
-
-/// The model, the provider and the settings of one role.
-#[derive(Clone)]
-pub struct RoleModel {
-    pub name: String,
-    pub model: ModelConfig,
-    pub provider: Arc<dyn Provider>,
-    pub settings: Settings,
 }
 
 /// The fingerprint of a message, for the discovery that belongs to it.
@@ -262,28 +210,9 @@ impl Agent {
         let model = config.model(model_name)?.clone();
         let registry = Registry::builtin(&ctx);
         crate::tools::overrides::validate(&registry, &config.harness)?;
-        let author = crate::prompt::assemble(&config, &ctx, model_name, &model, crate::guidance::Role::Author, None, None);
-        let system = author.text();
-        let implementer = crate::prompt::assemble(&config, &ctx, model_name, &model, crate::guidance::Role::Implementer, None, None);
-        let implementation_system = implementer.text();
-        let assemblies = BTreeMap::from([("author".to_string(), author), ("implementer".to_string(), implementer)]);
-        let mut role_models = BTreeMap::new();
-        let mut role_notes = Vec::new();
-        for (role, name) in &config.harness.roles {
-            if name == model_name {
-                continue;
-            }
-            let model = config.model(name)?.clone();
-            match provider_for(&config, &model) {
-                Ok(provider) => {
-                    let settings = crate::inference::resolve(&config, &model, &ReasoningChoice::default());
-                    role_models.insert(role.clone(), RoleModel { name: name.clone(), model, provider, settings });
-                }
-                // The session model serves the role. The user sees why.
-                Err(error) => role_notes.push(format!("roles.{role} names {name}, which cannot start ({error}); the {role} uses {model_name}")),
-            }
-        }
-        let protected = protection(&ctx, &config);
+        let assembly = crate::prompt::assemble(&config, &ctx, model_name, &model, crate::guidance::Role::Author, None);
+        let system = assembly.text();
+        let protected = protection(&ctx);
         let mut policy = Policy::new(config.mode, config.allow_commands.clone());
         policy.groups = config.allow_groups.clone();
         policy.deny_read = config.deny_read.clone();
@@ -293,7 +222,6 @@ impl Agent {
         policy.allow_paths = config.allow_paths.clone();
         policy.allow_sites = config.allow_sites.clone();
         policy.allow_actions = config.allow_actions.clone();
-        policy.confirm_repairs = config.confirm_repairs;
         let mut notes = vec![format!("Session note: the permission mode is {}. {}", config.mode.as_str(), mode_text(config.mode, config.harness.spec_first))];
         if config.harness.session_context {
             if let Some(facts) = crate::card::session_facts(&ctx.root) {
@@ -301,8 +229,8 @@ impl Agent {
             }
         }
         let reasoning = ReasoningChoice::default();
-        let mut settings = crate::inference::resolve(&config, &model, &reasoning);
-        settings.warnings.extend(role_notes);
+        let settings = crate::inference::resolve(&config, &model, &reasoning);
+        let repository = crate::history::repository(&ctx.root);
         let mut agent = Agent {
             provider,
             model_name: model_name.to_string(),
@@ -322,11 +250,8 @@ impl Agent {
             steer: Arc::default(),
             live: Arc::default(),
             published: Arc::default(),
-            spec_only: false,
             workflow: crate::workflow::Workflow::default(),
-            implementation_system,
-            role_models,
-            assemblies,
+            assembly,
             inspector: Default::default(),
             memory: Default::default(),
             renew_requested: false,
@@ -335,32 +260,17 @@ impl Agent {
             spec: specification::SpecState::new(protected),
             understanding: understand::Understanding::default(),
             reliability: dispatch::Reliability::default(),
+            history: history::RoundHistory { repository, ..Default::default() },
             turn: turn::TurnState::new(notes),
             knowledge: knowledge::Knowledge::default(),
             renewal: renewal::RenewalState::default(),
         };
-        // The prompts know the tools of each context.
-        agent.rebuild_prompts();
+        // The prompt knows the tools of the agent.
+        agent.rebuild_prompt();
         Ok(agent)
     }
 
     fn save(&mut self, entry: Entry) {
-        // The implementation context is not a part of the conversation
-        // with the user. Its entries are events, so that a resume never
-        // loads them into that conversation.
-        let entry = match entry {
-            Entry::Message { .. } | Entry::Result { .. } | Entry::Compaction { .. } | Entry::Renewal { .. } if self.workflow.implementing() => {
-                let mut detail = serde_json::to_value(&entry).unwrap_or(Value::Null);
-                // piton: Chat.sessions
-                // The messages and the results are in the file already, and
-                // a snapshot for each compaction makes the file very large.
-                if let Some(detail) = detail.as_object_mut() {
-                    detail.remove("snapshot");
-                }
-                Entry::Event { at: crate::session::now(), kind: "implementation".into(), detail }
-            }
-            entry => entry,
-        };
         if let Some(writer) = &mut self.session {
             if let Err(error) = writer.write(&entry) {
                 eprintln!("piton chat: {error}");
@@ -387,22 +297,16 @@ fn mode_text(mode: Mode, spec_first: bool) -> String {
         Mode::Full => "You can edit files and run commands without approval.",
     };
     if spec_first {
-        format!("In this context you change only .pi specification sources; the mode applies to the implementation. {text}")
+        "You change only .pi specification sources, in each mode but read-only. The mode also decides about the web and other actions that need approval.".to_string()
     } else {
         text.to_string()
     }
 }
 
-/// The paths that the roles must not change or read, in a project with a
-/// specification.
-fn protection(ctx: &ToolContext, config: &Config) -> Option<crate::workflow::Protected> {
+/// The paths of the specification, in a project with one.
+fn protection(ctx: &ToolContext) -> Option<crate::workflow::Protected> {
     let tools = ctx.piton.as_ref()?;
-    let mut protected = crate::workflow::Protected::new(&ctx.root, &tools.workspace.project().0.source_root);
-    protected.hidden.push(crate::workflow::real(&crate::session::data_dir()));
-    if let Some(log) = &config.log_requests {
-        protected.hidden.push(crate::workflow::real(log));
-    }
-    Some(protected)
+    Some(crate::workflow::Protected::new(&ctx.root, &tools.workspace.project().0.source_root))
 }
 
 /// Makes the provider of a model. The key comes from the environment
@@ -453,7 +357,6 @@ pub fn provider_for(config: &Config, model: &ModelConfig) -> Result<Arc<dyn Prov
     }
 }
 
-// piton: ExecutionReliability.checks
 /// True when a later success of the same call resolves a failed command.
 pub(crate) fn resolves(failure: &crate::context::ResultInfo, later: &crate::context::ResultInfo) -> bool {
     let number = |rid: &str| rid.trim_start_matches('r').parse::<u64>().unwrap_or(0);

@@ -21,7 +21,7 @@ export domain-guidance InterfaceDesign:
         and fix relationships before adding a new visual language. Judge every
         decision at real size with real content and the application chrome, and
         when a screen feels cluttered, remove before you add.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [redesign, restyle, rebrand, typography, spacing, cluttered, cramped, aesthetic, aesthetics, ugly, mockup, styling, polished, professional, beautiful, look professional, visual design]
     see: [@{VisualSpecification}, @{ScreenPurpose}, @{CompositionPatterns}, @{RedesignExisting}, @{VisualDirection}, @{VisualHierarchy}, @{GroupingAndClutter}, @{GeneratedUiFailures}]
     approach:
@@ -36,9 +36,7 @@ export domain-guidance InterfaceDesign:
 
         The specification has the character, the theme and the screens. Use its
         values. The implementer makes the craft decisions below that level and
-        reports a value that does not work on the real screen. The reviewer
-        compares rendered evidence with the specification, and says which visual
-        claims rest on source alone.
+        reports a value that does not work on the real screen.
     author:
         Decide for each screen who uses it, the one task that it serves, and
         what stays in view. Write what a person sees first and second. For an
@@ -60,7 +58,7 @@ export practice ScreenPurpose:
         stay visible. Do not send a questionnaire; ask only when the answer
         would change the composition. Put compared values on a shared edge in
         the same units, and favour stable placement and density for daily users.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [wireframe, persona, personas]
     see: [@{CompositionPatterns}, @{VisualHierarchy}]
     questions:
@@ -102,9 +100,6 @@ export practice ScreenPurpose:
     implementer:
         Rank the regions of the screen by these answers before you choose sizes
         or colours.
-    reviewer:
-        Check that the first read of the rendered screen serves the primary
-        task.
     author:
         Derive the answers from the request and the data. Ask only when an
         answer would change the whole screen.
@@ -136,7 +131,7 @@ export practice CompositionPatterns:
         three items, a wizard hides choices users must compare, and a hero does
         not belong above a work surface. The region of the primary task must be
         the largest or the first read.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [workstation, onboarding, wizard, landing, backoffice]
     see: [@{ScreenPurpose}, @{DenseVsExpressive}]
     patterns:
@@ -211,7 +206,7 @@ export practice RedesignExisting:
         terms, because moving them costs every returning user. Extract
         relationships from references instead of copying layouts, and check the
         licence of every font, icon set and image.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [redesign, restyle, rebrand, revamp, facelift, modernize]
     see: [@{VisualDirection}, @{GroupingAndClutter}]
     audit:
@@ -242,9 +237,6 @@ export practice RedesignExisting:
         and say so.
     implementer:
         Migrate tokens in steps and keep each screen working between steps.
-    reviewer:
-        Compare the same screens with the same data before and after, and walk
-        the frequent tasks by their old paths.
     author:
         Write two things apart. First what must stay, such as the navigation,
         the places of frequent controls, shortcuts, terms and the traits that
@@ -270,7 +262,7 @@ export practice VisualDirection:
         figures. When the user gives no direction, derive it from the purpose,
         state it in one sentence and build it instead of offering a list of
         styles.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [vibe, moodboard, playful, minimalist, elegant, sleek, personality]
     see: [@{DenseVsExpressive}, @{RedesignExisting}]
     adjectives:
@@ -324,7 +316,7 @@ export practice DenseVsExpressive:
         typography carry the structure. Render in greyscale or replace the
         accent with grey, and if hierarchy, selection or status collapse, fix
         the structure before using colour for brand.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [dense, density, expressive, compact]
     see: [@{CompositionPatterns}, @{VisualDirection}]
     difference:

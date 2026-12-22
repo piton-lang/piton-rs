@@ -13,7 +13,6 @@ use std::time::Instant;
 use ratatui::text::Line;
 use serde_json::Value;
 
-use piton_chat_core::agent::{HandoffResult, HandoffScope};
 use piton_chat_core::tools::ToolOutput;
 use piton_source::edit::FileChange;
 
@@ -85,8 +84,6 @@ pub enum Body {
     User { text: String, steered: bool },
     Assistant { text: String, thinking: String, streaming: bool, think_started: Option<Instant>, think_ms: Option<u64> },
     Tools(Vec<Tool>),
-    Handoff { scope: HandoffScope, result: Option<HandoffResult>, started: Instant, ms: Option<u64> },
-    Outcome(HandoffResult),
     Notice { text: String, level: Level },
     Summary(String),
     Markdown(String),
@@ -107,8 +104,6 @@ pub fn explores(name: &str) -> bool {
 pub struct Entry {
     pub body: Body,
     pub expanded: bool,
-    /// The entry belongs to the work of the implementer.
-    pub implementer: bool,
     /// A blank line before the entry.
     pub gap: bool,
     version: u64,
@@ -123,7 +118,6 @@ impl Entry {
         match &self.body {
             Body::Tools(tools) => tools.iter().any(|t| t.state.live()),
             Body::Assistant { streaming, think_started, think_ms, .. } => *streaming && think_started.is_some() && think_ms.is_none(),
-            Body::Handoff { result, .. } => result.is_none(),
             Body::Tests(run) => run.live(),
             _ => false,
         }
@@ -162,20 +156,6 @@ impl Entry {
                 })
                 .collect::<Vec<_>>()
                 .join("\n\n"),
-            Body::Handoff { scope, result, .. } => {
-                let mut s = format!("Handoff ({}): {}\n", scope.kind, scope.summary);
-                for (key, change) in &scope.changed {
-                    s.push_str(&format!("changed {change}: {key}\n"));
-                }
-                for key in &scope.affected {
-                    s.push_str(&format!("affected: {key}\n"));
-                }
-                if let Some(result) = result {
-                    s.push_str(&format!("status: {}\n", result.status));
-                }
-                s
-            }
-            Body::Outcome(result) => result.status.clone(),
             Body::Tests(run) => run.text(),
             Body::Lines(lines) => lines.iter().map(plain).collect::<Vec<_>>().join("\n"),
         }
@@ -246,8 +226,8 @@ impl Transcript {
         *self = Transcript { follow: true, expand_all: self.expand_all, ..Default::default() };
     }
 
-    pub fn push(&mut self, mut body: Body, implementer: bool) -> usize {
-        // piton: Chat.interface.composer
+    pub fn push(&mut self, mut body: Body) -> usize {
+        // piton: ChatInterface.composer
         // A tab or a control character in a message or a notice must not
         // break the screen.
         if let Body::User { text, .. } | Body::Notice { text, .. } | Body::Markdown(text) | Body::Summary(text) = &mut body {
@@ -255,17 +235,15 @@ impl Transcript {
                 *text = clean;
             }
         }
-        // Related lines stay together: calls in a row, notices after calls,
-        // and the work of the implementer under its handoff.
+        // Related lines stay together: calls in a row, and notices after
+        // calls.
         let gap = match (self.entries.last(), &body) {
             (None, _) => false,
             (_, Body::User { .. }) => true,
-            (Some(_), Body::Outcome(_)) => false,
-            (Some(previous), _) if implementer && !previous.implementer => false,
             (Some(previous), Body::Tools(_) | Body::Notice { .. }) => !matches!(previous.body, Body::Tools(_) | Body::Notice { .. }),
             _ => true,
         };
-        self.entries.push(Entry { body, expanded: false, implementer, gap, version: 0, cache: None, stable: None });
+        self.entries.push(Entry { body, expanded: false, gap, version: 0, cache: None, stable: None });
         self.entries.len() - 1
     }
 
@@ -288,13 +266,13 @@ impl Transcript {
 
     /// Adds a tool call: to the group of reads before it, or as an entry
     /// of its own.
-    pub fn add_tool(&mut self, tool: Tool, implementer: bool) {
+    pub fn add_tool(&mut self, tool: Tool) {
         let id = tool.id.clone();
         let groups = explores(&tool.name);
         if let Some(index) = self.entries.len().checked_sub(1) {
             let entry = &mut self.entries[index];
             if let Body::Tools(tools) = &mut entry.body {
-                if groups && entry.implementer == implementer && tools.iter().all(|t| explores(&t.name)) {
+                if groups && tools.iter().all(|t| explores(&t.name)) {
                     tools.push(tool);
                     self.tools.insert(id, (index, tools.len() - 1));
                     self.touch(index);
@@ -302,7 +280,7 @@ impl Transcript {
                 }
             }
         }
-        let index = self.push(Body::Tools(vec![tool]), implementer);
+        let index = self.push(Body::Tools(vec![tool]));
         self.tools.insert(id, (index, 0));
     }
 
@@ -341,11 +319,6 @@ impl Transcript {
                     }
                     changed = true;
                 }
-                Body::Handoff { result, ms, started, .. } if result.is_none() => {
-                    *ms = Some(started.elapsed().as_millis() as u64);
-                    *result = Some(HandoffResult { status: "stopped".into(), failed: true, ..Default::default() });
-                    changed = true;
-                }
                 _ => {}
             }
             if changed {
@@ -374,7 +347,7 @@ impl Transcript {
             let cut = super::markdown::stable_prefix(text);
             let reuse = matches!(&entry.stable, Some((bytes, w, _)) if *bytes == cut && *w == width);
             if !reuse {
-                let lines = super::markdown::render(&text[..cut], entries::content_width(ctx, entry), ctx.theme);
+                let lines = super::markdown::render(&text[..cut], width.max(10), ctx.theme);
                 entry.stable = Some((cut, width, lines));
             }
             entries::render(entry, expanded, ctx, entry.stable.as_ref().map(|(b, _, l)| (*b, l.as_slice())))
@@ -409,10 +382,10 @@ impl Transcript {
     }
 
     /// Adds a piece of the answer, in a new entry when none streams.
-    pub fn add_text(&mut self, piece: &str, implementer: bool) {
+    pub fn add_text(&mut self, piece: &str) {
         let index = match self.streaming_assistant() {
             Some(index) => index,
-            None => self.push(Body::Assistant { text: String::new(), thinking: String::new(), streaming: true, think_started: None, think_ms: None }, implementer),
+            None => self.push(Body::Assistant { text: String::new(), thinking: String::new(), streaming: true, think_started: None, think_ms: None }),
         };
         if let Body::Assistant { text, think_started, think_ms, .. } = &mut self.entries[index].body {
             if let (Some(start), None) = (think_started, &think_ms) {
@@ -424,10 +397,10 @@ impl Transcript {
     }
 
     /// Adds a piece of the thought, in a new entry when none streams.
-    pub fn add_thinking(&mut self, piece: &str, implementer: bool) {
+    pub fn add_thinking(&mut self, piece: &str) {
         let index = match self.streaming_assistant() {
             Some(index) => index,
-            None => self.push(Body::Assistant { text: String::new(), thinking: String::new(), streaming: true, think_started: Some(Instant::now()), think_ms: None }, implementer),
+            None => self.push(Body::Assistant { text: String::new(), thinking: String::new(), streaming: true, think_started: Some(Instant::now()), think_ms: None }),
         };
         if let Body::Assistant { thinking, think_started, .. } = &mut self.entries[index].body {
             think_started.get_or_insert_with(Instant::now);
@@ -447,9 +420,9 @@ impl Transcript {
     }
 
     /// A call starts with its whole input.
-    pub fn tool_running(&mut self, id: String, name: String, input: Value, implementer: bool) {
+    pub fn tool_running(&mut self, id: String, name: String, input: Value) {
         if self.tool_mut(&id).is_none() {
-            self.add_tool(Tool::new(id.clone(), name, input.clone(), ToolState::Running), implementer);
+            self.add_tool(Tool::new(id.clone(), name, input.clone(), ToolState::Running));
         }
         if let Some((index, tool)) = self.tool_mut(&id) {
             tool.input = input;
@@ -497,7 +470,7 @@ impl Transcript {
         }
     }
 
-    // piton: Chat.specificationFirst.formatting
+    // piton: AuthoringWorkflow.formatting
     /// The last edit of each file gets the formatted text, so that /undo
     /// accepts it.
     pub fn formatted(&mut self, files: Vec<FileChange>) {
@@ -507,17 +480,6 @@ impl Transcript {
             if let Some(change) = last.filter(|c| c.after_revision == file.before_revision) {
                 change.after_revision = file.after_revision;
             }
-        }
-    }
-
-    /// The open handoff ends with its result and its time.
-    pub fn end_handoff(&mut self, result: &HandoffResult) {
-        if let Some(index) = self.entries.iter().rposition(|e| matches!(e.body, Body::Handoff { result: None, .. })) {
-            if let Body::Handoff { result: slot, started, ms, .. } = &mut self.entries[index].body {
-                *ms = Some(started.elapsed().as_millis() as u64);
-                *slot = Some(result.clone());
-            }
-            self.touch(index);
         }
     }
 
@@ -553,7 +515,7 @@ impl Transcript {
         self.clear();
         self.expand_all = expand;
         for entry in entries {
-            let index = self.push(entry.body, entry.implementer);
+            let index = self.push(entry.body);
             self.entries[index].expanded = entry.expanded;
         }
         true
@@ -667,7 +629,7 @@ impl Transcript {
         (below, new.min(below))
     }
 
-    // piton: Chat.interface.conversation
+    // piton: ChatInterface.conversation
     /// Finds the query again in the entries that rendered again, such as
     /// after a resize, an expansion or new output. The current match stays.
     fn refind(&mut self, changed: &[usize]) {
@@ -759,7 +721,7 @@ mod tests {
     fn filled(n: usize) -> Transcript {
         let mut t = Transcript::new();
         for i in 0..n {
-            t.push(Body::Notice { text: format!("line {i}"), level: Level::Info }, false);
+            t.push(Body::Notice { text: format!("line {i}"), level: Level::Info });
         }
         t
     }
@@ -775,7 +737,7 @@ mod tests {
         assert!(!t.follow);
         let top = t.top(10);
         for i in 0..50 {
-            t.push(Body::Notice { text: format!("more {i}"), level: Level::Info }, false);
+            t.push(Body::Notice { text: format!("more {i}"), level: Level::Info });
         }
         t.layout(&ctx(&theme, 40));
         assert_eq!(t.top(10), top, "the view stays where the user put it");
@@ -790,7 +752,7 @@ mod tests {
         let theme = Theme::plain();
         let mut t = Transcript::new();
         for i in 0..40 {
-            t.push(Body::Markdown(format!("paragraph {i} with words that wrap when the width is small enough to wrap them")), false);
+            t.push(Body::Markdown(format!("paragraph {i} with words that wrap when the width is small enough to wrap them")));
         }
         t.layout(&ctx(&theme, 100));
         t.scroll(-40, 10);
@@ -800,7 +762,7 @@ mod tests {
         assert_eq!(entry, after);
     }
 
-    // piton: Chat.interface.conversation
+    // piton: ChatInterface.conversation
     #[test]
     fn search_matches_follow_new_output_and_expansion() {
         let theme = Theme::plain();
@@ -812,7 +774,7 @@ mod tests {
         t.search.as_mut().unwrap().current = 1;
         let current = t.search.as_ref().unwrap().matches[1];
         // New output after the search shows as a match without a new query.
-        t.push(Body::Notice { text: "line 3".into(), level: Level::Info }, false);
+        t.push(Body::Notice { text: "line 3".into(), level: Level::Info });
         t.layout(&ctx(&theme, 40));
         let search = t.search.as_ref().unwrap();
         assert_eq!(search.matches.len(), 4);
@@ -842,10 +804,10 @@ mod tests {
             content: String::new(),
             changes: vec![],
         };
-        t.add_tool(tool("1", "read"), false);
-        t.add_tool(tool("2", "search"), false);
-        t.add_tool(tool("3", "run"), false);
-        t.add_tool(tool("4", "read"), false);
+        t.add_tool(tool("1", "read"));
+        t.add_tool(tool("2", "search"));
+        t.add_tool(tool("3", "run"));
+        t.add_tool(tool("4", "read"));
         assert_eq!(t.entries.len(), 3);
         assert!(t.tool_mut("2").is_some_and(|(i, _)| i == 0));
         assert!(t.tool_mut("4").is_some_and(|(i, _)| i == 2));
@@ -855,7 +817,7 @@ mod tests {
     fn streaming_answer_renders_its_complete_part_once() {
         let theme = Theme::plain();
         let mut t = Transcript::new();
-        t.push(Body::Assistant { text: "first para\n\nsecond".into(), thinking: String::new(), streaming: true, think_started: None, think_ms: None }, false);
+        t.push(Body::Assistant { text: "first para\n\nsecond".into(), thinking: String::new(), streaming: true, think_started: None, think_ms: None });
         t.layout(&ctx(&theme, 40));
         let texts: Vec<String> = t.lines(0).iter().map(plain).collect();
         assert!(texts.iter().any(|l| l.contains("first para")) && texts.iter().any(|l| l.contains("second")), "{texts:?}");

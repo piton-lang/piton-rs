@@ -173,18 +173,6 @@ impl Conversation {
         self.messages.push(message);
     }
 
-    /// Records a tool result.
-    /// A new, empty conversation whose result ids continue after the ids
-    /// of this one.
-    pub fn successor(&self) -> Conversation {
-        Conversation { next_rid: self.next_rid, ..Conversation::default() }
-    }
-
-    /// Continues the result ids after the ids of another conversation.
-    pub fn continue_ids(&mut self, other: &Conversation) {
-        self.next_rid = self.next_rid.max(other.next_rid);
-    }
-
     pub fn record(&mut self, tool_use_id: &str, tool: &str, summary: &str, content: &str, observed: Vec<(String, String)>) -> Recorded {
         self.next_rid += 1;
         let rid = format!("r{}", self.next_rid);
@@ -373,16 +361,6 @@ impl Conversation {
         self.results.values().filter(|r| r.superseded_by.is_some() && !r.stubbed).map(|r| estimate_tokens(&r.full)).sum()
     }
 
-    /// The index of each message that a person wrote, not a tool result.
-    fn turn_starts(&self) -> Vec<usize> {
-        self.messages
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m.role == Role::User && m.content.iter().any(|b| matches!(b, Block::Text { .. })) && !m.content.iter().any(|b| matches!(b, Block::ToolResult { .. })))
-            .map(|(i, _)| i)
-            .collect()
-    }
-
     fn stub(&mut self, superseded_only: bool, recent_from: usize) -> usize {
         let mut stubbed = 0;
         for (index, message) in self.messages.iter_mut().enumerate() {
@@ -438,17 +416,16 @@ impl Conversation {
 
     /// Compacts the history until its local estimate reaches `target`,
     /// with one estimator before and after. The recent messages that
-    /// `keep_tokens` covers stay as they are, at least `keep_turns` recent
-    /// exchanges, and with `keep_first` the first message, which holds the
-    /// task of an implementation or a review.
+    /// `keep_tokens` covers stay as they are, and at least `keep_turns`
+    /// recent exchanges.
     /// The steps go from the cheapest to the deepest: superseded results,
     /// guidance of earlier requests, large arguments of calls, old large
     /// results, then a summary of the older exchanges. A tool call and its
     /// result always stay together.
     // piton: Chat.context
     #[allow(clippy::too_many_arguments)]
-    pub fn compact(&mut self, fixed: u64, target: u64, keep_tokens: u64, keep_turns: usize, keep_first: bool, reason: &str, rules: HistoryRules) -> CompactionReport {
-        self.compact_steps(fixed, target, keep_tokens, keep_turns, keep_first, reason, rules, true)
+    pub fn compact(&mut self, fixed: u64, target: u64, keep_tokens: u64, keep_turns: usize, reason: &str, rules: HistoryRules) -> CompactionReport {
+        self.compact_steps(fixed, target, keep_tokens, keep_turns, reason, rules, true)
     }
 
     /// A compaction, with the summary step only when `with_summary` is true.
@@ -456,8 +433,7 @@ impl Conversation {
     /// summary, replaces a conversation that they cannot reduce.
     // piton: ContextRenewal.policy
     #[allow(clippy::too_many_arguments)]
-    pub fn compact_steps(&mut self, fixed: u64, target: u64, keep_tokens: u64, keep_turns: usize, keep_first: bool, reason: &str, rules: HistoryRules, with_summary: bool) -> CompactionReport {
-        let first_kept = usize::from(keep_first);
+    pub fn compact_steps(&mut self, fixed: u64, target: u64, keep_tokens: u64, keep_turns: usize, reason: &str, rules: HistoryRules, with_summary: bool) -> CompactionReport {
         let before = self.local_estimate(fixed);
         let recent_from = self.recent_from(keep_tokens, keep_turns);
         let mut report = CompactionReport { reason: reason.to_string(), before_tokens: before, after_tokens: before, stubbed: 0, summarized_messages: 0, elided_calls: 0, guidance_removed: 0, reasoning_shortened: 0, shortfall: None };
@@ -471,7 +447,7 @@ impl Conversation {
         // Step 2: guidance of earlier requests. The summary and guidance_query
         // keep it reachable, and selection gives it again when it is needed.
         if self.local_estimate(fixed) > target {
-            report.guidance_removed = self.drop_guidance(first_kept, recent_from);
+            report.guidance_removed = self.drop_guidance(recent_from);
         }
         // Step 3: large arguments of older calls, such as scripts and the
         // text of written files. The file and recall hold them.
@@ -483,41 +459,20 @@ impl Conversation {
             report.stubbed += self.stub(false, recent_from);
         }
         // Step 5: a summary of the older exchanges. It ends before an
-        // assistant message, so each call keeps its result; the first
-        // message stays and holds the summary.
-        let cut = (first_kept + 1..=recent_from.min(self.messages.len().saturating_sub(1))).rev().find(|i| self.messages[*i].role == Role::Assistant);
+        // assistant message, so each call keeps its result.
+        let cut = (1..=recent_from.min(self.messages.len().saturating_sub(1))).rev().find(|i| self.messages[*i].role == Role::Assistant);
         if with_summary && self.local_estimate(fixed) > target {
             if let Some(cut) = cut {
-                let mut older: Vec<Message> = self.messages.drain(first_kept..cut).collect();
+                let older: Vec<Message> = self.messages.drain(..cut).collect();
                 report.summarized_messages = older.len();
-                // An earlier summary in the first message goes into the new one.
-                let mut earlier = Vec::new();
-                let first = if keep_first { &mut self.messages[0].content } else { &mut Vec::new() };
-                first.retain(|b| match b {
-                    Block::Text { text } if text.starts_with(SUMMARY_START) => {
-                        earlier.push(Block::Text { text: text.clone() });
-                        false
-                    }
-                    _ => true,
-                });
-                if !earlier.is_empty() {
-                    older.insert(0, Message { role: Role::User, content: earlier });
-                }
                 let summary = summarize(&older, &self.results, &self.changed_files);
-                if keep_first {
-                    self.messages[0].content.push(Block::Text { text: summary });
-                } else {
-                    self.messages.insert(0, Message::user(summary));
-                }
+                self.messages.insert(0, Message::user(summary));
             }
         }
         report.after_tokens = self.local_estimate(fixed);
         if report.after_tokens > target {
-            let first = if keep_first { self.messages.first().map(message_tokens).unwrap_or(0) } else { 0 };
-            let recent: u64 = self.messages.iter().skip(recent_from.max(first_kept)).map(message_tokens).sum();
-            report.shortfall = Some(format!(
-                "the rest is protected: the system prompt and tools ~{fixed}, the first message ~{first}, the recent work ~{recent} tokens"
-            ));
+            let recent: u64 = self.messages.iter().skip(recent_from).map(message_tokens).sum();
+            report.shortfall = Some(format!("the rest is protected: the system prompt and tools ~{fixed}, the recent work ~{recent} tokens"));
         }
         self.compactions.push(report.clone());
         report
@@ -545,11 +500,11 @@ impl Conversation {
         (from..len).find(|i| self.messages[*i].role == Role::Assistant).unwrap_or(from)
     }
 
-    /// Removes the guidance blocks of the messages from `from` to `until`.
+    /// Removes the guidance blocks of the messages before `until`.
     /// Returns the count.
-    fn drop_guidance(&mut self, from: usize, until: usize) -> usize {
+    fn drop_guidance(&mut self, until: usize) -> usize {
         let mut removed = 0;
-        for message in self.messages.iter_mut().take(until).skip(from) {
+        for message in self.messages.iter_mut().take(until) {
             let before = message.content.len();
             message.content.retain(|b| !matches!(b, Block::Text { text } if crate::inspect::is_guidance(text)));
             removed += before - message.content.len();
@@ -676,7 +631,7 @@ impl Conversation {
     }
 
     /// The latest result in view of the same tool with the same text.
-    // piton: ProgressAwareness.observation
+    // piton: ContextRenewal.growth
     pub fn same_output(&self, tool: &str, full: &str) -> Option<String> {
         let held: std::collections::BTreeSet<&str> = self
             .messages
@@ -711,11 +666,6 @@ impl Conversation {
     /// The paths that the results of this conversation observed.
     pub fn observed_paths(&self) -> std::collections::BTreeSet<String> {
         self.latest.keys().cloned().collect()
-    }
-
-    /// The text of the last user request.
-    pub fn last_user_text(&self) -> Option<String> {
-        self.turn_starts().last().map(|i| self.messages[*i].user_text())
     }
 
     /// Ends a turn that a cancel or a failure stopped. Each tool call
@@ -899,7 +849,7 @@ mod tests {
         tool_turn(&mut conversation, "c", "src/q.rs", "1", 100);
 
         // Step 1 only: a high target. Unsigned reasoning stays.
-        let report = conversation.compact(0, u64::MAX, 0, 1, false, "test", crate::provider::history_rules("openai"));
+        let report = conversation.compact(0, u64::MAX, 0, 1, "test", crate::provider::history_rules("openai"));
         assert_eq!(report.stubbed, 1);
         assert_eq!(report.summarized_messages, 0);
         let Block::ToolResult { content, .. } = &conversation.messages[2].content[0] else { panic!() };
@@ -909,11 +859,11 @@ mod tests {
         assert!(conversation.messages.iter().any(|m| m.content.iter().any(|b| matches!(b, Block::Thinking { signature: None, .. }))));
 
         // Step 2: a low target summarizes the first turn.
-        let report = conversation.compact(0, 1, 0, 1, true, "test", crate::provider::history_rules("anthropic"));
-        assert_eq!(report.summarized_messages, 6);
+        let report = conversation.compact(0, 1, 0, 1, "test", crate::provider::history_rules("anthropic"));
+        assert_eq!(report.summarized_messages, 7);
         let first = conversation.messages[0].joined("\n");
-        // The first message stays as it was, and holds the summary.
-        assert!(first.starts_with("Fix the parser."), "{first}");
+        // The summary holds the first request.
+        assert!(first.contains("Fix the parser."), "{first}");
         assert!(first.contains("Assistant said: Done: I fixed it."));
         assert!(first.contains("Tools: r2 read src/p.rs"), "{first}");
         assert!(first.contains("Now add a test."));

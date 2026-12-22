@@ -11,7 +11,7 @@ export practice MagicCap:
         Show a place, not a list. Draw a desk with a telephone, a card file, a
         notebook and letters, and let a touch on an object open it. Keep a fixed
         row of tools at the bottom.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [magic cap, general magic, sony magic link]
     structure:
         - The top bar has the name of the place at the left, the date at the

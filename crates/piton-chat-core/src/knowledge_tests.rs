@@ -36,7 +36,6 @@ pub(crate) fn empty_project(name: &str) -> PathBuf {
 pub(crate) async fn author_request(name: &str, root: &PathBuf, text: &str, mut steps: Vec<Step>) -> Vec<crate::provider::Request> {
     steps.push(Mock::text("Noted."));
     let (mut agent, mock) = spec_agent(root, steps);
-    agent.config.harness.review.mode = Some(crate::review::Mode::Off);
     let _ = run(&mut agent, text, Answer::Once).await;
     let requests = mock.requests.lock().unwrap().clone();
     dump_requests(name, &agent, &requests);
@@ -60,8 +59,6 @@ pub(crate) fn cases(prefix: &str) -> Vec<Case> {
         text: "Build a polished desktop vector drawing application in Rust using egui and eframe.",
         steps: vec![
             Mock::tool("a1", "edit", json!({"changes": [{"op": "write", "path": "spec/app.pi", "content": VECTOR_SPEC}]})),
-            Mock::tool("a2", "begin_implementation", json!({})),
-            Mock::text("I start with the document model."),
         ],
         root,
     });
@@ -86,11 +83,6 @@ pub(crate) fn cases(prefix: &str) -> Vec<Case> {
     let root = rust_project(&format!("{prefix}case-f"));
     install_guidance(&root, PACKAGES);
     out.push(Case { name: "case-f", text: "Change the label from Save to Save document.", steps: vec![], root });
-    // G: an existing specification; the user says only "Build it."
-    let root = empty_project(&format!("{prefix}case-g"));
-    install_guidance(&root, PACKAGES);
-    std::fs::write(root.join("spec/app.pi"), VECTOR_SPEC).unwrap();
-    out.push(Case { name: "case-g", text: "Build it.", steps: vec![Mock::tool("g1", "begin_implementation", json!({"outstanding": ["all"]})), Mock::text("Starting.")], root });
     // I: the packages exist in the collection, but none is installed.
     let root = empty_project(&format!("{prefix}case-i"));
     out.push(Case { name: "case-i", text: "Build a terminal dashboard in Rust with ratatui that shows the CPU load.", steps: vec![], root });
@@ -165,8 +157,6 @@ pub(crate) fn delivered(request: &crate::provider::Request) -> Delivery {
 pub(crate) fn role_of(request: &crate::provider::Request) -> &'static str {
     if request.system.contains("Your role: the implementer") {
         "implementer"
-    } else if request.system.contains("Your role: the independent reviewer") {
-        "reviewer"
     } else {
         "author"
     }
@@ -219,9 +209,13 @@ async fn realistic_requests_receive_each_discipline() {
     // exist yet.
     let a = get("case-a", "author");
     assert!(has(a, &["Egui", "DesktopUi", "VisualHierarchy", "Graphics", "DrawingApplication", "AuthoritativeState", "CommandsAndMenus"]).is_empty(), "{:?}", a.entries);
-    let ai = get("case-a", "implementer");
-    assert!(has(ai, &["Rust", "RustErrors", "Egui", "EguiIds", "EguiFrameCost", "DesktopUi", "VisualHierarchy", "KeyboardFocus", "ImplementationArchitecture", "AuthoritativeState", "Graphics", "GraphicsVerification", "RuntimePerformance", "InterfaceVerification"]).is_empty(), "{:?}", ai.entries);
-    assert!(ai.tokens <= 20_000 && ai.tokens >= 8_000, "{}", ai.tokens);
+    // Conventional coding: the same request gets the knowledge of the code.
+    let root = rust_project("cover-coding");
+    install_guidance(&root, PACKAGES);
+    let (mut agent, mock) = crate::tests::agent(&root, crate::permissions::Mode::Full, vec![Mock::text("Noted.")]);
+    let _ = run(&mut agent, "Build a polished desktop vector drawing application in Rust using egui and eframe.", Answer::Once).await;
+    let ai = delivered(&mock.requests.lock().unwrap()[0]);
+    assert!(has(&ai, &["Rust", "Egui", "DesktopUi", "VisualHierarchy", "Graphics"]).is_empty(), "{:?}", ai.entries);
     // piton: GuidancePackages.activation
     // Bundled packages are activated, not reported as missing.
     assert!(ai.unavailable.is_empty(), "{:?}", ai.unavailable);
@@ -234,9 +228,6 @@ async fn realistic_requests_receive_each_discipline() {
     // The speed of a build is no matter of the specification, so the author
     // gets none of it.
     assert!(lacks(c, &["BuildPerformance", "RustBuild", "TargetDirectory"]).is_empty(), "{:?}", c.entries);
-    if let Some(ci) = by_case.get(&("case-c".to_string(), "implementer".to_string())) {
-        assert!(has(ci, &["RustBuild"]).is_empty(), "{:?}", ci.entries);
-    }
     assert!(lacks(c, &["VisualHierarchy", "InterfaceDesign", "GroupingAndClutter"]).is_empty(), "{:?}", c.entries);
     // D: an interaction defect.
     let d = get("case-d", "author");
@@ -247,9 +238,6 @@ async fn realistic_requests_receive_each_discipline() {
     // F: a trivial change gets no curriculum.
     let f = get("case-f", "author");
     assert!(f.tokens < 700 && lacks(f, &["Rust", "Egui", "InterfaceDesign", "ImplementationArchitecture", "RuntimePerformance"]).is_empty(), "{} {:?}", f.tokens, f.entries);
-    // G: "Build it." The implementer selects from the specification.
-    let g = get("case-g", "implementer");
-    assert!(has(g, &["Rust", "Egui", "DesktopUi", "VisualHierarchy", "AuthoritativeState", "Graphics"]).is_empty(), "{:?}", g.entries);
     // I: a bundled package that the project did not tether is activated
     // for the task, not missed.
     // piton: GuidancePackages.activation
@@ -360,35 +348,29 @@ fn relations_name_existing_guidance() {
 }
 
 // piton: InstructionLibrary.placement
-/// Case H: the knowledge follows the activity of the implementation, from
+/// Case H: the knowledge follows the activity of conventional coding, from
 /// the data model to the interface to a compiler error, once each, with no
 /// model call for selection.
 #[tokio::test]
 async fn knowledge_follows_the_activity() {
     let root = rust_project("case-h");
     install_guidance(&root, PACKAGES);
-    let spec = "export anchor Notes:\n    description: A Rust program that keeps notes.\n";
     // piton: InstructionLibrary.placement
     // The events select: the files that the agent opens and writes and the
     // diagnostics of a failed build. The prose of the agent alone selects
     // nothing.
     let steps = vec![
-        Mock::tool("a1", "edit", json!({"changes": [{"op": "write", "path": "spec/notes.pi", "content": spec}]})),
-        Mock::tool("a2", "begin_implementation", json!({})),
         Mock::say("Next the cluttered visual hierarchy and the source of truth.", "i0", "run", json!({"command": "true"})),
         Mock::say("Next the drawing.", "i1", "edit", json!({"changes": [{"op": "write", "path": "src/renderer.rs", "content": "pub struct Renderer;\n"}]})),
         Mock::say("Next the list.", "i2", "edit", json!({"changes": [{"op": "write", "path": "src/editable_rows.rs", "content": "pub fn rows() {}\n"}]})),
         Mock::say("I build it.", "i3", "run", json!({"command": "echo 'error[E0502]: cannot borrow `doc` as mutable because it is also borrowed as immutable' >&2; exit 101"})),
         Mock::text("The borrow is fixed."),
-        Mock::text("Reported."),
     ];
-    let (mut agent, mock) = crate::tests::spec_agent(&root, steps);
-    agent.config.harness.review.mode = Some(crate::review::Mode::Off);
+    let (mut agent, mock) = crate::tests::agent(&root, crate::permissions::Mode::Full, steps);
     let _ = run(&mut agent, "Make the notes program", Answer::Once).await;
     let requests = mock.requests.lock().unwrap().clone();
     dump_requests("case-h", &agent, &requests);
-    let implementer: Vec<&crate::provider::Request> = requests.iter().filter(|r| role_of(r) == "implementer").collect();
-    assert!(implementer.len() >= 5, "{}", implementer.len());
+    assert_eq!(requests.len(), 5);
     // The activity block of each step, in the last message of the request.
     let block = |r: &crate::provider::Request| -> String {
         r.messages.last().unwrap().content.iter().filter_map(|b| match b {
@@ -396,7 +378,7 @@ async fn knowledge_follows_the_activity() {
             _ => None,
         }).collect::<Vec<_>>().join("\n")
     };
-    let steps: Vec<String> = implementer.iter().skip(1).map(|r| block(r)).collect();
+    let steps: Vec<String> = requests.iter().skip(1).map(|r| block(r)).collect();
     for (i, s) in steps.iter().enumerate() {
         let names: Vec<&str> = s.lines().filter_map(|l| l.strip_prefix("## ")).collect();
         eprintln!("step {}: {names:?}", i + 1);
@@ -408,32 +390,3 @@ async fn knowledge_follows_the_activity() {
     assert!(steps[3].contains("## Borrow Diagnosis"), "the compiler error: {}", steps[3]);
     assert!(agent.ledger.by_role().iter().all(|(r, _)| r != "guidance selection"), "activity never calls a model");
 }
-
-// piton: InstructionLibrary.placement
-/// The reviewer of a graphical application gets visual and interaction
-/// review knowledge, also when the build passed.
-#[tokio::test]
-async fn a_graphical_review_gets_visual_review_knowledge() {
-    let root = rust_project("case-review");
-    install_guidance(&root, PACKAGES);
-    let steps = vec![
-        Mock::tool("a1", "set_execution_brief", json!({"review": "always"})),
-        Mock::tool("a2", "edit", json!({"changes": [{"op": "write", "path": "spec/app.pi", "content": VECTOR_SPEC}]})),
-        Mock::tool("a3", "begin_implementation", json!({})),
-        Mock::tool("i1", "edit", json!({"changes": [{"op": "write", "path": "src/canvas.rs", "content": "// piton: VectorEditor.Canvas\npub fn canvas() {}\n"}]})),
-        Mock::tool("i2", "run", json!({"command": "true"})),
-        Mock::text("Done."),
-        Mock::tool("r1", "submit_review", json!({"summary": "Fine.", "findings": []})),
-        Mock::text("Reported."),
-    ];
-    let (mut agent, mock) = crate::tests::spec_agent(&root, steps);
-    let _ = run(&mut agent, "Build the editor", Answer::Once).await;
-    let requests = mock.requests.lock().unwrap().clone();
-    dump_requests("case-review", &agent, &requests);
-    let reviewer = requests.iter().find(|r| role_of(r) == "reviewer").expect("a review ran");
-    let d = delivered(reviewer);
-    eprintln!("reviewer: ~{} tokens, {:?}", d.tokens, d.entries);
-    assert!(has(&d, &["InterfaceReview", "VisualReview"]).is_empty(), "{:?}", d.entries);
-    assert!(d.entries.iter().any(|e| ["Keyboard Focus", "Commands And Menus", "State Catalogue"].contains(&e.as_str())), "interaction: {:?}", d.entries);
-}
-

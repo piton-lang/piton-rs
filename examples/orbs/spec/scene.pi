@@ -30,4 +30,6 @@ export anchor OpeningScene:
         - Orbs drift at {Motion.driftPixelsPerSecond} pixels per second and stay
             inside the window.
     buttons: The primary button has the colour {Palette.blue}.
-    implementation: src/main.rs, build.rs
+    implementation:
+        - src/main.rs
+        - build.rs

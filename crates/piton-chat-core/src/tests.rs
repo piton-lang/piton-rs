@@ -19,6 +19,9 @@ pub(crate) fn project(name: &str) -> PathBuf {
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::write(root.join("src/lib.rs"), "pub fn answer() -> u32 {\n    41\n}\n").unwrap();
     std::fs::write(root.join("src/other.rs"), "pub fn other() {}\n").unwrap();
+    // piton: ImplementationLifecycle.state
+    // Piton Chat works in a git repository.
+    crate::history::tests::repository_at(&root);
     root.canonicalize().unwrap()
 }
 
@@ -29,7 +32,6 @@ pub(crate) fn agent(root: &PathBuf, mode: Mode, steps: Vec<Step>) -> (Agent, Arc
     config.harness.guidance.selection = Some("deterministic".into());
     config.harness.spec_first = false;
     config.harness.brief = false;
-    config.harness.strategies = false;
     let mock = Arc::new(Mock::new(steps));
     let ctx = Arc::new(crate::setup::tool_context(root, &config));
     let agent = Agent::new(mock.clone(), "opus", config, ctx).unwrap();
@@ -345,7 +347,7 @@ async fn a_mode_answer_applies_at_once() {
     assert!(!last.1, "full mode runs the command: {last:?}");
 }
 
-// piton: Chat.specificationFirst
+// piton: AuthoringWorkflow
 /// Writes the offline runner of checks: `sh <runner> test -f src/x.rs` is a
 /// test, and `sh <runner> build <command>` is a build.
 pub(crate) fn check_runner() {
@@ -408,119 +410,52 @@ pub(crate) fn tool_names(request: &crate::provider::Request) -> Vec<String> {
     request.tools.iter().map(|t| t.name.clone()).collect()
 }
 
+// piton: AuthoringWorkflow
+/// The author changes the specification and nothing else: code is refused,
+/// a command is no tool of it, and the new declaration is outstanding.
 #[tokio::test]
-async fn specification_drives_a_separate_implementation() {
+async fn the_author_changes_only_the_specification() {
     let root = spec_project("spec-driven");
     let task = json!({"changes": [{"op": "write", "path": "spec/tasks.pi", "content": "export anchor Task:\n    description: A task has one of three priorities, low, normal and high.\n"}]});
     let code = json!({"changes": [{"op": "write", "path": "src/priority.rs", "content": "pub enum Priority { Low, Normal, High }\n"}]});
     let steps = vec![
-        Mock::tool("s1", "edit", code.clone()),
+        Mock::tool("s1", "edit", code),
         Mock::tool("s2", "run", json!({"command": "echo x > src/sneak.rs"})),
-        Mock::tool("s3", "begin_implementation", json!({})),
-        Mock::tool("s4", "edit", task.clone()),
-        Mock::tool("s5", "begin_implementation", json!({})),
-        // The implementation context.
-        Mock::tool("i0", "read", json!({"path": crate::session::data_dir().join("x.jsonl").to_string_lossy()})),
-        Mock::tool("i1", "edit", json!({"changes": [{"op": "write", "path": "spec/more.pi", "content": "export anchor More:\n    description: x\n"}]})),
-        Mock::tool("i2", "edit", code.clone()),
-        Mock::tool("i3", "run", json!({"command": "sh /tmp/piton-check-runner.sh test -f src/priority.rs"})),
-        Mock::done("Implemented the priorities."),
-        // Back in the specification context.
-        Mock::text("The priorities are implemented and checked."),
+        Mock::tool("s3", "edit", task),
+        Mock::text("The priorities are in the specification."),
     ];
     let (mut agent, mock) = spec_agent(&root, steps);
-    let (end, events) = run(&mut agent, "add task priorities please", Answer::Once).await;
+    let (end, _) = run(&mut agent, "add task priorities please", Answer::Once).await;
     assert_eq!(end, TurnEnd::Done);
     let found = results(&agent);
-    let text = |i: usize| found[i].0.as_str();
-    assert_eq!(found.len(), 5, "the implementation results are not in the conversation with the user: {found:?}");
-    assert!(found[0].1 && text(0).contains("changes only .pi specification sources"), "{}", text(0));
-    assert!(found[1].1 && text(1).contains("not a tool of the specification context"), "{}", text(1));
-    assert!(!root.join("src/sneak.rs").exists());
-    assert!(found[2].1 && text(2).contains("nothing is outstanding"), "{}", text(2));
-    assert!(!found[3].1 && text(3).contains("the whole specification has no errors"), "{}", text(3));
-    assert!(!found[4].1 && text(4).contains("Status: implemented") && text(4).contains("src/priority.rs"), "{}", text(4));
-    assert!(root.join("src/priority.rs").exists() && !root.join("spec/more.pi").exists());
-    let ledger = std::fs::read_to_string(root.join(".piton/chat/ledger.json")).unwrap();
-    assert!(ledger.contains("spec/tasks.pi#Task"), "a completed handoff records the implemented state");
-
+    assert_eq!(found.len(), 3);
+    assert!(found[0].1 && found[0].0.contains("you change only .pi specification sources"), "{}", found[0].0);
+    assert!(found[1].1, "{}", found[1].0);
+    assert!(!found[2].1 && found[2].0.contains("the whole specification has no errors"), "{}", found[2].0);
+    assert!(!root.join("src/sneak.rs").exists() && !root.join("src/priority.rs").exists());
     let requests = mock.requests.lock().unwrap();
-    let first = &requests[0];
-    assert!(!tool_names(first).contains(&"run".to_string()) && tool_names(first).contains(&"begin_implementation".to_string()));
-    assert!(first.system.contains("Your role: the specification author"));
-    let implementation: Vec<&crate::provider::Request> = requests.iter().filter(|r| r.system.contains("Your role: the implementer")).collect();
-    assert_eq!(implementation.len(), 6, "six requests of the implementation context");
-    for request in &implementation {
-        let body = request_text(request);
-        assert!(!body.contains("add task priorities please"), "the implementer never gets the request of the user");
-        assert!(!body.contains("s1") && !body.contains("s4"), "nor the calls of the specification context");
-        assert!(tool_names(request).contains(&"run".to_string()) && !tool_names(request).contains(&"begin_implementation".to_string()));
-    }
-    let task = request_text(implementation[0]);
-    assert!(task.contains("# Implementation task") && task.contains("three priorities, low, normal and high"), "{task}");
-    let first_result = request_text(implementation[1]);
-    assert!(first_result.contains("holds the conversation"), "the implementation cannot read the transcripts: {first_result}");
-    let second = request_text(implementation[2]);
-    assert!(second.contains("belongs to the specification"), "the implementation cannot change the specification: {second}");
-    let after = &requests[requests.len() - 1];
-    assert!(after.system.contains("Your role: the specification author") && request_text(after).contains("add task priorities please"));
-
-    let phases: Vec<String> = events.iter().filter_map(|e| if let AgentEvent::Phase(p) = e { Some(p.clone()) } else { None }).collect();
-    assert_eq!(phases, ["specification", "implementation", "verification", "specification"], "{phases:?}");
-    assert!(events.iter().any(|e| matches!(e, AgentEvent::Status(s) if s.starts_with("implemented"))), "the status comes from the harness: {:?}", events.iter().filter(|e| matches!(e, AgentEvent::Status(_))).collect::<Vec<_>>());
+    assert!(!tool_names(&requests[0]).contains(&"run".to_string()) && requests[0].system.contains("Your role: the specification author"));
+    assert!(requests.len() == 4, "nothing runs after the author");
+    assert!(crate::fixtures::outstanding(&root).contains(&"Task".to_string()));
 }
 
+/// A link into the code and a deletion of the configuration are no way
+/// around the limits of the author.
 #[tokio::test]
-async fn bypasses_and_repairs() {
+async fn the_author_cannot_bypass_its_limits() {
     let root = spec_project("spec-bypass");
-    std::fs::write(root.join("spec/tasks.pi"), "export anchor Task:\n    description: A task has a title.\n").unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(root.join("spec/index.pi"), root.join("src/link.rs")).unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink(root.join("src/lib.rs"), root.join("spec/code.pi")).unwrap();
     let steps = vec![
-        // The specification context: a link into the code, a deletion of the
-        // configuration, and a repair that the user refuses.
         Mock::tool("a1", "edit", json!({"changes": [{"op": "write", "path": "spec/code.pi", "content": "x"}]})),
         Mock::tool("a2", "edit", json!({"changes": [{"op": "delete", "path": "piton.config.pi"}]})),
-        Mock::tool("a3", "repair_implementation", json!({"declarations": ["Task"], "defect": "The title is lost on save."})),
-        Mock::text("The user did not approve."),
+        Mock::text("Refused."),
     ];
     let (mut agent, _) = spec_agent(&root, steps);
-    // A repair asks in ask mode; full mode asks nothing.
-    agent.set_mode(Mode::Ask);
-    let (_, _) = run(&mut agent, "fix the title bug", Answer::Deny).await;
+    let (_, _) = run(&mut agent, "fix the title bug", Answer::Once).await;
     let found = results(&agent);
     assert!(found[0].1 && found[0].0.contains("real location"), "{}", found[0].0);
     assert!(found[1].1 && found[1].0.contains("cannot be deleted") && root.join("piton.config.pi").exists(), "{}", found[1].0);
-    assert!(found[2].1 && found[2].0.contains("approve"), "{}", found[2].0);
-
-    let steps = vec![
-        Mock::tool("b1", "repair_implementation", json!({"declarations": ["Task"], "defect": "The title is lost on save."})),
-        Mock::tool("c1", "edit", json!({"changes": [{"op": "write", "path": "src/link.rs", "content": "x"}]})),
-        Mock::tool("c2", "run", json!({"command": "printf 'export anchor Task:\\n    description: changed by a command.\\n' > spec/tasks.pi"})),
-        Mock::tool("c3", "edit", json!({"changes": [{"op": "write", "path": "src/title.rs", "content": "pub fn keep() {}\n"}]})),
-        Mock::done("done"),
-        Mock::text("Reported."),
-    ];
-    let (mut agent, mock) = spec_agent(&root, steps);
-    let (end, _) = run(&mut agent, "fix the title bug", Answer::Once).await;
-    assert_eq!(end, TurnEnd::Done);
-    let requests = mock.requests.lock().unwrap();
-    let implementation: Vec<&crate::provider::Request> = requests.iter().filter(|r| r.system.contains("Your role: the implementer")).collect();
-    let task = request_text(implementation[0]);
-    assert!(task.contains("Repair the implementation") && task.contains("The title is lost on save.") && !task.contains("fix the title bug"), "{task}");
-    let link = request_text(implementation[1]);
-    assert!(link.contains("belongs to the specification"), "an edit through a link into the specification: {link}");
-    let report = &results(&agent)[0].0;
-    let changed = std::fs::read_to_string(root.join("spec/tasks.pi")).unwrap();
-    if changed.contains("changed by a command") {
-        // Without bubblewrap the command ran; the harness found the change.
-        assert!(report.contains("the specification changed during the work"), "{report}");
-        assert!(!root.join("src/title.rs").exists(), "no edit after the change");
-    } else {
-        assert!(request_text(implementation[2]).contains("Read-only file system"), "bubblewrap keeps the specification read-only");
-    }
 }
 
 #[test]
@@ -570,13 +505,13 @@ fn authoring_examples_compile() {
     assert!(count >= 15 && sources >= 5, "the library has its examples: {count} blocks in {sources} entries");
 }
 
-/// The implementer guidance names the mechanics of the harness, and its
+/// The guidance of conventional coding names the Piton tools, and its
 /// Rust example uses the API that piton-build has.
 #[test]
 fn implementation_guidance_comes_from_the_library() {
     let library = crate::guidance::Library::bundled().unwrap();
-    let core = library.core_text(crate::guidance::Role::Implementer, "role", false);
-    for needed in ["request_specification_change", "improvement", "piton_query"] {
+    let core = library.core_text(crate::guidance::Role::Implementer, "role");
+    for needed in ["piton_query", "landmarks"] {
         assert!(core.contains(needed), "the implementer core names {needed}");
     }
     assert!(library.get("SpecificationData").unwrap().text.contains("piton-build"));
@@ -612,14 +547,12 @@ fn compiles(files: &[(String, String)], index: usize) {
 }
 
 #[tokio::test]
-async fn web_tools_are_in_both_contexts_unless_off() {
+async fn web_tools_are_there_unless_off() {
     let root = spec_project("web-contexts");
     let (agent, _mock) = spec_agent(&root, Vec::new());
-    for context in [crate::workflow::Context::Specification, crate::workflow::Context::Implementation] {
-        let names: Vec<String> = agent.tool_specs_for(context).into_iter().map(|s| s.name).collect();
-        for tool in crate::tools::web::NAMES.iter().chain(&["docs"]) {
-            assert!(names.iter().any(|n| n == tool), "{tool} in the {} context: {names:?}", context.label());
-        }
+    let names: Vec<String> = agent.tool_specs().into_iter().map(|s| s.name).collect();
+    for tool in crate::tools::web::NAMES.iter().chain(&["docs"]) {
+        assert!(names.iter().any(|n| n == tool), "{tool}: {names:?}");
     }
     let mut settings = agent.ctx.web.settings();
     settings.mode = crate::web::Mode::Off;
@@ -888,7 +821,7 @@ fn guidance_is_selected_by_project_and_task() {
     let mut names = Vec::new();
     for (root, task) in [(&graphics, "Implement the refraction of the glass material."), (&service, "Implement the login endpoint.")] {
         let ctx = crate::setup::tool_context(root, &config);
-        let author = crate::prompt::assemble(&config, &ctx, "opus", &model, G::Author, None, None);
+        let author = crate::prompt::assemble(&config, &ctx, "opus", &model, G::Author, None);
         let tokens = crate::usage::estimate_tokens(&author.text());
         // The whole language reference is a part of it.
         assert!(tokens < 6_000, "the author prompt is compact: ~{tokens} tokens");
@@ -896,7 +829,7 @@ fn guidance_is_selected_by_project_and_task() {
         assert!(author.text().contains("guidance_query"), "the author learns how to read more guidance");
         let mut signals = Signals::project(G::Implementer, &ctx, &model.id);
         signals.add_words(task);
-        let implementer = crate::prompt::assemble(&config, &ctx, "opus", &model, G::Implementer, Some(signals), None);
+        let implementer = crate::prompt::assemble(&config, &ctx, "opus", &model, G::Implementer, Some(signals));
         let selected: Vec<(String, String)> = implementer.selection.selected.iter().map(|s| (s.name.clone(), s.reason.clone())).collect();
         eprintln!("{}: {selected:?} dropped {:?}", root.display(), implementer.selection.dropped);
         // piton: InstructionLibrary.selection
@@ -942,142 +875,7 @@ async fn guidance_is_retrieved_on_demand() {
     assert_eq!(*agent.ctx.retrieved.lock().unwrap(), vec!["DataModeling".to_string(), "DrawingApplication.organized".to_string()]);
 }
 
-// piton: ExecutionBrief
-// piton: IndependentReview
-/// The brief of the user reaches the implementer and the reviewer, not the
-/// specification. The reviewer works in a third context without the
-/// conversation or the claims of the implementer, cannot change files, and
-/// its findings go back to the implementer. A finding that comes back
-/// after a correction is a blocker, and the handoff is not acknowledged.
-#[tokio::test]
-async fn brief_and_independent_review() {
-    let root = spec_project("review-cycle");
-    let spec = json!({"changes": [{"op": "write", "path": "spec/greeting.pi", "content": "export anchor Greeting:\n    description: The program greets the user by name, and greets a missing name as stranger.\n"}]});
-    let code = |text: &str| json!({"changes": [{"op": "write", "path": "src/greet.rs", "content": text}]});
-    let finding = json!({"category": "missing", "significance": "high", "declaration": "Greeting.description", "location": "src/greet.rs:1", "condition": "greet is called with an empty name", "explanation": "A missing name is not greeted as stranger.", "evidence": "greet returns format!(\"Hello {name}\") for an empty name.", "correction": "Return Hello stranger for an empty name."});
-    let steps = vec![
-        // The author.
-        Mock::tool("a1", "set_execution_brief", json!({"verification": "skip", "no_commit": true, "review": "always"})),
-        Mock::tool("a2", "edit", spec),
-        Mock::tool("a3", "begin_implementation", json!({})),
-        // The implementer.
-        Mock::tool("i1", "run", json!({"command": "cargo test"})),
-        Mock::tool("i2", "run", json!({"command": "git commit -am greeting"})),
-        Mock::tool("i3", "edit", code("pub fn greet(name: &str) -> String { format!(\"Hello {name}\") }\n")),
-        Mock::done("I am confident that this implementation is perfect."),
-        // The reviewer, round 1.
-        Mock::tool("r1", "edit", code("pub fn greet() {}\n")),
-        Mock::tool("r2", "run", json!({"command": "touch src/created.rs"})),
-        Mock::tool("r3", "submit_review", json!({"summary": "The empty name case is missing.", "findings": [finding.clone()]})),
-        // The implementer corrects nothing that matters.
-        Mock::tool("i4", "edit", code("pub fn greet(name: &str) -> String { format!(\"Hello {name}!\") }\n")),
-        Mock::text("I disagree with the finding."),
-        // The reviewer, round 2: the same finding.
-        Mock::tool("r4", "submit_review", json!({"summary": "The finding stands.", "findings": [finding]})),
-        // The author.
-        Mock::text("Reported."),
-    ];
-    let (mut agent, mock) = spec_agent(&root, steps);
-    agent.config.harness.review.rounds = Some(3);
-    let (end, events) = run(&mut agent, "make it greet people; skip the tests for now and do not commit", Answer::Once).await;
-    assert_eq!(end, TurnEnd::Done);
-    let requests = mock.requests.lock().unwrap().clone();
-    dump_requests("review-cycle", &agent, &requests);
-    let role = |r: &crate::provider::Request, name: &str| r.system.contains(&format!("Your role: {name}"));
-    let author: Vec<_> = requests.iter().filter(|r| role(r, "the specification author")).collect();
-    let implementer: Vec<_> = requests.iter().filter(|r| role(r, "the implementer")).collect();
-    let reviewer: Vec<_> = requests.iter().filter(|r| role(r, "the independent reviewer")).collect();
-    assert_eq!((author.len(), implementer.len(), reviewer.len()), (4, 7, 4), "the three contexts");
-
-    // The brief reaches the implementer and the reviewer, never the specification.
-    for r in &author {
-        assert!(!r.system.contains("# Execution brief"));
-    }
-    for r in implementer.iter().chain(&reviewer) {
-        assert!(r.system.contains("# Execution brief") && r.system.contains("Tests: skipped by request"), "{}", r.system);
-    }
-    let spec_text = std::fs::read_to_string(root.join("spec/greeting.pi")).unwrap();
-    assert!(!spec_text.contains("skip") && !spec_text.contains("commit"));
-    let second = request_text(implementer[1]);
-    assert!(second.contains("skip tests"), "the brief refuses the check: {second}");
-    let third = request_text(implementer[2]);
-    assert!(third.contains("not to commit"), "the brief refuses the commit: {third}");
-
-    // The reviewer gets facts, not the conversation or the claims.
-    for r in &reviewer {
-        let body = request_text(r);
-        assert!(!body.contains("make it greet people") && !body.contains("I am confident") && !body.contains("I disagree"), "{body}");
-        assert!(!tool_names(r).contains(&"edit".to_string()) && tool_names(r).contains(&"submit_review".to_string()));
-    }
-    let packet = request_text(reviewer[0]);
-    assert!(packet.contains("+pub fn greet") && packet.contains("greets a missing name as stranger") && packet.contains("Verification was skipped by request"), "{packet}");
-    assert!(packet.contains("No check ran") && !packet.contains("`cargo test`: failed"), "a refused check is not a failed check: {packet}");
-    let refused = request_text(reviewer[1]);
-    assert!(refused.contains("not a tool of the review context"), "{refused}");
-    let refused = request_text(reviewer[2]);
-    assert!(refused.contains("only check commands"), "{refused}");
-    assert!(!root.join("src/created.rs").exists());
-    assert!(request_text(reviewer[3]).contains("Round 2 of the review") || request_text(reviewer[3]).contains("Findings of the last round"));
-
-    // The finding goes back to the implementer, in its own conversation.
-    let correction = request_text(implementer[5]);
-    assert!(correction.contains("[Harness: independent review round 1") && correction.contains("stranger"), "{correction}");
-
-    // The repeated finding is a blocker; nothing is acknowledged.
-    let report = results(&agent).into_iter().find(|(r, _)| r.contains("Implementation report")).unwrap().0;
-    assert!(report.contains("Unresolved review findings") && report.contains("Blockers") && report.contains("skipped by request"), "{report}");
-    assert!(!root.join(".piton/baseline.json").exists() || !std::fs::read_to_string(root.join(".piton/baseline.json")).unwrap().contains("Greeting"));
-    let phases: Vec<String> = events.iter().filter_map(|e| if let AgentEvent::Phase(p) = e { Some(p.clone()) } else { None }).collect();
-    assert_eq!(phases, ["specification", "implementation", "review", "correcting findings", "review", "specification"], "{phases:?}");
-
-    // piton: ContextInspector.contexts
-    // The inspector keeps a view of each context, never merged, and the
-    // view of the context that ran last is the current one.
-    let inspector = agent.inspector.lock().unwrap();
-    let roles: Vec<&str> = inspector.views.iter().map(|v| v.role.as_str()).collect();
-    for role in ["author", "implementer", "reviewer"] {
-        assert!(roles.contains(&role), "{roles:?}");
-    }
-    assert_eq!(inspector.current.as_deref(), Some("author"));
-    let role_item = |role: &str| inspector.view(role).unwrap().items.iter().find(|i| i.group == crate::inspect::Group::Role).map(|i| i.name.clone());
-    assert_eq!(role_item("author").as_deref(), Some("Author"));
-    assert_eq!(role_item("implementer").as_deref(), Some("Implementer"));
-    assert_eq!(role_item("reviewer").as_deref(), Some("Reviewer"));
-    let brief = |role: &str| inspector.view(role).unwrap().items.iter().any(|i| i.group == crate::inspect::Group::Brief);
-    assert!(!brief("author") && brief("implementer") && brief("reviewer"));
-    drop(inspector);
-    let roles: Vec<String> = agent.ledger.by_role().into_iter().map(|(r, _)| r).collect();
-    assert_eq!(roles, ["author", "implementer", "reviewer"]);
-}
-
-/// A clean review completes the handoff and acknowledges it. Review mode
-/// off and a small change in auto mode skip the review with a reason.
-#[tokio::test]
-async fn clean_review_and_skipped_review() {
-    let root = spec_project("review-clean");
-    let spec = json!({"changes": [{"op": "write", "path": "spec/greeting.pi", "content": "export anchor Greeting:\n    description: The program greets the user.\n"}]});
-    let steps = vec![
-        Mock::tool("a1", "set_execution_brief", json!({"review": "always"})),
-        Mock::tool("a2", "edit", spec),
-        Mock::tool("a3", "begin_implementation", json!({})),
-        Mock::tool("i1", "edit", json!({"changes": [{"op": "write", "path": "src/greet.rs", "content": "pub fn greet() -> &'static str { \"Hello\" }\n"}]})),
-        Mock::tool("i2", "run", json!({"command": "sh /tmp/piton-check-runner.sh test -f src/greet.rs"})),
-        Mock::done("Done."),
-        Mock::tool("r1", "submit_review", json!({"summary": "The change implements the greeting.", "findings": []})),
-        Mock::text("Reported."),
-    ];
-    let (mut agent, _mock) = spec_agent(&root, steps);
-    let (end, _) = run(&mut agent, "greet", Answer::Once).await;
-    assert_eq!(end, TurnEnd::Done);
-    let report = results(&agent).into_iter().find(|(r, _)| r.contains("Implementation report")).unwrap().0;
-    assert!(report.contains("Status: implemented Greeting") && report.contains("no actionable finding") && report.contains("Claimed by the implementer and recorded"), "{report}");
-    assert!(agent.workflow.brief.is_some(), "the brief lasts for the user message");
-    let (_, _) = run(&mut agent, "thanks", Answer::Once).await;
-    assert!(agent.workflow.brief.is_none(), "a new user message starts without it");
-}
-
-
-// piton: spec/scope/tooling/cli/ChatGuidance.pi#ProjectGuidance
+// piton: spec/scope/tooling/cli/GuidancePackages.pi#ProjectGuidance
 // piton: ContextInspector.grounding
 /// Project guidance and installed packages reach the author with the task,
 /// at the message boundary. A retrieval and a compaction change the states
@@ -1091,7 +889,7 @@ async fn project_guidance_reaches_the_task_and_the_inspector() {
     std::fs::create_dir_all(root.join("spec/guidance")).unwrap();
     std::fs::write(
         root.join("spec/guidance/kernel.pi"),
-        "use @piton/guidance\n\nfrom ../index import Geometry\n\nexport project-guidance KernelArchitecture:\n    summary: How the kernel is layered.\n    roles: [author, implementer, reviewer]\n    appliesTo: [@{Geometry.BooleanOperations}]\n    layers:\n        - predicates.rs holds every exact decision.\n\nexport project-guidance ErrorHandling:\n    summary: Kernel errors are values.\n    always: true\n    rules:\n        - Return KernelError with the ids of the failure.\n",
+        "use @piton/guidance\n\nfrom ../index import Geometry\n\nexport project-guidance KernelArchitecture:\n    summary: How the kernel is layered.\n    roles: [author, implementer]\n    appliesTo: [@{Geometry.BooleanOperations}]\n    layers:\n        - predicates.rs holds every exact decision.\n\nexport project-guidance ErrorHandling:\n    summary: Kernel errors are values.\n    always: true\n    rules:\n        - Return KernelError with the ids of the failure.\n",
     )
     .unwrap();
     install_guidance(&root, &["rust", "computational-geometry"]);
@@ -1163,4 +961,63 @@ fn a_matching_package_is_recommended_and_not_installed() {
     assert!(names.contains(&"guidance-wgpu") && !names.contains(&"guidance-rust"), "{names:?}");
     assert!(!root.join("tethers/guidance-wgpu").exists());
     assert_eq!(std::fs::read_to_string(root.join("piton.config.pi")).unwrap(), config_before);
+}
+
+// piton: ExecutionReliability.retries
+/// A transient failure costs a retry, not the work: the same turn completes.
+#[tokio::test]
+async fn a_transient_failure_is_retried_without_losing_the_work() {
+    let root = project("exec-retry");
+    let steps = vec![
+        Mock::tool("i1", "edit", json!({"changes": [{"op": "write", "path": "src/window.rs", "content": "pub struct Window;\n"}]})),
+        Step::Fail(ProviderError::Protocol("error decoding response body".into())),
+        Step::Fail(ProviderError::Http { status: 503, message: "overloaded".into(), retryable: true }),
+        Mock::text("Done."),
+    ];
+    let (mut agent, _mock) = agent(&root, Mode::Full, steps);
+    let (end, events) = run(&mut agent, "a window", Answer::Once).await;
+    assert_eq!(end, TurnEnd::Done);
+    assert_eq!(events.iter().filter(|e| matches!(e, AgentEvent::Retry { .. })).count(), 2);
+    assert!(root.join("src/window.rs").exists());
+}
+
+/// An approver that counts its questions and answers with full mode.
+struct Counting(std::sync::atomic::AtomicUsize);
+
+impl crate::agent::Approver for Counting {
+    fn ask<'a>(&'a self, _action: &'a crate::permissions::Action, _reason: Option<&'a str>) -> crate::provider::BoxFuture<'a, Answer> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async move { Answer::Mode(Mode::Full) })
+    }
+}
+
+// piton: ChatPermissions
+/// Full mode as the answer to a question applies at once: nothing asks
+/// again.
+#[tokio::test]
+async fn full_mode_from_a_question_asks_nothing_more() {
+    let root = project("exec-full");
+    let write = |id: &str, path: &str| Mock::tool(id, "edit", json!({"changes": [{"op": "write", "path": path, "content": "x\n"}]}));
+    let (mut agent, _mock) = agent(&root, Mode::Ask, vec![write("a", "one.txt"), write("b", "two.txt"), Mock::tool("c", "run", json!({"command": "touch three.txt"})), Mock::text("Done.")]);
+    let approver = Counting(Default::default());
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let end = agent.run("write them", &Cancel::new(), &sender, &approver).await;
+    assert_eq!(end, TurnEnd::Done);
+    assert_eq!(approver.0.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(["one.txt", "two.txt", "three.txt"].iter().all(|f| root.join(f).exists()));
+}
+
+// piton: ContextRenewal.growth
+/// A search whose result the context holds gives a reference to it.
+#[tokio::test]
+async fn a_repeated_search_refers_to_the_earlier_result() {
+    let root = project("exec-same");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    let body: String = (0..20).map(|i| format!("pub fn window_part_{i}() {{}}\n")).collect();
+    std::fs::write(root.join("src/parts.rs"), body).unwrap();
+    let search = |id: &str| Mock::tool(id, "search", json!({"pattern": "window_part", "path": "src"}));
+    let (mut agent, _mock) = agent(&root, Mode::Full, vec![search("i1"), search("i2"), Mock::text("Done.")]);
+    let _ = run(&mut agent, "find the parts", Answer::Once).await;
+    let found = results(&agent);
+    assert!(found[0].0.contains("window_part_19") && found[1].0.contains("The same result as r1"), "{}", found[1].0);
 }

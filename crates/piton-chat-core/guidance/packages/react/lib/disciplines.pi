@@ -5,8 +5,8 @@ use @piton/guidance
 export discipline ReactDevelopment:
     within: InterfaceWork
     summary:
-        Knowledge of React: state and effects, rendering cost, keys and identity, and
-        component boundaries.
+        Knowledge of React: state and effects, rendering cost, keys and
+        identity, and component boundaries.
     dependencies: [react-dom, react-native, react-router]
     technologies: [react]
     words: [react app, react component, react components, reactjs, react native, jsx, tsx, nextjs, next.js]

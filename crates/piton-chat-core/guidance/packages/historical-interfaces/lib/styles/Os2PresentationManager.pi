@@ -11,7 +11,7 @@ export practice Os2PresentationManager:
         Use white windows with flat content and dark blue labels. Give the
         active window a yellow border and a blue title. Keep bevels for push
         buttons and scroll bars only.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [os/2, os2, presentation manager, os/2 1.3]
     structure:
         - The title bar has a system menu box at the left, a centred title, and

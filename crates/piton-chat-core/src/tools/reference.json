@@ -188,48 +188,6 @@
     "Record that declarations are implemented in their current form. Give each target with the fingerprint you saw from piton_outstanding; a declaration that changed since then is refused. Only acknowledge work that is actually done. This writes .piton/baseline.json.",
     {}
   ],
-  "begin_implementation": [
-    "Give the work to the implementation. Call it when the specification expresses the requested behaviour. The scope is the declarations that this request changed, with what they affect. Other outstanding declarations, from earlier requests, join only when you name them in `outstanding`, or give [\"all\"] when the user asks for all outstanding work. A resume of interrupted work needs no edit: name the declarations. The harness checks that the specification compiles and gives the implementer a new context whose task is that resolved specification. The implementer does not see this conversation. The result tells what the implementation did: what it implemented, the files changed, the checks and how many other declarations stay outstanding. The call is refused when the scope is empty.",
-    {
-      "outstanding": "Outstanding declarations from earlier work to include, by name or key, or [\"all\"] for all outstanding work. Unconfirmed declarations join by name, or with [\"unconfirmed\"]. Leave it out for only the changes of this request.",
-      "constraints": "Each explicit durable constraint of the user, such as a platform, a language, a framework, a format or an exclusion, with the declaration that holds it. Required for the first work of a project; an empty list says that the user gave none."
-    }
-  ],
-  "repair_implementation": [
-    "Ask the user to approve a repair: code that contradicts the unchanged specification. Name the declarations that the code must obey, and describe the defect as the implementer must see it (what happens, and what the specification requires). The user approves each repair. Use begin_implementation instead for each change of intended behaviour.",
-    {
-      "declarations": "The declarations that the code contradicts: names (Task), properties (Task.priority) or keys (spec/tasks.pi#Task).",
-      "defect": "The defect: what the code does, and what the declarations require."
-    }
-  ],
-  "request_specification_change": [
-    "Stop the implementation and give the work back to the specification author. Kind problem: the specification is incomplete, contradictory or not feasible for this task. Kind improvement: the specification lacks a structure that the implementation needs, such as values that several components repeat, configuration inside prose, or data that would replace duplicated constants. Describe what to answer or structure, and what you found in the code. Changes that you made stay, and the next handoff includes the unfinished work. Do not use it for routine engineering decisions, trivial literals or private details; decide those yourself.",
-    {
-      "kind": "problem: the specification must answer or correct something. improvement: the specification should structure something that the code needs.",
-      "description": "What the specification must answer, correct or structure, and where the code uses it."
-    }
-  ],
-  "set_execution_brief": [
-    "Record instructions of the user about this operation, not about the software: skip tests, do not commit, do not install, do not deploy, change only some paths, review mode or focus. The harness gives the brief to the implementer and the reviewer and enforces what it can. Call it before begin_implementation, only for what the user said, at the strength they said it. Each call replaces the brief. Never put product requirements here; they belong in the specification.",
-    {
-      "verification": "skip: no tests or lints, builds permitted; narrow: no full test suite; thorough: especially careful verification",
-      "execution": "build: only builds may run; none: no command may run",
-      "specification_only": "true when the user asked for a change of the specification and no implementation",
-      "report_only": "true when the user ended the work and asks only for a report of it; then no edit, command or repair runs in this turn, and begin_implementation takes the outstanding work to its final accounting",
-      "scope": "paths or globs that the implementation may change, when the user restricted it",
-      "review": "a review mode the user asked for in this operation",
-      "focus": "the area of a thorough or adversarial review",
-      "priority": "what the user puts first in this operation only, in their words, such as to work only on the animation now; a lasting priority of the product goes into the specification",
-      "notes": "other narrow instructions about this operation, in the user's words",
-      "persistent": "true only when the user said these hold until they change them"
-    }
-  ],
-  "submit_review": [
-    "End the review with its result. Give each finding that is concrete, relevant to this change and supported by code, the specification or observed behaviour. An empty list of findings is a valid result. Call it once, at the end.",
-    {
-      "summary": "two or three sentences: what you examined and your judgment"
-    }
-  ],
   "note": [
     "Record one engineering conclusion that the work needs later: a discovery, a failed approach with its cause, the next step, or the focus: the declarations that you work on now. The note survives a renewal of the context; the conversation may not. Use it rarely, for what is not obvious from the code.",
     {
@@ -238,10 +196,6 @@
       "files": "files that the note rests on",
       "declarations": "specification declarations that the note rests on; for focus, the declarations that you work on now"
     }
-  ],
-  "report_implementation": [
-    "Account for the declarations of this work, once, at the end, before your final message. Give groups; one group can hold many declarations with one explanation, and one file can serve many. Only a declaration that this call closes is recorded as implemented; your final message closes nothing.",
-    {}
   ],
   "import_evidence": [
     "Read the evidence of an import of existing software. status gives the progress, the questions and what is not covered. survey gives the entry points, the definitions and the observable outcomes. area gives the source, the conditions, the callers and the tests of one area. behaviours lists the outcomes of a file. backward shows what controls a line and where its values come from, across functions. forward shows what a line, a parameter, a field or a constant affects. index makes a compiler index with rust-analyzer where it is installed. Each answer names what it could not follow.",

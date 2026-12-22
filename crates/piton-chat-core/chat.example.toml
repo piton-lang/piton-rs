@@ -109,19 +109,6 @@ pricing = { input = 0.3, output = 1.2, cache_read = 0.006 }
 pricing_source = "api-docs.deepseek.com/quick_start/pricing, peak hours"
 reasoning = { enabled = true, effort = "high", efforts = ["low", "high", "max"] }
 
-# The model of each role of the specification workflow. A role without an
-# entry uses the session model. The roles share the providers and keys.
-[roles]
-# reviewer = "deepseek"
-# implementer = "local-coder"
-
-# The independent review after an implementation: off, auto (a substantial
-# or risky change), always, explicit (only when you ask) or adversarial.
-# /review changes it for a session, and /review next for one handoff.
-[review]
-mode = "auto"
-rounds = 2
-
 # The guidance library is bundled. Files in ~/.config/piton/guidance (next to
 # this file) replace or add to its files with the same path. A profile can
 # set guidance_root, guidance_include, guidance_exclude and guidance_budget.
@@ -138,7 +125,6 @@ allow_groups = ["inspect", "test"]
 # Guidance that each prompt gets, and guidance that selection leaves out.
 guidance_include = ["VerificationPrinciples"]
 guidance_exclude = ["AnthropicModels"]
-review = { mode = "always" }
 
 # A small decision model that only advises. It is off without a url.
 # It tells the author which of your requirements the specification seems to
@@ -176,15 +162,13 @@ inherits = "default"
 instructions = "Before an edit, say in one sentence what will change."
 localize = true
 repetition_notes = true
-# Specification-driven development: the specification and implementation
-# contexts, the handoff, and their prompts. On by default. Off gives
-# conventional coding; a project file cannot turn it off.
+# The agent writes the specification, and /build gives it to a coding agent.
+# On by default. Off gives conventional coding; a project file cannot turn it
+# off.
 spec_first = true
-# Before the author works on a request, one model call questions it and defines
-# three strategies, and another call chooses the best one. On by default.
-strategies = true
-# Before that, the harness writes a brief of the request and researches the
-# topics that nobody knows yet, once for each project. On by default.
+# Before the author works on an open request, the harness writes a brief of it
+# and researches the topics that nobody knows yet, once for each project. On by
+# default.
 brief = true
 
 [profiles.experimental.tool_descriptions]

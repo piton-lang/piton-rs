@@ -11,7 +11,7 @@ export practice MacSystem1:
         Use only black and white pixels. Put one menu bar at the top of the
         screen. The active window has horizontal stripes in its title bar, and
         round rectangles are the standard for buttons.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [classic mac, original mac, mac 1984, system 6, black and white mac, susan kare]
     structure:
         - The menu bar is white, at the top of the screen, with the menu of desk

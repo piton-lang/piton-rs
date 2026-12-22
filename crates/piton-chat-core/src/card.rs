@@ -287,7 +287,6 @@ pub fn session_facts(root: &Path) -> Option<String> {
 /// The screen tools that the display facts name when they are on PATH.
 const SCREEN_TOOLS: &[&str] = &["olo-screen", "grim", "import", "scrot", "xdotool", "ydotool", "wtype"];
 
-// piton: ExecutionReliability.optional
 /// The display and the screen tools of the harness, learned without a
 /// command. None when there is no display.
 pub fn display_facts() -> Option<String> {

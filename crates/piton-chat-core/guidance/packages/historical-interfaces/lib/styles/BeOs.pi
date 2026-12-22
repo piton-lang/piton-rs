@@ -11,7 +11,7 @@ export practice BeOs:
         Give each window a yellow tab above its top left corner, only as wide as
         the title, and leave the rest of that edge empty. Use pale grey
         surfaces, soft bevels and small isometric icons.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [beos, be os, haiku os]
     structure:
         - The title is a tab, not a bar. It has a close box at the left and a

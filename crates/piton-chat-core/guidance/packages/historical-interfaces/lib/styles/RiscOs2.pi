@@ -10,7 +10,7 @@ export practice RiscOs2:
     brief:
         Use a deep blue screen, sand-coloured frames and a red frame for the
         active window. Put an icon bar across the full bottom of the screen.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [arthur os, risc os 2, acorn archimedes]
     structure:
         - The icon bar is at the bottom, with disks at the left and applications

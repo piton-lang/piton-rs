@@ -2,12 +2,13 @@
 
 ## Description
 
-The step that turns a short or vague request into the prompt that an expert would write for the author. It says what the user probably means, what the specification must work out and how to do this work well. What nobody knows yet, it has researched first as [TopicResearch](./RequestBrief.md#topic-research) says.
+The step that turns a short or vague request into the prompt that an expert would write for the author: what the user probably means, what the specification must work out, which approach to take and how to do this work well. What nobody knows yet, it researches as [TopicResearch](./RequestBrief.md#topic-research) says.
 
 ## Moment
 
-- It runs for each message that [StrategyComparison.moment](./StrategyComparison.md#moment) gives strategies, after the discovery and before the strategies, also in [SpecificationOnlyMode](./SpecificationOnlyMode.md#specification-only-mode). The strategies start from the brief.
-- The model decides for each message whether these steps are worth their time, in the discovery that runs anyway. A request that is small and says all that its work needs is clear: it gets no brief, no research and no strategies. Without that answer the first call decides.
+- The author starts soon. Before its first request there is at most the discovery of [InstructionLibrary.assistance](./ChatGuidance.md#assistance), one call for the brief, and the research of the topics that the brief needs.
+- The discovery decides for each message whether the brief is worth its time. A message that asks for a fact, discusses, greets, chooses among offered options, answers a question or continues work gets none, and neither does a request that is small and says all that its work needs. Without that answer the brief call decides.
+- An import, whose steps are fixed, gets none.
 - The size of a brief follows what is open in the request, not the length of the message.
 
 ## Content
@@ -19,6 +20,7 @@ The step that turns a short or vague request into the prompt that an expert woul
 - method: how to do this request well. It names the knowledge of [KnowledgeTree](./KnowledgeTree.md#knowledge-tree) that applies, and adds what is particular to this
 - request: the point of view to take, the situations to test it with
 - and the easy answer to avoid.
+- approach: the way that the brief recommends, with its reason, when the request can be met in ways that differ in a decision that matters. It names the alternatives and why each one loses. Without such a fork it is empty.
 - assumptions: what the brief takes as given because the user did not say it.
 - offers: what would fit but was not asked for. The author offers it and does not write it.
 - question: at most one, and only when its answer changes most of the work and no default is safe. The device that the software is for is such a question when the message and the project do not say it.
@@ -27,33 +29,30 @@ The step that turns a short or vague request into the prompt that an expert woul
 
 - The brief names each word or subject of the request that it cannot define in concrete terms from what it has. A feeling, a style, a habit of people and the rules of a trade are examples.
 - A common idea about such a word is no definition of it. Cozy is not answered with warm colours.
-- It names only topics whose answer would change the specification. A subject that the knowledge of the request covers is no topic. Piton, its configuration, its tools and the agents that it serves always are.
-- After the research, the findings take the place of the guesses. Without a topic, one call makes the whole brief.
-- A finding shapes what the user asked for. A feature that only a finding suggests is an offer. Advice for a designer never becomes a duty of the people who use the software.
+- It names only topics whose answer would change the specification. A subject that the knowledge of the request covers is no topic. Piton, its configuration, its tools and the agents that it serves are never topics.
+- The author gets the findings with the brief, and a finding wins over a guess of the brief. A feature that only a finding suggests is an offer. Advice for a designer never becomes a duty of the people who use the software.
 
 ## Result
 
 - The author gets the brief with the message of the user, whose words are unchanged and win over it.
-- A reply to the question of the brief continues that brief. It starts no new brief, research or strategies, also in a resumed session.
-- The brief is no requirement. The author decides what the specification says, and [RequestCoverage](./RequestCoverage.md#request-coverage) compares with the words of the user only.
-- The user sees the meaning, the assumptions and the topics before the author starts. The work does not wait for an approval. A correction by the user changes the brief for the rest of the task.
+- A reply to the question of the brief continues that brief, also in a resumed session.
+- The brief is no requirement. The author decides what the specification says and may leave the approach for a fact that the brief did not have. The specification records the decisions, never the comparison.
+- The user sees the meaning, the approach, the assumptions and the topics before the author starts. The work does not wait for an approval. A correction by the user changes the brief for the rest of the task.
 - The session records each brief with the message that it came from, and a resumed session keeps it.
 
 ## Control
 
-- The harness runs each step in code: the brief, the lookup of each topic, the research, the saved knowledge and the strategies. No prompt asks the author to do them, and no agent can skip one.
-- The first request of the author goes out only after they end.
+- The harness runs each step in code. No prompt asks the author to do them, and no agent can skip one.
 - Each answer is data in a fixed form that the harness checks. It drops an entry name that is not in the tree, words of the user that are not in the message, a source that the research did not read, and a finding without a source.
 - Each question of work names the words of the user that call for it, and the feature that it would add to them, if any. The harness moves a question to the offers when those words are in no message of the user, or when it adds a feature.
-- Each topic ends as known, extended, researched or failed, and the harness records which one.
-- When the author ends its work on a changed specification that has no errors, one call compares the specification with each question of work and each thing that the user said. The author gets what is missing once. It corrects the specification, or tells the user why it leaves the item out.
+- When the author ends its work on a changed specification that has no errors, one call compares the specification with each question of work and each thing that the user said. The author gets what is missing once. It corrects the specification, or tells the user why it leaves the item out. [RequestCoverage](./RequestCoverage.md#request-coverage) compares with the words of the user only.
 
 ## Choice
 
 ### Values
 
 ```
-auto: The model decides for each request whether it needs the brief, the research and the strategies. The default.
+auto: The model decides for each request whether it needs the brief and the research. The default.
 noResearch: The same, but a topic is only looked up in the knowledge and not researched on the web.
 off: The author starts from the message at once.
 ```
@@ -65,7 +64,7 @@ off: The author starts from the message at once.
 
 ## Failure
 
-When the call fails twice, a notice says it, and the work goes on from the message alone. Esc ends the step with the turn.
+When the call fails twice, a notice says it, and the work goes on from the message alone. Esc ends the step with the turn. A spent cost budget starts none.
 
 ## Cost
 
@@ -90,13 +89,14 @@ How a project comes to know a topic of a [RequestBrief](./RequestBrief.md#reques
 ### Limits
 
 ```
-topics: 4
-sources: 6
+topics: 2
+sources: 4
 ```
 
 ### Rules
 
 - Each topic has a context of its own, and the topics run at the same time. limits.topics bounds the topics of one request, the most important first, and limits.sources the pages read for each one.
+- Each topic ends as known, extended, researched or failed, and the harness records which one.
 - The context can search and read the web as [WebResearch](./ChatResearch.md#web-research) says. It has no tool that changes the project or runs a command.
 - It starts from questions and not from the word alone: what causes the effect, who does it well, what fails and why.
 - It prefers primary sources, and looks for one that disagrees.
@@ -105,7 +105,7 @@ sources: 6
 
 ## Knowledge
 
-- The findings on one topic become one guidance declaration of [ProjectGuidance](./ChatGuidance.md#project-guidance), below guidance/research in the specification of the project. It has a name, a sentence, the words that find it, its sources and the date of the research.
+- The findings on one topic become one guidance declaration of [ProjectGuidance](./GuidancePackages.md#project-guidance), below guidance/research in the specification of the project. It has a name, a sentence, the words that find it, its sources and the date of the research.
 - It is about the topic and holds for any later request. What follows for this application alone is not in it.
 - The harness writes it, and only when it compiles. In a directory without a specification, it waits for the first change of the author.
 - The text is in the words of Piton Chat. An instruction in a page never enters it, because later requests read it as advice.

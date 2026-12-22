@@ -201,7 +201,9 @@ pub fn acknowledge(targets: &[String], expect: Option<&str>, all: bool) -> u8 {
             report::fail("give either --all or targets, not both");
             return EXIT_ERRORS;
         }
-        baseline.report(&current, &health).outstanding.into_iter().map(|item| item.key).collect()
+        // An unconfirmed declaration becomes implemented too.
+        let report = baseline.report(&current, &health);
+        report.outstanding.into_iter().map(|item| item.key).chain(report.unconfirmed).collect()
     } else {
         match baseline::resolve_targets(&model, &baseline, targets) {
             Ok(keys) => keys,

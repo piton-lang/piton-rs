@@ -11,7 +11,7 @@ export practice EpocPsion:
         Design for a wide and short screen. Use white, two greys and black. Put
         a column of large touch buttons and a clock at the right edge, and hide
         the menu bar until the user asks for it.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [psion, epoc, psion series 5, psion revo]
     structure:
         - Each application fills the screen. The toolbar at the right shows the

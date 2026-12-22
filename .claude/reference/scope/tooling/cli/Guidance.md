@@ -17,7 +17,7 @@ task: The text of a task, as a user would write it.
 ## Named Arguments
 
 ```
-role: author, implementer or reviewer. The default is author.
+role: author or implementer. The default is author.
 text: Print the assembled guidance text as the model would get it.
 assisted: Ask the selection model as well. Without it, the preview makes no model call.
 ```
@@ -28,7 +28,7 @@ The recognized disciplines and the signals that recognized them, the selected en
 
 ## Implementer
 
-For the implementer and the reviewer, the task stands for the specification of the work, and the specification of the project adds its declarations, as at a handoff. The output says that it is synthetic: a real handoff selects from the resolved declarations of its work. The preview and a session build the signals with the same function, so the same input gives the same selection.
+For the implementer, the preview shows what conventional coding gets for the task. The preview and a session build the signals with the same function, so the same input gives the same selection.
 
 # Guidance Status
 

@@ -11,7 +11,7 @@ export practice GeosCommodore:
         Use two colours and a dotted ground. Give each menu word its own box in
         a short strip at the top left. Show files as boxed icons on a note pad
         page with a folded corner.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [commodore geos, commodore 64, c64, berkeley softworks, geowrite]
     structure:
         - The menu strip is only as wide as its words, with dotted lines between

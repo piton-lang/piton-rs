@@ -208,5 +208,6 @@ export anchor WebResearch:
         locator.
 
     implementation:
-        crates/piton-chat-web/src, crates/piton-chat-core/src/tools/web.rs,
-        crates/piton-chat-core/src/tools/docs.rs
+        - crates/piton-chat-web/src
+        - crates/piton-chat-core/src/tools/web.rs
+        - crates/piton-chat-core/src/tools/docs.rs

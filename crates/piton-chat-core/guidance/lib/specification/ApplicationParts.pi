@@ -12,9 +12,9 @@ export practice ApplicationParts:
         Identify the parts of the application before you write anchors, such as
         a web client, a desktop application, a server or a worker. Specify how
         they communicate and if they share a repository. Add a part only if a
-        requirement makes it necessary. With two or more parts, give each part
-        a folder below the specification root, and put shared anchors in their
-        own folder.
+        requirement makes it necessary. With two or more parts, give each part a
+        folder below the specification root, and put shared anchors in their own
+        folder.
     roles: [author]
     tasks: [new-project]
     words: [server, backend, frontend, front end, mobile app, web app, monorepo, full stack, client and server]

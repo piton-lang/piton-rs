@@ -131,7 +131,7 @@ pub struct Discovery {
     pub ignored: Vec<String>,
     /// True when the message asks for a solution, false when there is nothing
     /// to choose. Nothing when the answer does not say it.
-    // piton: StrategyComparison.moment
+    // piton: RequestBrief.moment
     #[serde(default)]
     pub solution: Option<bool>,
     /// True for a question. It does not replace the discovery of the task.
@@ -234,18 +234,6 @@ fn facts(signals: &Signals) -> String {
     out
 }
 
-/// What a selection is for.
-#[derive(Debug, Clone, Copy)]
-pub enum Task<'a> {
-    /// The message of the user.
-    Message(&'a str),
-    /// The specification of a handoff, with its brief.
-    Work(&'a str),
-}
-
-/// The label of the work of a handoff in a request.
-pub const WORK: &str = "The work that the implementer gets";
-
 /// The form of the answer.
 fn form() -> Value {
     json!({"kind": "solution, clear or other", "open": ["<branch to see first>"], "primary": [{"id": "<name of the tree>", "reason": "<short>"}], "supporting": [{"id": "<name of the tree>", "reason": "<short>"}], "project": [{"id": "<name of the tree>", "reason": "<short>"}], "overview": ["<branch, or all>"], "priorities": ["<words of the user>"], "unavailable": ["<short>"]})
@@ -265,15 +253,12 @@ fn ends(text: &str, start: usize, end: usize) -> String {
 
 /// The system prompt and the user text of the first step. The form and the
 /// map come first, so that a provider can cache them.
-pub fn prompt(library: &Library, tree: &Tree, signals: &Signals, task: Task) -> Option<(String, String)> {
+pub fn prompt(library: &Library, tree: &Tree, signals: &Signals, message: &str) -> Option<(String, String)> {
     let system = library.get("KnowledgeSelector")?.text.clone();
-    let (label, task) = match task {
-        Task::Message(text) => ("The message", ends(text.trim(), 4_000, 2_000)),
-        Task::Work(text) => (WORK, ends(text.trim(), 12_000, 3_000)),
-    };
+    let task = ends(message.trim(), 4_000, 2_000);
     let matches = tree.matches(&task);
     let matches = if matches.is_empty() { "none\n".to_string() } else { matches };
-    let user = format!("Form of the answer:\n{}\n\nThe map of the knowledge tree:\n{}\nFacts of the project:\n{}\nItems anywhere in the tree whose words match the message:\n{matches}\n{label}:\n{task}", form(), tree.map(), facts(signals));
+    let user = format!("Form of the answer:\n{}\n\nThe map of the knowledge tree:\n{}\nFacts of the project:\n{}\nItems anywhere in the tree whose words match the message:\n{matches}\nThe message:\n{task}", form(), tree.map(), facts(signals));
     Some((system, crate::secrets::redact(&user, &[])))
 }
 
@@ -483,9 +468,9 @@ pub struct Answer {
 /// Selects with two equal walks at the same time, and joins their choices.
 /// One answer often leaves out what another has.
 // piton: KnowledgeTree.selection
-pub async fn discover(call: &Call<'_>, library: &Library, tree: &Tree, signals: &Signals, task: Task<'_>) -> Answer {
+pub async fn discover(call: &Call<'_>, library: &Library, tree: &Tree, signals: &Signals, message: &str) -> Answer {
     let started = std::time::Instant::now();
-    let (first, second) = futures::join!(walk(call, library, tree, signals, task), walk(call, library, tree, signals, task));
+    let (first, second) = futures::join!(walk(call, library, tree, signals, message), walk(call, library, tree, signals, message));
     let end = match (first.end, second.end) {
         (End::Cancelled, _) | (_, End::Cancelled) => End::Cancelled,
         (End::Found(a), End::Found(b)) => End::Found(join(library, a, b)),
@@ -573,9 +558,9 @@ struct Walk {
 /// Walks the tree: each step shows more of it, until an answer opens
 /// nothing.
 // piton: KnowledgeTree.selection
-async fn walk(call: &Call<'_>, library: &Library, tree: &Tree, signals: &Signals, task: Task<'_>) -> Walk {
+async fn walk(call: &Call<'_>, library: &Library, tree: &Tree, signals: &Signals, message: &str) -> Walk {
     let mut steps: Vec<Step> = Vec::new();
-    let Some((system, user)) = prompt(library, tree, signals, task) else {
+    let Some((system, user)) = prompt(library, tree, signals, message) else {
         return Walk { end: End::Fallback("the library has no KnowledgeSelector".into()), steps };
     };
     let mut messages = vec![Message::user(user)];
@@ -715,22 +700,22 @@ mod tests {
         let tree = crate::tree::of_library(&library);
         let signals = Signals::new(Role::Author);
         let mock = Mock::new(vec![Mock::text(r#"{"open": ["HistoricalInterfaces"]}"#), Mock::text(r#"{"primary": [{"id": "BeOs"}]}"#)]);
-        let answer = discover(&call(&mock), &library, &tree, &signals, Task::Message("A style")).await;
+        let answer = discover(&call(&mock), &library, &tree, &signals, "A style").await;
         let End::Found(found) = answer.end else { panic!("no choice") };
         assert_eq!((found.primary[0].id.as_str(), found.steps, answer.steps.len()), ("BeOs", 4, 4));
         let requests = mock.requests.lock().unwrap().clone();
         assert!(requests[1].messages.len() == 3 && requests[1].messages[2].text().contains("- BeOs: "));
 
         let mock = Mock::new(vec![Mock::text(r#"{"open": ["HistoricalInterfaces"], "primary": [{"id": "BeOs"}]}"#), Mock::text("hm")]);
-        let End::Found(found) = discover(&call(&mock), &library, &tree, &signals, Task::Message("A style")).await.end else { panic!("no choice") };
+        let End::Found(found) = discover(&call(&mock), &library, &tree, &signals, "A style").await.end else { panic!("no choice") };
         assert!(found.primary[0].id == "BeOs" && found.ignored.iter().any(|i| i.contains("a later step failed")));
 
         let mock = Mock::new(vec![Mock::text(r#"{"open": ["HistoricalInterfaces"]}"#), Mock::text("hm")]);
-        assert!(matches!(discover(&call(&mock), &library, &tree, &signals, Task::Message("A style")).await.end, End::Fallback(_)));
+        assert!(matches!(discover(&call(&mock), &library, &tree, &signals, "A style").await.end, End::Fallback(_)));
 
         let open = ["HistoricalInterfaces", "VisualDesign", "Accessibility", "Animation", "Rendering"].map(|b| Mock::text(&json!({"open": [b]}).to_string()));
         let mock = Mock::new(open.into());
-        let answer = discover(&call(&mock), &library, &tree, &signals, Task::Message("A style")).await;
+        let answer = discover(&call(&mock), &library, &tree, &signals, "A style").await;
         assert_eq!(answer.steps.len(), 2 * STEPS);
     }
 
@@ -751,7 +736,7 @@ mod tests {
         ] {
             let mock = Mock::new(vec![Mock::text(first)]);
             mock.second.lock().unwrap().push_back(second);
-            let answer = discover(&call(&mock), &library, &tree, &signals, Task::Message("A style")).await;
+            let answer = discover(&call(&mock), &library, &tree, &signals, "A style").await;
             let End::Found(found) = answer.end else { panic!("no choice") };
             assert_eq!((answer.steps.len(), found.overview.as_slice()), (2, [overview.to_string()].as_slice()));
             let mut got = ids(&found.primary);

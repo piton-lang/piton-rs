@@ -14,7 +14,7 @@ export practice WhatToSpecify:
         qualities, the data, and the technology where the user chose it or it
         constrains the result. Leave out what the implementer decides and what
         nobody asked for.
-    roles: [author, reviewer]
+    roles: [author]
     see: [@{Relationships}]
     coverage:
         Specify what the software is and does, and the decisions that shape the

@@ -49,7 +49,6 @@ async fn b_existing_project_informs_the_author() {
     install_guidance(&root, PACKAGES);
     std::fs::write(root.join("spec/app.pi"), "export anchor NotesApp:\n    description: A desktop notes application in Rust with egui and eframe, with a sidebar of notebooks and an editor.\n    appearance: Native desktop conventions, a calm hierarchy and keyboard access to every command.\n").unwrap();
     let (mut agent, mock) = spec_agent(&root, vec![Mock::text("Noted.")]);
-    agent.config.harness.review.mode = Some(crate::review::Mode::Off);
     let _ = run(&mut agent, "Add a preferences dialog.", Answer::Once).await;
     let requests = mock.requests.lock().unwrap().clone();
     dump_requests("disc-b", &agent, &requests);
@@ -139,11 +138,11 @@ async fn f_compaction_brings_knowledge_back() {
     install_guidance(&root, PACKAGES);
     let (mut agent, _mock) = crate::tests::agent(&root, crate::permissions::Mode::Full, vec![]);
     let events = "src renderer rs\n";
-    let first = agent.activity_guidance(events, "", "").expect("the renderer brings rendering knowledge");
+    let first = agent.activity_guidance(events, "").expect("the renderer brings rendering knowledge");
     assert!(first.contains("## Graphics"), "{first}");
     agent.conversation.messages.push(crate::provider::Message::user(first.clone()));
     agent.conversation.messages.push(crate::provider::Message { role: crate::provider::Role::Assistant, content: vec![crate::provider::Block::Text { text: "Working.".into() }] });
-    assert!(agent.activity_guidance(events, "", "").is_none(), "present knowledge is not sent again");
+    assert!(agent.activity_guidance(events, "").is_none(), "present knowledge is not sent again");
     // Compaction replaces the history with a summary.
     for i in 0..6 {
         agent.conversation.messages.push(crate::provider::Message::user(format!("step {i}")));
@@ -151,13 +150,11 @@ async fn f_compaction_brings_knowledge_back() {
     }
     let report = agent.compact("test", true);
     let library = agent.ctx.library();
-    let present = crate::inspect::present(&library, agent.current_system(), &agent.conversation.messages);
+    let present = crate::inspect::present(&library, &agent.system, &agent.conversation.messages);
     eprintln!("F: compaction {:?}; present after it {:?}", report.as_ref().map(|r| r.summarized_messages), present.contains("Graphics"));
     assert!(!present.contains("Graphics"), "compaction removed the block");
-    let again = agent.activity_guidance(events, "", "").expect("the knowledge comes again");
+    let again = agent.activity_guidance(events, "").expect("the knowledge comes again");
     assert!(again.contains("## Graphics"), "{again}");
-    let reason = agent.inspector.lock().unwrap().task.get("author").and_then(|m| m.get("Graphics").cloned()).unwrap_or_default();
-    assert!(reason.contains("delivered again"), "{reason}");
 }
 
 // piton: InstructionLibrary.selection
@@ -199,35 +196,33 @@ const LIQUID_SPEC: &str = "export anchor GlassTodo:\n    description: A visually
 async fn h_liquid_glass_operation_covers_each_role() {
     let root = rust_project("disc-h");
     let steps = vec![
-        Mock::tool("a1", "set_execution_brief", json!({"review": "always"})),
         Mock::tool("a2", "edit", json!({"changes": [{"op": "write", "path": "spec/app.pi", "content": LIQUID_SPEC}]})),
-        Mock::tool("a3", "begin_implementation", json!({})),
-        Mock::tool("i1", "edit", json!({"changes": [{"op": "write", "path": "src/glass_renderer.rs", "content": "// piton: GlassRenderer\npub struct GlassRenderer;\n"}]})),
-        Mock::tool("i2", "run", json!({"command": "true"})),
-        Mock::text("Done."),
-        Mock::tool("r1", "submit_review", json!({"summary": "Fine.", "findings": []})),
-        Mock::text("Reported."),
+        Mock::text("Written."),
     ];
     let (mut agent, mock) = spec_agent(&root, steps);
-    let _ = run(&mut agent, "Build a visually exceptional Liquid Glass todo application in Rust using egui and wgpu, with real optical refraction, backdrop blur, animated interactions and reusable rendering components.", Answer::Once).await;
+    let task = "Build a visually exceptional Liquid Glass todo application in Rust using egui and wgpu, with real optical refraction, backdrop blur, animated interactions and reusable rendering components.";
+    let _ = run(&mut agent, task, Answer::Once).await;
     let requests = mock.requests.lock().unwrap().clone();
     dump_requests("disc-h", &agent, &requests);
-    for role in ["author", "implementer", "reviewer"] {
-        let request = requests.iter().find(|r| role_of(r) == role).unwrap_or_else(|| panic!("no {role} request"));
+    // The agent of conventional coding, for the same task.
+    let (mut coding, mock) = crate::tests::agent(&rust_project("disc-h-coding"), crate::permissions::Mode::Full, vec![Mock::text("Noted.")]);
+    let _ = run(&mut coding, task, Answer::Once).await;
+    let code = mock.requests.lock().unwrap()[0].clone();
+    for (role, request) in [("author", &requests[0]), ("implementer", &code)] {
         let d = delivered(request);
         let unique: std::collections::BTreeSet<&String> = d.entries.iter().collect();
         eprintln!("H {role}: ~{} tokens, {} entries, {} concise: {:?}", d.tokens, d.entries.len(), d.concise, d.entries);
         assert_eq!(unique.len(), d.entries.len(), "{role}: an entry appears once");
         assert!(d.unavailable.is_empty(), "{role}: {:?}", d.unavailable);
-        let rendering = ["Graphics", "Wgpu", "Backdrop Material", "Material Evidence", "Graphics Verification", "Visual Review"];
+        let rendering = ["Graphics", "Wgpu", "Backdrop Material", "Material Evidence", "Graphics Verification"];
         assert!(d.entries.iter().any(|e| rendering.contains(&e.as_str())), "{role} rendering: {:?}", d.entries);
         assert!(d.entries.iter().any(|e| e == "Egui"), "{role} egui: {:?}", d.entries);
     }
-    let author = delivered(requests.iter().find(|r| role_of(r) == "author").unwrap());
+    let author = delivered(&requests[0]);
     assert!(has(&author, &["MotionDesign", "Graphics"]).is_empty(), "{:?}", author.entries);
     assert!(author.entries.iter().any(|e| ["Visual Direction", "Visual Hierarchy", "Interface Design"].contains(&e.as_str())), "{:?}", author.entries);
-    let implementer = delivered(requests.iter().find(|r| role_of(r) == "implementer").unwrap());
-    assert!(has(&implementer, &["Wgpu", "Rust", "EguiFrameCost"]).is_empty(), "{:?}", implementer.entries);
+    let implementer = delivered(&code);
+    assert!(has(&implementer, &["Wgpu", "Rust", "BackdropMaterial"]).is_empty(), "{:?}", implementer.entries);
     assert!(lacks(&implementer, &["Localization", "QueryPlans"]).is_empty(), "{:?}", implementer.entries);
 }
 
@@ -382,7 +377,6 @@ async fn a_search_stays_below_its_path() {
 async fn j_follow_up_continues_the_task() {
     let root = empty_project("disc-j");
     let (mut agent, mock) = spec_agent(&root, vec![Mock::text("Here is the plan."), Mock::text("Noted.")]);
-    agent.config.harness.review.mode = Some(crate::review::Mode::Off);
     let _ = run(&mut agent, "Build a desktop vector drawing application in Rust using egui, with layers and a pen tool.", Answer::Once).await;
     let _ = run(&mut agent, "Make it feel more professional.", Answer::Once).await;
     let requests = mock.requests.lock().unwrap().clone();

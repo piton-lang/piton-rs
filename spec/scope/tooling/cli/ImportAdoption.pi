@@ -37,15 +37,13 @@ export anchor ImportAdoption:
             component, that area waits for the comparison. @{ImportJudge} can
             sort what is not there.
     adoption:
-        - An import ends with an adoption, and no import starts an
-            implementation or a repair. The harness refuses both while it runs,
-            also for a late or a repeated call.
+        - An import ends with an adoption and starts no implementation.
         - During an import only .pi sources and the state of the import change.
         - The specification must have no errors, see @{Check}. The author names
             for each declaration the places of the code that have the behaviour,
             in the call and not in the specification. The harness checks each
-            place and its connection, as for a satisfied declaration in
-            @{ImplementationLifecycle.grounding}.
+            place and its connection as @{ImplementationLifecycle.grounding}
+            says.
         - A declaration with such evidence becomes adopted: its current form is
             the implemented form, and its record says that it came from the code
             and that no test confirmed it. One without evidence stays
@@ -62,7 +60,7 @@ export anchor ImportAdoption:
             review again.
         - A declaration of an import is never outstanding only because it is
             new. An earlier obligation stays. A later change of an adopted
-            declaration is ordinary outstanding work with its ordinary scope.
+            declaration is ordinary outstanding work.
         - When a cited file changed after the author saw it, the adoption of
             that area is refused and names the file.
     durability:

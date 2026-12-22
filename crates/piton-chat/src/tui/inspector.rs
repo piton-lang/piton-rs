@@ -452,8 +452,7 @@ impl App {
                     self.sidebar.library_role = match self.sidebar.library_role {
                         None => Some(Role::Author),
                         Some(Role::Author) => Some(Role::Implementer),
-                        Some(Role::Implementer) => Some(Role::Reviewer),
-                        Some(Role::Reviewer) => None,
+                        Some(Role::Implementer) => None,
                     };
                     self.sidebar.cursor = 0;
                 }

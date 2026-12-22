@@ -30,7 +30,7 @@ impl Question {
 
 fn offered(action: &Action, current: Mode) -> Vec<Mode> {
     // Auto changes the decision only of these actions. Full permits all.
-    let auto = matches!(action, Action::Run { .. } | Action::Read { sensitive: false, .. } | Action::Acknowledge | Action::Repair { .. });
+    let auto = matches!(action, Action::Run { .. } | Action::Read { sensitive: false, .. } | Action::Acknowledge);
     [Mode::Auto, Mode::Full].into_iter().filter(|mode| mode.rank() > current.rank() && (auto || *mode == Mode::Full)).collect()
 }
 

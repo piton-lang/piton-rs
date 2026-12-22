@@ -42,16 +42,15 @@ export anchor CodeComparison:
             in `undecided`, and is not adopted while the difference is open.
         - The user answers a difference. When the specification is right, the
             code must change: the declaration stays outstanding, and the next
-            implementation changes the code. When the code is right, the author
-            changes the declaration and adopts it. A detail can also become
-            free.
+            build changes the code. When the code is right, the author changes
+            the declaration and adopts it. A detail can also become free.
         - A comparison changes only the specification and its state. It never
             changes the code.
     handoff:
-        - A difference that the user did not decide for the code is work for an
-            implementer, since the specification is the authority. Each one goes
-            with its declarations and the text of the difference, because the
-            specification alone does not show what the code does wrong.
+        - A difference that the user did not decide for the code is work for a
+            coding agent, since the specification is the authority. Each one
+            goes with its declarations and the text of the difference, because
+            the specification alone does not show what the code does wrong.
         - Build in the Implementation menu sends them in its prompt, see
             @{BuildHandoff.prompt}.
         - In the conversation, the author names the differences that wait and

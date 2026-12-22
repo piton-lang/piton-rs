@@ -11,7 +11,7 @@ export practice MacSystem7:
         Keep the line drawing of the first Macintosh, and add pale lavender and
         grey only to frames, scroll bars and icons. The content stays white and
         the text stays black.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [classic mac, system 7, mac os 7]
     structure:
         - The layout is that of the earlier Macintosh. The menu bar adds a help

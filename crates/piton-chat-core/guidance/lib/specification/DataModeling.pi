@@ -14,7 +14,7 @@ export practice DataModeling:
         Make a record an anchor, a shared shape an abstract anchor with required
         fields, and a collection a typed list. Define each value once and copy
         or refer to it, so the compiler checks each use.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     see: [@{SharedDesignSystem}, @{SpecificationData}]
     data:
         Engineer data with the discipline of a programming language. Colours,

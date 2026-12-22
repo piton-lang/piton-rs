@@ -1,25 +1,28 @@
-from ./ChatGuidance import ProjectGuidance
+from ./ChatGuidance import InstructionLibrary
+
 from ./ChatResearch import WebResearch
+from ./GuidancePackages import ProjectGuidance
 from ./KnowledgeTree import KnowledgeTree
 from ./RequestCoverage import RequestCoverage
-from ./SpecificationOnlyMode import SpecificationOnlyMode
-from ./StrategyComparison import StrategyComparison
 
 // piton: RequestBrief
 export anchor RequestBrief:
     description:
         The step that turns a short or vague request into the prompt that an
-        expert would write for the author. It says what the user probably means,
-        what the specification must work out and how to do this work well. What
-        nobody knows yet, it has researched first as @{TopicResearch} says.
+        expert would write for the author: what the user probably means, what
+        the specification must work out, which approach to take and how to do
+        this work well. What nobody knows yet, it researches as @{TopicResearch}
+        says.
     moment:
-        - It runs for each message that @{StrategyComparison.moment} gives
-            strategies, after the discovery and before the strategies, also in
-            @{SpecificationOnlyMode}. The strategies start from the brief.
-        - The model decides for each message whether these steps are worth their
-            time, in the discovery that runs anyway. A request that is small and
-            says all that its work needs is clear: it gets no brief, no research
-            and no strategies. Without that answer the first call decides.
+        - The author starts soon. Before its first request there is at most the
+            discovery of @{InstructionLibrary.assistance}, one call for the
+            brief, and the research of the topics that the brief needs.
+        - The discovery decides for each message whether the brief is worth its
+            time. A message that asks for a fact, discusses, greets, chooses
+            among offered options, answers a question or continues work gets
+            none, and neither does a request that is small and says all that its
+            work needs. Without that answer the brief call decides.
+        - An import, whose steps are fixed, gets none.
         - The size of a brief follows what is open in the request, not the
             length of the message.
     content:
@@ -34,6 +37,10 @@ export anchor RequestBrief:
             @{KnowledgeTree} that applies, and adds what is particular to this
             request: the point of view to take, the situations to test it with
             and the easy answer to avoid.
+        - approach: the way that the brief recommends, with its reason, when the
+            request can be met in ways that differ in a decision that matters.
+            It names the alternatives and why each one loses. Without such a
+            fork it is empty.
         - assumptions: what the brief takes as given because the user did not
             say it.
         - offers: what would fit but was not asked for. The author offers it and
@@ -49,31 +56,29 @@ export anchor RequestBrief:
             answered with warm colours.
         - It names only topics whose answer would change the specification. A
             subject that the knowledge of the request covers is no topic. Piton,
-            its configuration, its tools and the agents that it serves always
-            are.
-        - After the research, the findings take the place of the guesses.
-            Without a topic, one call makes the whole brief.
-        - A finding shapes what the user asked for. A feature that only a
-            finding suggests is an offer. Advice for a designer never becomes a
-            duty of the people who use the software.
+            its configuration, its tools and the agents that it serves are never
+            topics.
+        - The author gets the findings with the brief, and a finding wins over a
+            guess of the brief. A feature that only a finding suggests is an
+            offer. Advice for a designer never becomes a duty of the people who
+            use the software.
     result:
         - The author gets the brief with the message of the user, whose words
             are unchanged and win over it.
-        - A reply to the question of the brief continues that brief. It starts
-            no new brief, research or strategies, also in a resumed session.
+        - A reply to the question of the brief continues that brief, also in a
+            resumed session.
         - The brief is no requirement. The author decides what the specification
-            says, and @{RequestCoverage} compares with the words of the user
-            only.
-        - The user sees the meaning, the assumptions and the topics before the
-            author starts. The work does not wait for an approval. A correction
-            by the user changes the brief for the rest of the task.
+            says and may leave the approach for a fact that the brief did not
+            have. The specification records the decisions, never the comparison.
+        - The user sees the meaning, the approach, the assumptions and the
+            topics before the author starts. The work does not wait for an
+            approval. A correction by the user changes the brief for the rest of
+            the task.
         - The session records each brief with the message that it came from, and
             a resumed session keeps it.
     control:
-        - The harness runs each step in code: the brief, the lookup of each
-            topic, the research, the saved knowledge and the strategies. No
-            prompt asks the author to do them, and no agent can skip one.
-        - The first request of the author goes out only after they end.
+        - The harness runs each step in code. No prompt asks the author to do
+            them, and no agent can skip one.
         - Each answer is data in a fixed form that the harness checks. It drops
             an entry name that is not in the tree, words of the user that are
             not in the message, a source that the research did not read, and a
@@ -82,18 +87,17 @@ export anchor RequestBrief:
             and the feature that it would add to them, if any. The harness moves
             a question to the offers when those words are in no message of the
             user, or when it adds a feature.
-        - Each topic ends as known, extended, researched or failed, and the
-            harness records which one.
         - When the author ends its work on a changed specification that has no
             errors, one call compares the specification with each question of
             work and each thing that the user said. The author gets what is
             missing once. It corrects the specification, or tells the user why
-            it leaves the item out.
+            it leaves the item out. @{RequestCoverage} compares with the words
+            of the user only.
     choice:
         values:
             auto:
-                The model decides for each request whether it needs the brief,
-                the research and the strategies. The default.
+                The model decides for each request whether it needs the brief
+                and the research. The default.
             noResearch:
                 The same, but a topic is only looked up in the knowledge and not
                 researched on the web.
@@ -105,7 +109,8 @@ export anchor RequestBrief:
                 or after the turn that runs.
     failure:
         When the call fails twice, a notice says it, and the work goes on from
-        the message alone. Esc ends the step with the turn.
+        the message alone. Esc ends the step with the turn. A spent cost budget
+        starts none.
     cost:
         The calls use the model of the author, and the usage shows them apart.
         The value brief of the profile turns the step off with false. It is on
@@ -134,13 +139,15 @@ export anchor TopicResearch:
             version or a price, and the entry is too old for it.
     research:
         limits:
-            topics: 4
-            sources: 6
+            topics: 2
+            sources: 4
         rules:
             - Each topic has a context of its own, and the topics run at the
                 same time. limits.topics bounds the topics of one request, the
                 most important first, and limits.sources the pages read for each
                 one.
+            - Each topic ends as known, extended, researched or failed, and the
+                harness records which one.
             - The context can search and read the web as @{WebResearch} says. It
                 has no tool that changes the project or runs a command.
             - It starts from questions and not from the word alone: what causes

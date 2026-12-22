@@ -4,60 +4,59 @@ use @piton/guidance
 export practice MigrationOrder:
     discipline: DataStorage
     summary:
-        Schema migration order: expand and contract, renames, backfills,
-        locks taken by ALTER TABLE, CREATE INDEX CONCURRENTLY and reversible
-        steps.
-    roles: [implementer, reviewer]
+        Schema migration order: expand and contract, renames, backfills, locks
+        taken by ALTER TABLE, CREATE INDEX CONCURRENTLY and reversible steps.
+    roles: [implementer]
     words: [migration, migrations, backfill, rollout, downtime, ddl, alembic]
     overlap:
         During a deploy, old code runs against the new schema, and after a
         rollback new data meets old code. A migration that removes or renames
-        something that the running code reads breaks requests until the
-        deploy finishes. Split the change so that each step works with the
-        code before and after it.
+        something that the running code reads breaks requests until the deploy
+        finishes. Split the change so that each step works with the code before
+        and after it.
     expandContract:
-        - Expand. Add the new column or table, nullable or with a default,
-            with nothing yet required of it.
+        - Expand. Add the new column or table, nullable or with a default, with
+            nothing yet required of it.
         - Write both. Deploy code that writes the old and the new shape and
             reads the old one.
-        - Backfill. Copy old rows in batches by key range, each batch in its
-            own transaction, with a WHERE clause that skips rows already done,
-            so that a stopped backfill can restart.
+        - Backfill. Copy old rows in batches by key range, each batch in its own
+            transaction, with a WHERE clause that skips rows already done, so
+            that a stopped backfill can restart.
         - Enforce and switch. Add the constraint, then deploy code that reads
             the new shape.
-        - Contract. Drop the old column in a later release, once no running
-            code reads it.
+        - Contract. Drop the old column in a later release, once no running code
+            reads it.
     renameExample:
-        A rename of email to login_email in one migration breaks every
-        request from the old code. The safe order is the list above: add
-        login_email, write both, backfill, switch reads, drop email later.
-        For one local database with no running deploy, a direct rename is
-        fine; ask how the project deploys before you choose.
+        A rename of email to login_email in one migration breaks every request
+        from the old code. The safe order is the list above: add login_email,
+        write both, backfill, switch reads, drop email later. For one local
+        database with no running deploy, a direct rename is fine; ask how the
+        project deploys before you choose.
     locksAndRewrites:
-        In PostgreSQL, most ALTER TABLE forms take an ACCESS EXCLUSIVE lock. The lock waits
-        behind any long transaction and every query on the table then waits
-        behind it, so set a short lock_timeout in the migration and retry.
-        Adding a column with a constant default does not rewrite the table;
-        a volatile default, such as clock_timestamp(), does. CREATE INDEX
-        CONCURRENTLY avoids blocking writes but cannot run inside a
-        transaction block, and many migration tools wrap each migration in
-        one, so look up how the tool turns that off. A failed concurrent
-        build leaves an invalid index to drop. Add a foreign key or CHECK
-        constraint as NOT VALID, then run VALIDATE CONSTRAINT, which takes a
-        weaker lock. SET NOT NULL scans the table unless a valid CHECK
-        (col IS NOT NULL) constraint already proves it.
+        In PostgreSQL, most ALTER TABLE forms take an ACCESS EXCLUSIVE lock. The
+        lock waits behind any long transaction and every query on the table then
+        waits behind it, so set a short lock_timeout in the migration and retry.
+        Adding a column with a constant default does not rewrite the table; a
+        volatile default, such as clock_timestamp(), does. CREATE INDEX
+        CONCURRENTLY avoids blocking writes but cannot run inside a transaction
+        block, and many migration tools wrap each migration in one, so look up
+        how the tool turns that off. A failed concurrent build leaves an invalid
+        index to drop. Add a foreign key or CHECK constraint as NOT VALID, then
+        run VALIDATE CONSTRAINT, which takes a weaker lock. SET NOT NULL scans
+        the table unless a valid CHECK (col IS NOT NULL) constraint already
+        proves it.
     limitedAlterTable:
         SQLite ALTER TABLE supports only a few changes, such as rename and add
         column, and drop column in newer versions. Other changes need the
-        rebuild that the SQLite documentation describes: create the new
-        table, copy, drop the old one, rename, with foreign key enforcement
-        off for the duration. Read sqlite_version() before you choose.
+        rebuild that the SQLite documentation describes: create the new table,
+        copy, drop the old one, rename, with foreign key enforcement off for the
+        duration. Read sqlite_version() before you choose.
     reversibility:
-        Give each step a down migration or state that it is one-way. A down
-        step that drops a column loses the values written since the up step;
-        say so in the migration rather than pretend it is a clean undo.
+        Give each step a down migration or state that it is one-way. A down step
+        that drops a column loses the values written since the up step; say so
+        in the migration rather than pretend it is a clean undo.
     checks:
         - Run the migration on a copy with realistic row counts and time it.
         - Run the tests of the previous release against the expanded schema.
-        - A reviewer checks that no single migration both removes something
-            and requires the new code.
+        - A reviewer checks that no single migration both removes something and
+            requires the new code.

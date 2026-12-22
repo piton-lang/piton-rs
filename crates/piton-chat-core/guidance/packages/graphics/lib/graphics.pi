@@ -15,7 +15,7 @@ export domain-guidance Graphics:
         data, render passes and presentation so one pass can change alone.
         Authors keep the visual or physical requirement at full strength and
         leave the technique open unless the user chose it.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     dependencies: [wgpu, glium, glow, ash, vulkano, bevy, three, @react-three/fiber, babylonjs, pixi.js, regl, moderngl, pyglet]
     words: [rendering, shader, gpu, webgl, webgpu, vulkan, opengl, refraction, lighting, mesh, texture, vector, bezier, bézier, canvas, drawing]
     includes: [@{GraphicsVerification}]
@@ -66,22 +66,3 @@ export verification-guidance GraphicsVerification:
             specification, not with a plausible picture.
         - Measure performance on a representative scene when the specification
             states a performance goal.
-
-export verification-guidance VisualReview:
-    discipline: Rendering
-    summary: Reviewing a visual change: what the evidence observes.
-    brief:
-        Read the drawing code that production runs, not only the state it reads.
-        For each check, name what it observes, whether state, drawing operations
-        or a rendered frame, and do not accept a state test as visual evidence.
-        Report a defect of appearance that no check covers as a verification
-        finding, separate from defects in the code.
-    roles: [reviewer]
-    words: [render, rendering, shader, graphics, frame, pixel, draw, drawn, paint, painter, stroke, stroked, fill, filled, ring, disc, circle, outline, transparent, opacity]
-    review:
-        - Read the drawing code that production runs, not only the state that it
-            reads.
-        - Name what each check observes: state, drawing operations or a rendered
-            frame. A state test is not visual evidence.
-        - A defect of appearance that no check covers is a verification finding,
-            apart from defects in the code.

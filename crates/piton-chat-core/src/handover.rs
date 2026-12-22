@@ -33,6 +33,11 @@ pub struct Build {
     /// The agent or the command that got the prompt.
     #[serde(default)]
     pub to: String,
+    /// The files that git did not see as clean when the prompt went out.
+    /// The build commit holds what changed since.
+    // piton: BuildHandoff.completion
+    #[serde(default)]
+    pub files: Option<crate::history::Tree>,
 }
 
 /// A prompt that is ready to give.
@@ -203,7 +208,17 @@ pub fn prepare(root: &Path) -> Result<Handover, String> {
     let project = piton_compile::config::load(root, None).0;
     let entry = project.entry.strip_prefix(root).unwrap_or(&project.entry).display().to_string();
     let differences = crate::import::compare::pending(root, &ledger, &current);
-    from(&ledger, &current, &entry, &differences)
+    let mut handover = from(&ledger, &current, &entry, &differences)?;
+    // piton: BuildHandoff.completion
+    // The build commit holds what changed after the prompt was made.
+    let files = crate::history::Tree::now(root);
+    if let Some(build) = &mut handover.build {
+        build.files = files.clone();
+    }
+    if let Some(build) = handover.other.as_mut().and_then(|other| other.build.as_mut()) {
+        build.files = files;
+    }
+    Ok(handover)
 }
 
 /// The prompt from a state that is loaded.
@@ -274,7 +289,7 @@ fn from(ledger: &Ledger, current: &SpecSnapshot, entry: &str, differences: &[(Ve
     }
     let keys: BTreeSet<String> = current.declarations.keys().cloned().chain(open.into_iter().map(|o| o.key)).collect();
     let other = (!differences.is_empty()).then(|| Box::new(only(current, entry, differences)));
-    Ok(Handover { prompt, about, build: Some(Build { keys: keys.into_iter().collect(), snapshot: current.clone(), to: String::new() }), other, only: false })
+    Ok(Handover { prompt, about, build: Some(Build { keys: keys.into_iter().collect(), snapshot: current.clone(), to: String::new(), files: None }), other, only: false })
 }
 
 /// The differences of a comparison as list items: the first declaration,
@@ -300,7 +315,7 @@ fn only(current: &SpecSnapshot, entry: &str, differences: &[(Vec<String>, String
     prompt.push_str("\nDo not change the .pi files. If a declaration is wrong or unclear, say so at the end. Run the checks of the project, compare the result with these declarations once more, and say what is missing.");
     let keys: BTreeSet<String> = differences.iter().flat_map(|(keys, _)| keys.iter().cloned()).collect();
     let count = differences.len();
-    Handover { prompt, about: format!("Only the {count} difference{} from the code", if count == 1 { "" } else { "s" }), build: Some(Build { keys: keys.into_iter().collect(), snapshot: current.clone(), to: String::new() }), other: None, only: true }
+    Handover { prompt, about: format!("Only the {count} difference{} from the code", if count == 1 { "" } else { "s" }), build: Some(Build { keys: keys.into_iter().collect(), snapshot: current.clone(), to: String::new(), files: None }), other: None, only: true }
 }
 
 /// What a test expects, on one line.
@@ -404,6 +419,11 @@ fn state(root: &Path, name: &str) -> PathBuf {
 
 /// Keeps what a build got, until the user says that it is complete.
 pub fn remember(root: &Path, build: &Build) -> Result<(), String> {
+    let mut build = build.clone();
+    if build.files.is_none() {
+        build.files = crate::history::Tree::now(root);
+    }
+    let build = &build;
     let path = state(root, "build.json");
     let write = || -> std::io::Result<()> {
         std::fs::create_dir_all(path.parent().unwrap_or(root))?;
@@ -427,17 +447,55 @@ pub fn remember_destination(root: &Path, key: &str) {
     let _ = std::fs::create_dir_all(path.parent().unwrap_or(root)).and_then(|_| std::fs::write(&path, key));
 }
 
-/// Records the pending build as complete. It gives the number of
-/// declarations that still wait.
+/// The end of a record of a build.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recorded {
+    /// The declarations that still wait.
+    pub left: usize,
+    /// What happened to the build commit, for the user.
+    pub commit: Option<String>,
+}
+
+/// Records the pending build as complete, and commits the record with the
+/// code that changed since the prompt.
 // piton: BuildHandoff.completion
-pub fn complete(root: &Path) -> Result<usize, String> {
+pub fn complete(root: &Path, timeout: std::time::Duration) -> Result<Recorded, String> {
     let build = pending(root).ok_or("No build waits for a record. /build starts one.")?;
-    let mut ledger = Ledger::load(root)?.ok_or("This project has no record of outstanding work.")?;
+    // piton: ImplementationLifecycle.state
+    // The record of the first build starts the state from the specification
+    // of its prompt.
+    let has_code = crate::workflow::files(root).keys().any(|f| crate::ledger::is_code(f));
+    let mut ledger = Ledger::open(root, &build.snapshot, has_code)?;
     let (current, health) = piton_dev::tools::Tools::new(root).health();
     record(&mut ledger, &build, &current, &health)?;
     ledger.save()?;
     let _ = std::fs::remove_file(state(root, "build.json"));
-    Ok(ledger.obligations(&current).len())
+    let commit = commit_build(root, &build, timeout);
+    Ok(Recorded { left: ledger.obligations(&current).len(), commit })
+}
+
+/// The build commit: the record, and the code that changed since the
+/// prompt. A change of the specification since then is not a part of the
+/// build, so it stays uncommitted.
+// piton: ImplementationLifecycle.history
+fn commit_build(root: &Path, build: &Build, timeout: std::time::Duration) -> Option<String> {
+    let before = build.files.clone().unwrap_or_default();
+    let after = crate::history::Tree::now(root)?;
+    let (paths, shared) = crate::history::round(&before, &after);
+    let state = Path::new(piton_dev::baseline::FILE);
+    let top = crate::history::top(root)?;
+    let record = root.join(state).strip_prefix(&top).ok().map(|p| p.to_string_lossy().replace('\\', "/"));
+    let paths: Vec<String> = paths.into_iter().filter(|p| !crate::history::is_specification(p) || Some(p) == record.as_ref()).collect();
+    let shared: Vec<String> = shared.into_iter().filter(|p| paths.contains(p)).collect();
+    if paths.is_empty() {
+        return None;
+    }
+    let subject = crate::history::subject(&format!("Build the specification with {}", if build.to.is_empty() { "another agent" } else { &build.to }));
+    let message = crate::history::message(&subject, &shared, &[crate::history::BUILD]);
+    Some(match crate::history::commit(root, &paths, &message, timeout) {
+        Ok(id) => format!("Committed {id} ({}): {} files.", crate::history::BUILD, paths.len()),
+        Err(why) => format!("The build stays uncommitted ({} files): {why}.", paths.len()),
+    })
 }
 
 fn record(ledger: &mut Ledger, build: &Build, current: &SpecSnapshot, health: &Health) -> Result<(), String> {
@@ -456,7 +514,12 @@ mod tests {
         std::fs::create_dir_all(root.join("spec")).unwrap();
         std::fs::write(root.join("piton.config.pi"), "use @piton/config\n\nexport piton-config Config:\n    root: ./spec\n").unwrap();
         std::fs::write(root.join("spec/index.pi"), spec).unwrap();
+        crate::history::tests::repository_at(&root);
         root.canonicalize().unwrap()
+    }
+
+    fn complete(root: &Path) -> Result<usize, String> {
+        super::complete(root, std::time::Duration::from_secs(30)).map(|r| r.left)
     }
 
     const SPEC: &str = "use @piton/test\n\nexport anchor Counter:\n    description: A counter that starts at zero. It has two buttons.\n    minimum: 0\n\nexport anchor History:\n    description: The last ten values.\n\nexport test NeverNegative:\n    expects: The counter never shows a negative number\n";
@@ -490,6 +553,41 @@ mod tests {
         assert!(prepare(&root).unwrap().prompt.contains("Removed:\n\n- `History`"));
         std::fs::write(root.join("spec/index.pi"), "export anchor Broken:\n    x: {Nothing}\n").unwrap();
         assert!(prepare(&root).unwrap_err().contains("1 error"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn git(root: &Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git").arg("-C").arg(root).args(args).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    // piton: BuildHandoff.completion
+    #[test]
+    fn a_record_and_its_code_are_one_build_commit() {
+        let root = project("commit", SPEC);
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "start"]);
+        let build = |to: &str| {
+            let mut build = prepare(&root).unwrap().build.unwrap();
+            build.to = to.into();
+            remember(&root, &build).unwrap();
+        };
+        build("Codex");
+        // The agent writes code, and the user changes the specification.
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/counter.rs"), "pub struct Counter;\n").unwrap();
+        std::fs::write(root.join("spec/index.pi"), SPEC.replace("minimum: 0", "minimum: 5")).unwrap();
+        let recorded = super::complete(&root, std::time::Duration::from_secs(30)).unwrap();
+        assert!(recorded.commit.as_deref().is_some_and(|c| c.starts_with("Committed")), "{recorded:?}");
+        let message = git(&root, &["log", "-1", "--format=%B"]);
+        assert!(message.starts_with("Build the specification with Codex") && message.trim_end().ends_with("Piton: build"), "{message}");
+        assert_eq!(git(&root, &["show", "--name-only", "--format=", "HEAD"]).lines().collect::<Vec<_>>(), [".piton/baseline.json", "src/counter.rs"]);
+        assert_eq!(git(&root, &["status", "--porcelain"]).trim(), "M spec/index.pi", "the change of the specification waits for the user");
+        // A build without a record commits nothing.
+        build("Codex");
+        std::fs::write(root.join("src/counter.rs"), "pub struct Counter(u32);\n").unwrap();
+        assert_eq!(git(&root, &["rev-list", "--count", "HEAD"]).trim(), "2");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

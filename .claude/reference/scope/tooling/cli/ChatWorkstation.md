@@ -27,7 +27,7 @@ The menu bar has eight menus. An item shows its working shortcut, and an ellipsi
 
 ```
 menus:
-  Session: new (Ctrl-N), resume (Ctrl-R) and rename; choose model, reasoning, providers, access mode and spec-only mode (F6); changes (Alt-C), activity (Alt-A), guidance (Alt-G), usage (Alt-U) and context; compact and clear the conversation; then quit (Ctrl-Q). Rules part the groups.
+  Session: new (Ctrl-N), resume (Ctrl-R) and rename; choose model, reasoning, providers and access mode; changes (Alt-C), activity (Alt-A), guidance (Alt-G), usage (Alt-U) and context; compact and clear the conversation; then quit (Ctrl-Q). Rules part the groups.
   Project: import a project (Ctrl-Shift-I) and the progress of an import, as [CodebaseImport.interface](./CodebaseImport.md#interface) says.
   Edit: copy the answer, search, undo the last request and expand all output.
   Spec: browse (F3) and changes (F4); check, unused parts and format; build (F5), which compiles the specification, as [SpecificationTools](./ChatSpecification.md#specification-tools) says; and before writing, the choice of [RequestBrief.choice](./RequestBrief.md#choice).
@@ -46,7 +46,7 @@ The title of the terminal tab is Piton Chat and the name of the project while th
 
 ## Commands
 
-One registry holds each command of the interface: its slash command, its title, its menu, its key and its state. The menus, the keys, the slash commands and the command palette run the commands of the registry, and a command has one implementation. The menus hold the routine commands only. The palette (Alt-X) and the slash commands keep every other capability: the review, the profile, the web research, the roles, the prompts, the last request and the diagnostics.
+One registry holds each command of the interface: its slash command, its title, its menu, its key and its state. The menus, the keys, the slash commands and the command palette run the commands of the registry, and a command has one implementation. The menus hold the routine commands only. The palette (Alt-X) and the slash commands keep every other capability: the profile, the web research, the prompts, the last request and the diagnostics.
 
 ## Views
 
@@ -58,14 +58,14 @@ One registry holds each command of the interface: its slash command, its title, 
 - Access mode: the modes as exclusive choices, each with one line of what it permits. Only Enter changes the mode. The line names commands only where the agent can run them.
 - Resume: a search over the session titles, with the project and the age. The latest other session of the project is selected.
 - Changes: the changed files of the session and a summary. Enter shows the diff at the full width.
-- Guidance: the [ContextInspector](./ChatGuidance.md#context-inspector).
+- Guidance: the [ContextInspector](./ContextInspector.md#context-inspector).
 - Settings: the [SettingsWindow](./ChatSettings.md#settings-window).
 - Usage: the cost of the session, the input and output tokens, the cache and the context use, aligned, with estimates and unknown values marked. d shows the details.
 - Keyboard shortcuts: the keys that work now, by task.
 
 ## Conversation
 
-- A user message has a mark in the accent colour. The work of the implementer and of the reviewer is indented under a quiet rule.
+- A user message has a mark in the accent colour.
 - A tool call is one compact line: its state, its action, its subject and its time. Enter expands it; a click neither selects nor expands it. An error and a verification outcome keep their marks.
 - The text streams without frames. Focus never moves because of output.
 
@@ -79,10 +79,10 @@ A permission question takes the place of the composer. It leads with the decisio
 
 ## Status
 
-- One status line. At its right, at rest and during a turn, it always shows in this order: the model; the size of the context and the window of the model; the tokens that the session used, input and output; the price of the session; the access mode; and last the mode of the session, such as Spec writing.
+- One status line. At its right, at rest and during a turn, it always shows in this order: the model; the size of the context and the window of the model; the tokens that the session used, input and output; the price of the session; and last the access mode.
 - The values follow each request of a turn. A context that is more than 80% full has the warning style.
 - At rest it also shows the end of the last turn when it failed or was interrupted.
-- During a turn it shows the state (authoring, implementing, checking, reviewing or stopping), the current action and its target from the events, the elapsed time and the key that interrupts.
+- During a turn it shows the state (preparing, authoring or stopping), the current action and its target from the events, the elapsed time and the key that interrupts.
 - Waiting for you shows only while a question waits, with the keys that answer it.
 - The status line leads with a legend of keys in the mnemonic colour: F2 Help, F5 Build, F7 Test, Alt-X Commands and F10 Menu at rest, and Esc Stop during a turn.
 - A narrow terminal shortens the legend to F2 and F10, then drops the access mode, the tokens, the context and the price in this order. Full access stays longer than the price.
@@ -100,7 +100,7 @@ A permission question takes the place of the composer. It leads with the decisio
 
 ### Function
 
-- F2 help, F1 too. F3 browses the specification and F4 shows its changes. F5 builds the specification and Ctrl-F5 the implementation. F6 turns spec writing on or off. F7 runs the tests, Ctrl-F7 adds a test and F8 shows the results. F10 opens the menu.
+- F2 help, F1 too. F3 browses the specification and F4 shows its changes. F5 builds the specification and Ctrl-F5 the implementation.  F7 runs the tests, Ctrl-F7 adds a test and F8 shows the results. F10 opens the menu.
 - Each function key with Ctrl has a menu item too, because some terminals do not send it.
 
 ### Rule

@@ -8,7 +8,7 @@ export practice TaskOwnership:
         Who owns a spawned Tokio task: JoinHandle and JoinSet, how errors and
         panics reach the caller, shutdown with cancellation tokens, and work
         that dropping a handle does not stop.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [joinhandle, joinset, detached, shutdown]
     owner:
         Every spawned task needs an owner that holds its handle, observes its
@@ -37,16 +37,13 @@ export practice TaskOwnership:
         kill_on_drop, or a request that the server already received. List these
         for each feature that cancels, and give each one an explicit stop path
         or an honest status.
-    review:
-        Search the change for spawn calls whose handle is discarded. For each
-        one, ask where its error goes and what stops it on shutdown.
 
 export practice LocksAcrossAwait:
     discipline: AsyncRustDevelopment
     summary:
         MutexGuard held across await: future cannot be sent between threads, or
         a deadlock; std Mutex versus tokio Mutex versus an owner task.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [mutex, mutexguard, deadlock, guard]
     choose:
         - A std::sync::Mutex suits a short synchronous section: read or change a
@@ -111,7 +108,7 @@ export practice CancellationSafety:
         In a loop, tokio::select! loses data: which futures are cancel safe, a
         partially read message or partially written request, and why a timeout
         cannot prove a request had no effect.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [select, cancellation, cancelled, cancel]
     rule:
         When one branch of select! completes, the other futures are dropped. A

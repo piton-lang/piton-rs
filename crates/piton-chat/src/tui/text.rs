@@ -21,7 +21,7 @@ pub fn plain(line: &Line) -> String {
     line.spans.iter().map(|s| s.content.as_ref()).collect()
 }
 
-// piton: Chat.interface.composer
+// piton: ChatInterface.composer
 /// Makes text safe for the screen. A tab becomes spaces to the next stop of
 /// four columns. A carriage return before a line break goes. The other
 /// control characters go too, but a line break stays.
@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(width(&truncate("日本語日本語", 5, "…")), 5);
     }
 
-    // piton: Chat.interface.composer
+    // piton: ChatInterface.composer
     #[test]
     fn clean_expands_tabs_and_drops_control_characters() {
         assert_eq!(clean("plain\ntext"), "plain\ntext");

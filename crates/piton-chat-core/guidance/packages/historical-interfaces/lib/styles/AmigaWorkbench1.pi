@@ -11,7 +11,7 @@ export practice AmigaWorkbench1:
         Use four flat colours only: blue, near-black, white and orange. Fill the
         screen and the windows with the same blue, and draw frames and text in
         white. Use no bevels, shadows or gradients.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [amiga, amiga workbench, workbench 1, amigaos, amiga style]
     structure:
         - One white bar crosses the top of the screen. It shows the system title

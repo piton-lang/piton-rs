@@ -219,8 +219,8 @@ impl Terms {
                     // piton: InstructionLibrary.disciplines
                     // A comparison, an exclusion and the name of a palette
                     // request no technology.
-                    use crate::readiness::Use;
-                    let uses = crate::readiness::uses(&signals.raw, &tech);
+                    use crate::technology::Use;
+                    let uses = crate::technology::uses(&signals.raw, &tech);
                     if !uses.is_empty() && !uses.iter().any(|u| matches!(u, Use::Required | Use::Named)) {
                         // The word itself then shows no subject of the work.
                         terms.stems.remove(&stem(&tech));
@@ -239,7 +239,7 @@ impl Terms {
         // requires the technology.
         let known = |word: &str| disciplines.iter().any(|d| d.technologies().any(|t| t.eq_ignore_ascii_case(word)));
         for tech in disciplines.iter().flat_map(|d| &d.technologies) {
-            if crate::readiness::demands(&signals.raw, tech, &known) {
+            if crate::technology::demands(&signals.raw, tech, &known) {
                 let tech = tech.to_lowercase();
                 terms.named.insert(tech.clone());
                 terms.required.insert(tech.clone());
@@ -717,11 +717,6 @@ impl Library {
             c
         };
         let context = Terms::new(&context_signals, &disciplines);
-        let weak = {
-            let mut w = Signals::new(role);
-            w.add_words(&signals.weak);
-            Terms::new(&w, &disciplines)
-        };
         let mut recognized = self.recognize(signals, &terms, &context);
         // piton: InstructionLibrary.intent
         // The primary objectives concern some disciplines more than others.
@@ -800,7 +795,7 @@ impl Library {
         for entry in self.entries.iter().filter(|e| eligible(e)) {
             let key = discipline_of(entry);
             let found = recognized.iter().find(|r| r.name == key).cloned();
-            let (mut score, mut reasons, mut concise_first) = self.score(entry, signals, &terms, &context, &weak, &primary, found.as_ref(), &statements);
+            let (mut score, mut reasons, mut concise_first) = self.score(entry, signals, &terms, &context, &primary, found.as_ref(), &statements);
             // piton: InstructionLibrary.assistance
             // A chosen entry arrives itself, before each other match.
             if let Some(choice) = signals.discovery.as_ref().filter(|_| !signals.activity && !selection.unconfirmed.contains(&entry.name)) {
@@ -913,15 +908,9 @@ impl Library {
             if wanted > 0 {
                 budget = budget.max((wanted + FRAME).min(Tier::Substantial.target()));
             }
-            if role != Role::Reviewer {
-                // The library gives the contents of its own branches only.
-                selection.overview = choice.overview.iter().filter(|n| *n == super::ALL || self.get(n).is_some()).cloned().collect();
-                budget += selection.overview.iter().map(|n| crate::usage::estimate_tokens(&self.overview(n))).sum::<u64>();
-            }
-        }
-        // The reviewer examines the work; the rest is a query away.
-        if role == Role::Reviewer {
-            budget /= 2;
+            // The library gives the contents of its own branches only.
+            selection.overview = choice.overview.iter().filter(|n| *n == super::ALL || self.get(n).is_some()).cloned().collect();
+            budget += selection.overview.iter().map(|n| crate::usage::estimate_tokens(&self.overview(n))).sum::<u64>();
         }
         if signals.window > 0 {
             let used = if signals.used > 0 { signals.used } else { signals.window / 4 };
@@ -1127,13 +1116,13 @@ impl Library {
     // piton: InstructionLibrary.selection
     fn kept_languages(&self, signals: &Signals, terms: &Terms) -> BTreeSet<String> {
         use super::intent::Kind;
-        let languages: BTreeSet<String> = self.entries.iter().filter(|e| e.level == "discipline").flat_map(|e| &e.languages).map(|l| l.to_lowercase()).filter(|l| terms.requested.contains(l) || crate::readiness::holds(&signals.raw, l)).collect();
+        let languages: BTreeSet<String> = self.entries.iter().filter(|e| e.level == "discipline").flat_map(|e| &e.languages).map(|l| l.to_lowercase()).filter(|l| terms.requested.contains(l) || crate::technology::holds(&signals.raw, l)).collect();
         if languages.len() < 2 {
             return BTreeSet::new();
         }
         let statements = super::intent::read(self, &signals.raw, "the work");
         let kept = |language: &String| {
-            let named: Vec<Kind> = statements.iter().filter(|s| crate::readiness::holds(&s.text, language)).map(|s| s.kind).collect();
+            let named: Vec<Kind> = statements.iter().filter(|s| crate::technology::holds(&s.text, language)).map(|s| s.kind).collect();
             !named.is_empty() && named.iter().all(|k| matches!(k, Kind::Preserved | Kind::Excluded))
         };
         let (kept, work): (BTreeSet<String>, BTreeSet<String>) = languages.into_iter().partition(kept);
@@ -1215,7 +1204,7 @@ impl Library {
     /// The score of an entry for the work, with its reasons, and whether
     /// its concise form is enough at first. No reason means no candidate.
     #[allow(clippy::too_many_arguments)]
-    fn score(&self, entry: &Entry, signals: &Signals, terms: &Terms, context: &Terms, weak: &Terms, primary: &Terms, discipline: Option<&Recognized>, statements: &[Terms]) -> (u32, Vec<String>, bool) {
+    fn score(&self, entry: &Entry, signals: &Signals, terms: &Terms, context: &Terms, primary: &Terms, discipline: Option<&Recognized>, statements: &[Terms]) -> (u32, Vec<String>, bool) {
         let mut reasons = Vec::new();
         let mut score = 0u32;
         if self.settings.include.contains(&entry.name) {
@@ -1293,15 +1282,6 @@ impl Library {
             if earlier.iter().any(|w| w.contains(' ')) || earlier.len() >= 2 {
                 score += earlier.len().min(3) as u32;
                 reasons.push(format!("the earlier work says {}", join(&earlier, 3)));
-            }
-        }
-        // What the agent says it does next counts only within a discipline
-        // that the events or the task recognized.
-        if reasons.is_empty() && discipline.is_some_and(|d| d.strength != Strength::Project) {
-            let said: Vec<&String> = entry.words.iter().filter(|w| weak.hit(w)).collect();
-            if said.iter().any(|w| w.contains(' ')) || said.len() >= 2 {
-                score += 1;
-                reasons.push(format!("the agent says {}", join(&said, 3)));
             }
         }
         let mut concise_first = false;

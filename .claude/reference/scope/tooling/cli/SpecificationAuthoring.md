@@ -6,7 +6,7 @@ What the guidance of the author teaches about the design of a specification. A s
 
 ## Readers
 
-- The implementer has only the specification, so it holds all that the work needs.
+- The coding agent that builds the software has only the specification, so it holds all that the work needs.
 - A person can navigate, understand and change it. The files and the anchors show the concepts of the application and their hierarchy, not necessarily the structure of its code.
 
 ## Parts

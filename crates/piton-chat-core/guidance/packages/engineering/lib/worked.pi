@@ -2,10 +2,7 @@ use @piton/guidance
 
 from ./change import ChangeKinds, PreparatoryRefactoring
 from ./design import AccidentalSimilarity, AuthoritativeState
-from ./evidence import
-    DiscriminatingTests,
-    EvidenceLimits,
-    ReviewFindings
+from ./evidence import DiscriminatingTests, EvidenceLimits
 from ./runtime import
     ErrorBoundaries,
     ResourceOwnership,
@@ -25,7 +22,7 @@ export practice WorkedSharedPolicy:
         a boundary test through both consumers. Do not change only the first
         copy found, copy the condition into both, or fold in a look-alike loop
         owned by another policy.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [threshold, consumers]
     see: [@{AccidentalSimilarity}, @{PreparatoryRefactoring}, @{ChangeKinds}]
     intent:
@@ -104,7 +101,7 @@ export practice WorkedStaleSearch:
         still the latest. Test with a fake fetch resolved by hand in reverse
         order, because a test that resolves in request order passes against both
         versions.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [stale, autocomplete, typeahead]
     see: [@{StaleResults}, @{DiscriminatingTests}, @{AuthoritativeState}]
     report:
@@ -183,7 +180,7 @@ export practice WorkedPartialSave:
         newer edits saved. A toast in the catch block alone still loses edits on
         close. Write to a temporary file and rename it into place, and test with
         injected failing storage and a save held open during an edit.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [unsaved, dirty, optimistic, rollback]
     see: [@{AuthoritativeState}, @{ErrorBoundaries}, @{ResourceOwnership}, @{StaleResults}]
     report:
@@ -260,25 +257,14 @@ export practice WorkedWrongOutputTest:
         not the specification. Use a fixture that separates the behaviours and
         write the expected row from the specification by hand. Do not demand
         property tests or new frameworks.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [fixture, golden, tautology, tautological]
-    see: [@{ReviewFindings}, @{DiscriminatingTests}, @{EvidenceLimits}]
+    see: [@{DiscriminatingTests}, @{EvidenceLimits}]
     change:
         The task: the CSV export of invoices writes each amount in the currency
         of its invoice, not in the default currency of the account. The diff
         changes the export function and adds a test that exports one invoice and
         compares the row with "1042,1234.50,EUR". The test passes.
-    review:
-        The reviewer asks which assertion could fail for the defect. The fixture
-        account has EUR as its default currency, and the fixture invoice is in
-        EUR too. The old code, which read the currency of the account, produces
-        the same row. Reverting the fix would not fail the test.
-
-        Reading the new code confirms the suspicion: the amount formatter now
-        takes the currency of the invoice, but the currency column still reads
-        the currency of the account two lines below. The expected string was
-        copied from the output of the code under test, so it agrees with the
-        code instead of the specification.
     finding:
         Exporting an invoice in EUR from an account whose default currency is
         USD writes USD in the currency column while the amount is formatted as
@@ -287,10 +273,10 @@ export practice WorkedWrongOutputTest:
         fixture with equal currencies that cannot distinguish the two
         behaviours. Reverting the fix leaves the test green.
 
-        Where the brief allows checks, the reviewer changes the default of the
-        fixture account to USD and runs the test: it fails, and the finding
-        holds by observation. Where it does not, the finding says that it rests
-        on reading the code.
+        Where checks may run, the reviewer changes the default of the fixture
+        account to USD and runs the test: it fails, and the finding holds by
+        observation. Where it does not, the finding says that it rests on
+        reading the code.
     correction:
         Use an account in USD with an invoice in EUR, and write the expected row
         from the specification by hand. Add a second invoice in another currency

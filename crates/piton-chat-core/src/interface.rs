@@ -2,7 +2,7 @@
 //! interface shows them, and the knowledge tree describes them.
 
 /// The commands of the palette and of `/`: name, arguments and help.
-const COMMANDS: &[(&str, &str, &str)] = &[
+pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("/help", "", "keys and commands"),
     ("/model", "[name]", "choose the model"),
     ("/models", "", "add, find, edit and remove models"),
@@ -15,14 +15,10 @@ const COMMANDS: &[(&str, &str, &str)] = &[
     ("/settings", "", "the settings, by category"),
     ("/usage", "", "tokens, cache, requests, time and cost"),
     ("/context", "", "what the context holds and how full it is"),
-    ("/prompt", "[author|implementer|reviewer]", "the assembled system prompt of a role, by part"),
-    ("/guidance", "[why <name>]", "the guidance library and the selection of each role; why tells why an entry is in a request or not"),
+    ("/prompt", "", "the assembled system prompt, by part"),
+    ("/guidance", "[why <name>]", "the guidance library and what the last request got; why tells why an entry is in a request or not"),
     ("/inspector", "[context|library]", "the Guidance view: what each request loaded and why (Alt-G)"),
-    ("/brief", "[clear]", "the execution brief of this request"),
-    ("/report", "", "end the work now: no more edits or commands, only the report"),
     ("/budget", "[dollars|off]", "the cost budget of the session; also during a turn"),
-    ("/review", "[off|auto|always|explicit|adversarial|next [mode]]", "the independent review: mode, rounds and results"),
-    ("/roles", "[author|implementer|reviewer <model>|default]", "the model of each role"),
     ("/tools", "", "the tool definitions that the model gets"),
     ("/request", "", "the last request, as the provider got it"),
     ("/permissions", "", "the permission policy and the grants"),
@@ -34,10 +30,8 @@ const COMMANDS: &[(&str, &str, &str)] = &[
     ("/compact", "", "compact the context now"),
     ("/renew", "", "renew the working context before the next request"),
     ("/continue", "", "ask the model to continue after a stop"),
-    ("/outstanding", "[drop <name>]", "the implementation obligations that wait, and their attempts"),
     ("/spec", "[browse|changes|check|unused|format|compare|<name>]", "the specification: browse it, its changes, errors and unused parts, format it, compare it with the code, or one declaration"),
     ("/before-writing", "[auto|no-research|off]", "what happens with a request before the specification is written"),
-    ("/spec-only", "[on|off]", "only write the specification; nothing is implemented"),
     ("/import", "[progress|pause|resume|cancel]", "bring an existing project into the specification"),
     ("/sessions", "", "resume, rename and delete sessions (Ctrl-R)"),
     ("/rename", "<title>", "give this session a title"),
@@ -53,20 +47,6 @@ const COMMANDS: &[(&str, &str, &str)] = &[
     ("/quit", "", "quit"),
 ];
 
-/// The commands that only serve an implementation.
-// piton: SpecificationOnlyMode.availability
-pub const IMPLEMENTATION_COMMANDS: &[&str] = &["/spec-only", "/report", "/review", "/brief", "/outstanding"];
-
-/// Whether a slash command is available in this version.
-pub fn available(name: &str) -> bool {
-    crate::workflow::IMPLEMENTATION || !IMPLEMENTATION_COMMANDS.contains(&name)
-}
-
-/// The slash commands that are available.
-pub fn commands() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
-    COMMANDS.iter().filter(|(name, _, _)| available(name))
-}
-
 /// The keys of the interface by task. Each one works in the interface now.
 // piton: Workstation.keys
 pub const KEYS: &[(&str, &[(&str, &str)])] = &[
@@ -76,7 +56,6 @@ pub const KEYS: &[(&str, &[(&str, &str)])] = &[
             ("F2", "these keys; F1 too"),
             ("F3, F4", "browse the specification; its changes since the last commit"),
             ("F5, Ctrl-F5", "build the specification; build the implementation"),
-            ("F6", "spec writing on or off"),
             ("F7, Ctrl-F7, F8", "run the tests; add a test; the results"),
             ("F10", "the menu: arrows move, Enter runs, the marked letter runs an item, Esc closes"),
         ],

@@ -122,7 +122,7 @@ export practice PixelsAndScale:
         layouts on the scale-change event. For hairlines at fractional scales,
         round to a physical pixel centre with a one-physical-pixel width.
         Inspect real output at 100, 125 or 150, and 200 percent.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [hidpi, dpi, blurry, retina, scaling, fractional]
     see: [@{WindowConventions}, @{VisualVerification}]
     rule:
@@ -179,7 +179,7 @@ export practice UiThreadWork:
         loop proxy. Tag requests with a generation so stale results are dropped,
         cancel with a token the worker checks, and repaint only on input,
         arriving results or a running animation.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [freeze, freezes, frozen, unresponsive, hang, hangs, beachball, stutter]
     see: [@{AsyncFeedback}, @{PixelsAndScale}]
     rule:
@@ -213,11 +213,6 @@ export practice UiThreadWork:
         For Rust, the rust and tokio packages own the details: RustHotPaths for
         the cost of the work itself, BlockingWork for blocking calls inside an
         async runtime. Do not repeat their advice here; apply it on the worker.
-    review:
-        Search the event and frame code for file system calls, process waits,
-        blocking HTTP clients and lock calls. To test, make the worker slow in a
-        debug build, change the input while it runs, and check that the window
-        keeps painting and the newer input wins.
 
 export practice CustomControlAccess:
     discipline: DesktopApplications
@@ -233,7 +228,7 @@ export practice CustomControlAccess:
         drag and restore, and commands or numeric fields beside drag reordering
         and resizing. Check the installed toolkit's AccessKit or platform
         support before promising a screen-reader result.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [accesskit, screenreader, voiceover, narrator, orca, nvda]
     see: [@{AccessibilityBasics}, @{KeyboardFocus}]
     rule:

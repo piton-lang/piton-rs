@@ -96,8 +96,7 @@ pub const COMMANDS: &[Command] = &[
     slash("reasoning", "Session", "", "Reasoning…", "", "/reasoning"),
     slash("providers", "Session", "", "Providers…", "", "/providers"),
     slash("mode", "Session", "", "Access mode…", "Shift-Tab", "/mode"),
-    // piton: SpecificationOnlyMode.control
-    slash("spec.only", "Session", "", "Spec-only mode", "F6", "/spec-only"),
+    // piton: ChatInterface.control
     line("Session", ""),
     call("panel.changes", "Session", "", "Changes…", "Alt-C", Call::Panel(Kind::Changes)),
     call("panel.activity", "Session", "", "Activity…", "Alt-A", Call::Panel(Kind::Activity)),
@@ -161,30 +160,20 @@ pub const COMMANDS: &[Command] = &[
     slash("renew", "", "", "Renew working context", "", "/renew"),
     slash("continue", "", "", "Continue", "", "/continue"),
     slash("profile", "", "", "Profile…", "", "/profile"),
-    slash("spec.outstanding", "", "", "Outstanding work", "", "/spec"),
     slash("diff", "", "", "Git diff", "", "/diff"),
-    slash("review", "", "", "Review", "", "/review"),
     call("redraw", "", "", "Redraw", "Ctrl-L", Call::Redraw),
     call("actions", "", "", "Menu", "F10", Call::ActionBar),
 ];
 
-/// Whether a command is available in this version.
-pub fn available(command: &Command) -> bool {
-    match command.action {
-        Action::Slash(line) => super::views::available(line.split(' ').next().unwrap_or(line)),
-        _ => true,
-    }
-}
-
 pub fn get(id: &str) -> Option<&'static Command> {
-    COMMANDS.iter().find(|c| c.id == id && available(c))
+    COMMANDS.iter().find(|c| c.id == id)
 }
 
 /// The commands of a menu, and the submenus as one entry each: the first
 /// command of the submenu stands for it.
 pub fn menu(name: &str) -> Vec<&'static Command> {
     let mut out: Vec<&'static Command> = Vec::new();
-    for command in COMMANDS.iter().filter(|c| c.menu == name && available(c)) {
+    for command in COMMANDS.iter().filter(|c| c.menu == name) {
         if !command.group.is_empty() && out.iter().any(|c| c.group == command.group) {
             continue;
         }
@@ -209,7 +198,6 @@ impl App {
         let busy = self.turn.busy.is_some();
         let checked = match command.id {
             "mouse" => Some(self.layout.mouse),
-            "spec.only" => Some(self.shared.snapshot.spec_only),
             "expand" => Some(self.transcript.expand_all),
             _ => None,
         };
@@ -299,11 +287,11 @@ mod tests {
 
     #[test]
     fn each_slash_command_of_the_registry_exists() {
-        for command in COMMANDS.iter().filter(|c| available(c)) {
+        for command in COMMANDS.iter() {
             if let Action::Slash(line) | Action::Type(line) = command.action {
                 let name = line.split_whitespace().next().unwrap_or("");
                 if name.starts_with('/') {
-                    assert!(super::super::views::commands().any(|(n, _, _)| *n == name), "{name} of {} is not a slash command", command.id);
+                    assert!(super::super::views::COMMANDS.iter().any(|(n, _, _)| *n == name), "{name} of {} is not a slash command", command.id);
                 }
             }
         }

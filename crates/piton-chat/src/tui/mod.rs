@@ -80,12 +80,6 @@ pub struct Snapshot {
     pub session: String,
     pub profile: String,
     pub reasoning: String,
-    /// The review mode, for the check of the Review menu.
-    pub review: String,
-    /// The session writes only the specification.
-    pub spec_only: bool,
-    /// The findings of the reviews of the last user message, with the round.
-    pub findings: Vec<(String, piton_chat_core::review::Finding)>,
 }
 
 impl Snapshot {
@@ -99,15 +93,6 @@ impl Snapshot {
             session: agent.session.as_ref().map(|s| s.id.clone()).unwrap_or_else(|| "not saved".into()),
             profile: agent.config.harness.name.clone(),
             reasoning: agent.settings.label(),
-            review: agent.review_mode().0.as_str().to_string(),
-            spec_only: agent.spec_only,
-            findings: {
-                let mut rounds: Vec<&piton_chat_core::review::Round> = agent.workflow.outcomes.iter().flat_map(|(_, o)| o.reviews.iter()).collect();
-                if let Some(active) = &agent.workflow.active {
-                    rounds.extend(active.rounds.iter());
-                }
-                rounds.iter().flat_map(|r| r.findings.iter().map(move |f| (format!("round {}", r.number), f.clone()))).collect()
-            },
         }
     }
 }
@@ -132,7 +117,7 @@ pub enum Background {
     /// The prompt of a build.
     Handover(Result<piton_chat_core::handover::Handover, String>),
     /// The record of a build: how many declarations still wait.
-    Recorded(Result<usize, String>),
+    Recorded(Result<piton_chat_core::handover::Recorded, String>),
     Tests(Result<testing::Listing, String>),
     /// An event of a test run, with the number of the run.
     TestEvent(u64, serde_json::Value),
@@ -195,8 +180,7 @@ impl Approver for TuiApprover {
 
 impl App {
     fn push(&mut self, body: Body) -> usize {
-        let implementer = self.turn.implementing && !matches!(body, Body::User { .. } | Body::Summary(_));
-        self.transcript.push(body, implementer)
+        self.transcript.push(body)
     }
 
     pub fn notice(&mut self, text: impl Into<String>, style: Style) {
@@ -230,9 +214,8 @@ impl App {
         self.push(Body::Markdown(text.to_string()));
     }
 
-    /// The theme with the bar colour of the mode.
     pub fn shown_theme(&self) -> Theme {
-        self.look.shown(self.shared.snapshot.spec_only)
+        self.look.theme.clone()
     }
 
     /// True while something on the screen moves.
@@ -242,28 +225,27 @@ impl App {
 
     // piton: Chat.interface
     fn on_event(&mut self, event: AgentEvent) {
-        let implementing = self.turn.implementing;
         match event {
             AgentEvent::Text(text) | AgentEvent::Thinking(text) if text.is_empty() => {}
             AgentEvent::Text(piece) => {
                 self.turn.set_phase("writing the answer");
-                self.transcript.add_text(&piece, implementing);
+                self.transcript.add_text(&piece);
             }
             AgentEvent::Thinking(piece) => {
                 self.turn.set_phase("thinking");
-                self.transcript.add_thinking(&piece, implementing);
+                self.transcript.add_thinking(&piece);
             }
             AgentEvent::ToolStreaming { id, name } => {
                 self.transcript.close_assistant();
                 self.turn.set_phase(&format!("preparing a call: {}", entries::verb(&name).to_lowercase()));
                 let tool = Tool::new(id, name, serde_json::Value::Null, ToolState::Streaming { bytes: 0 });
-                self.transcript.add_tool(tool, implementing);
+                self.transcript.add_tool(tool);
             }
             AgentEvent::ToolInputBytes { id, bytes } => self.transcript.tool_bytes(&id, bytes),
             AgentEvent::ToolRunning { id, name, input } => {
                 self.transcript.close_assistant();
                 self.turn.set_phase(&entries::action(&name, &input));
-                self.transcript.tool_running(id, name, input, implementing);
+                self.transcript.tool_running(id, name, input);
             }
             AgentEvent::CommandLine(line) => self.transcript.command_line(line),
             AgentEvent::ToolDone { id, output, .. } => {
@@ -287,34 +269,16 @@ impl App {
             AgentEvent::Renewed(report) => self.info(report.describe()),
             AgentEvent::Notice(text) => self.info(text),
             AgentEvent::Phase(phase) => {
-                // The steps before the author works are no implementation.
-                self.turn.implementing = ![piton_chat_core::workflow::Context::Specification.label(), "knowledge selection", "strategy comparison"].contains(&phase.as_str());
                 self.turn.phase = phase;
             }
-            // piton: IndependentReview.flow
-            // The review has no structured event; its lines show as notes.
-            AgentEvent::Workflow(text) if text.contains("review") => self.info(text),
-            // The structured events below show the same facts.
-            AgentEvent::Workflow(_) => {}
             AgentEvent::Formatted(files) => self.transcript.formatted(files),
             AgentEvent::Status(text) => self.turn.status = Some(text),
-            AgentEvent::Handoff(scope) => {
-                self.transcript.close_assistant();
-                self.turn.implementing = false;
-                self.push(Body::Handoff { scope, result: None, started: Instant::now(), ms: None });
-                self.turn.implementing = true;
-            }
-            AgentEvent::HandoffDone(result) => {
-                self.turn.implementing = false;
-                self.transcript.end_handoff(&result);
-                self.push(Body::Outcome(result));
-            }
             // The inspector reads its state at each frame.
             AgentEvent::Context => {}
             AgentEvent::Steered(messages) => {
                 self.transcript.close_assistant();
                 for text in messages {
-                    self.transcript.push(Body::User { text, steered: true }, false);
+                    self.transcript.push(Body::User { text, steered: true });
                 }
             }
         }
@@ -450,10 +414,9 @@ impl App {
     /// Starts a turn, or the import of the menu. Both have one end, one
     /// cancel and one way to ask.
     pub fn launch(&mut self, work: Work) {
-        self.turn.implementing = false;
         match &work {
-            Work::Message(text) => self.transcript.push(Body::User { text: text.clone(), steered: false }, false),
-            Work::Import { compare, .. } => self.transcript.push(Body::User { text: if *compare { "Implementation, Compare against spec" } else { "Project, Import" }.into(), steered: false }, false),
+            Work::Message(text) => self.transcript.push(Body::User { text: text.clone(), steered: false }),
+            Work::Import { compare, .. } => self.transcript.push(Body::User { text: if *compare { "Implementation, Compare against spec" } else { "Project, Import" }.into(), steered: false }),
         };
         self.transcript.to_bottom();
         self.turn.start = (self.transcript.entries.len() - 1, self.shared.ledger.records.len(), Instant::now());
@@ -508,7 +471,6 @@ impl App {
     async fn turn_ended(&mut self, end: TurnEnd, snapshot: Snapshot) {
         self.transcript.close_assistant();
         self.turn.busy = None;
-        self.turn.implementing = false;
         self.turn.phase.clear();
         self.shared.snapshot = snapshot;
         self.transcript.stop_live();
@@ -543,7 +505,7 @@ impl App {
         }
         if self.look.appearance.turn_summary {
             if let Some(summary) = self.turn.summary(&self.transcript, &self.shared.ledger) {
-                self.transcript.push(Body::Summary(summary), false);
+                self.transcript.push(Body::Summary(summary));
             }
         }
         self.turn.last_ledger = self.turn.start.1;
@@ -601,11 +563,11 @@ impl App {
             match body {
                 Body::Tools(tools) => {
                     for tool in tools {
-                        self.transcript.add_tool(tool, false);
+                        self.transcript.add_tool(tool);
                     }
                 }
                 body => {
-                    self.transcript.push(body, false);
+                    self.transcript.push(body);
                 }
             }
         }
@@ -793,6 +755,12 @@ pub async fn run(agent: Agent, options: setup::Options, notes: Vec<String>) -> R
         app.info(note);
     }
     app.maybe_onboard(&model_provider);
+    // piton: ImplementationLifecycle.state
+    // Piton Chat needs a git repository. It offers one at the start.
+    if app.dialogs.overlay.is_none() && piton_chat_core::setup::offers_git_init(&root) {
+        let text = format!("{} is not in a git repository. Piton Chat keeps the implementation state in git and commits each round that changes files. Without a repository it answers questions and writes nothing.\n\nRun git init here?", root.display());
+        app.dialogs.overlay = Some(Overlay::Confirm(overlay::Confirm { title: "Start a git repository?".into(), text, purpose: overlay::Purpose::GitInit }));
+    }
     app.scan();
 
     let mut input = EventStream::new();

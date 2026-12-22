@@ -14,7 +14,6 @@ use crate::guidance::Library;
 use crate::knowledge_tests::rust_project;
 use crate::permissions::Answer;
 use crate::provider::mock::Mock;
-use crate::renewal_tests::write;
 use crate::tests::{request_text, run};
 use crate::tools::ToolContext;
 use crate::tree::{self, Found, Source, BRANCH, MAP};
@@ -182,36 +181,20 @@ fn a_denied_file_is_not_in_the_tree() {
     assert!(tree.get("src/private/keys.rs").is_none() && tree.get("src/billing/refund.rs").is_some());
 }
 
-// piton: KnowledgeTree.roles
-/// The author gets what the message needs, and the implementer and the
-/// reviewer get what the handoff needs, from one selection.
+// piton: KnowledgeTree.sources
+/// The author gets the items of the project that the message needs.
 #[tokio::test]
-async fn each_role_gets_the_items_of_its_work() {
+async fn the_author_gets_the_items_of_its_work() {
     let root = project("tree-roles");
-    let changed = "export anchor Orders:\n    description: Orders of the shop and how they change.\n    refund: A refund returns the whole amount within three days.\n";
     let steps = vec![
         Mock::text(r#"{"primary": [{"id": "project/Orders", "reason": "the rule"}, {"id": "src/billing/refund.rs", "reason": "the code"}]}"#),
-        Mock::tool("a0", "set_execution_brief", json!({"review": "always"})),
-        Mock::tool("r0", "read", json!({"path": "spec/app.pi"})),
-        Mock::tool("a1", "edit", write("spec/app.pi", changed)),
-        Mock::tool("a2", "begin_implementation", json!({})),
-        Mock::tool("i1", "edit", write("src/main.rs", "// piton: Orders\nfn main() {}\n")),
-        Mock::done("Done."),
-        Mock::tool("r1", "submit_review", json!({"summary": "Fine.", "findings": []})),
-        Mock::text("Reported."),
+        Mock::text("Noted."),
     ];
     let (mut agent, mock) = asking(&root, "auto", steps);
-    mock.handoffs.lock().unwrap().push_back(r#"{"primary": [{"id": "docs/deploy.md", "reason": "x"}, {"id": "src/billing/mod.rs", "reason": "x"}]}"#.into());
     run(&mut agent, "A refund must take three days.", Answer::Once).await;
     let requests = mock.requests.lock().unwrap().clone();
-    eprintln!("RESULTS {:#?}", crate::tests::results(&agent));
-    let text = |role: &str| request_text(requests.iter().skip(1).find(|r| crate::knowledge_tests::role_of(r) == role).unwrap_or_else(|| panic!("no {role}")));
-    let author = text("author");
+    let author = request_text(&requests[1]);
     assert!(author.contains("## project/Orders (whole)") && author.contains("five days") && author.contains("issue_refund"), "{author}");
-    for role in ["implementer", "reviewer"] {
-        let sent = text(role);
-        assert!(sent.contains("## docs/deploy.md (whole)") && sent.contains("## src/billing/mod.rs (whole)"), "{role}: {sent}");
-    }
 }
 
 // piton: InstructionLibrary.tools

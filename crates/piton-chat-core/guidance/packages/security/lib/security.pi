@@ -12,7 +12,7 @@ export domain-guidance Security:
     summary:
         Security-sensitive code: authentication, authorization, secrets,
         untrusted input and safe defaults.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     dependencies: [jsonwebtoken, argon2, bcrypt, ring, rustls, openssl, oauth2, passport, next-auth, jose, cryptography, pyjwt, authlib]
     words: [auth, authentication, authorization, login, password, credential, credentials, oauth, csrf, xss, idor, jwt, secret, secrets, encryption, crypto]
     see: [@{TrustBoundaries}, @{UntrustedContent}, @{PolicyVsProse}, @{SecretsAndRedaction}]

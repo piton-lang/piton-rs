@@ -6,7 +6,7 @@ from ./types import UnionsAndNarrowing, UnknownAtBoundaries
 // The entry point of the TypeScript package. Every request of a TypeScript project carries it.
 export language-guidance TypeScript:
     discipline: TypeScriptEngineering
-    roles: [implementer, reviewer]
+    roles: [implementer]
     summary:
         Idiomatic TypeScript and JavaScript in this project: strict types,
         checked boundaries, explicit states and owned promises.

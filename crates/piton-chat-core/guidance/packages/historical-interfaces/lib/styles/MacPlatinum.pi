@@ -11,7 +11,7 @@ export practice MacPlatinum:
         Make the full window frame light grey, with fine horizontal ridges at
         both sides of a centred title. Use soft, shallow bevels, black outlines
         and one accent colour for thumbs, progress bars and selection.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [classic mac, mac platinum, mac os 8, mac os 9]
     structure:
         - The menu bar is light grey at the top of the screen, with a clock and

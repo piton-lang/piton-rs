@@ -11,7 +11,7 @@ export practice PackardBellNavigator:
         Give a person who is new to computers one screen with six large picture
         tiles. Each has a number and a plain name. Use bright flat areas with
         deep bevels around the pictures.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [packard bell navigator, packard bell]
     structure:
         - The product name is large at the top, with the time in a box. The

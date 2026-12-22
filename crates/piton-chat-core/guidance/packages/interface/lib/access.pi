@@ -124,10 +124,6 @@ export practice ModalFocus:
         return in the browsers that the project supports. In immediate-mode and
         custom toolkits, implement each part: the focus scope, input blocking of
         the background, and the stack.
-    reviewer:
-        A modal that dims the background but leaves it focusable is a defect
-        even when it looks right. A first focused control that you would choose
-        differently is a preference, unless the specification names it.
     check:
         Open the modal from the keyboard, Tab past its last control, press
         Escape, and check where focus lands. Repeat with a nested modal and with
@@ -143,7 +139,7 @@ export practice FocusAfterRemoval:
         widget. When the opener is gone on close, move focus to the control that
         continues the task, such as the next row or the previous one at the end
         of a list, and never to the start of the page.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [focus return, focus returns, deleted row, delete from a dialog, removes the opener, opener removed, focus lost]
     verifiedBy: [@{FocusEvidence}]
     text:
@@ -161,9 +157,6 @@ export practice FocusAfterRemoval:
         when it remains, and the neighbour that the specification names when it
         does not. In an immediate-mode toolkit, request the focus in the frame
         after the list has its new content.
-    reviewer:
-        Delete the last item, a middle item and the only item from the dialog,
-        and check where focus lands each time.
 
 export verification-guidance FocusEvidence:
     discipline: Accessibility
@@ -174,7 +167,7 @@ export verification-guidance FocusEvidence:
         Drive the interface from the keyboard alone and record which control has
         focus after each step. A screenshot shows a focus ring only where the
         toolkit draws one, and shows nothing about an inert background.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [focus, keyboard, modal, dialog, tab order]
     checks:
         - Drive the flow with the keyboard alone, and after each step read which

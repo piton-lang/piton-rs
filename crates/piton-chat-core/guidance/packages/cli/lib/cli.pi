@@ -8,7 +8,7 @@ export domain-guidance CliTools:
     summary:
         Command-line programs: output streams, exit codes, machine output,
         interrupts and safe file changes.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     dependencies: [clap, argh, structopt, commander, yargs, click, typer, cobra]
     see: [@{CliOutput}, @{CliInterrupts}, @{AtomicFileWrites}, @{DirtyWorkingTree}]
     companions: [AtomicFileWrites]
@@ -17,56 +17,56 @@ export domain-guidance CliTools:
         script that reads stdout and the exit status. Flags, subcommands, exit
         codes and machine output are a public interface. Add a new name and
         deprecate the old one; do not change its meaning in place. Argument
-        parsers change their API between major versions (clap 3 used the
-        clap attribute where clap 4 uses command and arg), so read the
-        version in the lock file before you write parser code.
+        parsers change their API between major versions (clap 3 used the clap
+        attribute where clap 4 uses command and arg), so read the version in the
+        lock file before you write parser code.
 
 export practice CliOutput:
     discipline: CommandLineTools
     summary:
         Human vs machine output: stdout vs stderr, exit codes, --json
         compatibility, TTY detection and colour in pipes.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [stdout, stderr, isatty, tty, colour, color, piped, jq]
     see: [@{CliInterrupts}]
     streams:
-        Put the result of the command on stdout. Progress, warnings, log
-        lines, prompts and the text of an error go to stderr. A script pipes stdout into the next
-        program, so one stray line there breaks it. A typical failure is a status line such as Fetching
-        3 packages on stdout, which makes `tool --json | jq .` fail with a
-        parse error while the same command looks fine in a terminal.
+        Put the result of the command on stdout. Progress, warnings, log lines,
+        prompts and the text of an error go to stderr. A script pipes stdout
+        into the next program, so one stray line there breaks it. A typical
+        failure is a status line such as Fetching 3 packages on stdout, which
+        makes `tool --json | jq .` fail with a parse error while the same
+        command looks fine in a terminal.
     exitStatus:
-        - Exit 0 only when the command did what it was asked. A run where
-            some items failed and the rest succeeded is not a success; exit
-            non-zero and say on stderr which items failed.
-        - Give a distinct code only to an outcome that a caller acts on.
-            grep is the model: 0 for a match, 1 for no match, 2 for an error.
-            Most argument parsers already exit 2 on a usage error; keep that.
+        - Exit 0 only when the command did what it was asked. A run where some
+            items failed and the rest succeeded is not a success; exit non-zero
+            and say on stderr which items failed.
+        - Give a distinct code only to an outcome that a caller acts on. grep is
+            the model: 0 for a match, 1 for no match, 2 for an error. Most
+            argument parsers already exit 2 on a usage error; keep that.
         - Document the codes with the command. Once scripts depend on a code,
             its meaning is part of the interface.
     machineOutput:
-        - Human text may change in any release. Machine output (`--json`, or
-            a plain mode with one record for each line) is the stable form
-            that scripts use.
+        - Human text may change in any release. Machine output (`--json`, or a
+            plain mode with one record for each line) is the stable form that
+            scripts use.
         - Adding a field is compatible when consumers ignore unknown fields.
-            Removing or renaming a field, changing its type, or changing null
-            to absent breaks them. Write the consumer side to ignore unknown
-            fields too.
-        - For a stream of results, write one JSON document for each line
-            (JSON Lines) and flush each line, so a consumer can process them
-            as they arrive.
-        - Machine output never contains colour codes, progress or prose.
-            Decide where an error goes in JSON mode, document it, and still
-            exit non-zero.
+            Removing or renaming a field, changing its type, or changing null to
+            absent breaks them. Write the consumer side to ignore unknown fields
+            too.
+        - For a stream of results, write one JSON document for each line (JSON
+            Lines) and flush each line, so a consumer can process them as they
+            arrive.
+        - Machine output never contains colour codes, progress or prose. Decide
+            where an error goes in JSON mode, document it, and still exit
+            non-zero.
     terminals:
-        - Decide for each stream separately. Colour on stdout depends on
-            whether stdout is a terminal, not stderr. Rust
-            has std::io::IsTerminal, Python has isatty() on the stream, Node has
-            process.stdout.isTTY.
+        - Decide for each stream separately. Colour on stdout depends on whether
+            stdout is a terminal, not stderr. Rust has std::io::IsTerminal,
+            Python has isatty() on the stream, Node has process.stdout.isTTY.
         - Turn colour off when the stream is not a terminal, when NO_COLOR is
             set to a non-empty value, when TERM is dumb, or with a flag. An
-            explicit request for colour (a colour option set to always) wins,
-            so that a user can pipe into less -R.
+            explicit request for colour (a colour option set to always) wins, so
+            that a user can pipe into less -R.
         - Prompt only when stdin is a terminal. A prompt in a CI job waits
             forever. Without a terminal, fail with the flag that answers the
             question.
@@ -74,60 +74,58 @@ export practice CliOutput:
         Run the command three ways and compare: in a terminal, piped through
         cat, and with stderr sent to /dev/null. The piped output must have no
         escape codes and no progress. The output with stderr discarded must
-        still be complete. Print the exit status after a success, a usage
-        error and a partial failure. Feed the JSON mode through jq.
+        still be complete. Print the exit status after a success, a usage error
+        and a partial failure. Feed the JSON mode through jq.
 
 export practice CliInterrupts:
     discipline: CommandLineTools
     summary:
         Ctrl-C and SIGINT handling, exit status after an interrupt, streaming
         output, broken pipes, progress on stderr and secrets in output.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [sigint, sigterm, interrupt, interrupted, ctrl, spinner, sigpipe]
     see: [@{CliOutput}, @{AtomicFileWrites}]
     interrupts:
         - On the first Ctrl-C, stop starting new work, say on stderr at once
-            that the program stops, and finish or undo only the step in
-            flight. Give that cleanup a time limit, so the program cannot
-            hang.
+            that the program stops, and finish or undo only the step in flight.
+            Give that cleanup a time limit, so the program cannot hang.
         - On a second Ctrl-C, exit immediately. If the cleanup matters, the
             first message says what a second Ctrl-C skips.
         - Shells report a process that a signal ended as 128 plus the signal
-            number, 130 for SIGINT. After the cleanup, exit with 130, or
-            restore the default handler and raise the signal again. Then a
-            shell loop or make stops as well. A program that catches the
-            interrupt and exits 0 lets the next step of a script run on half
-            the data.
-        - Design for no cleanup. When each write leaves the old or the new
-            state (AtomicFileWrites), an interrupt needs no handler. SIGKILL
-            and power loss run no handler at all, so the next start must
-            accept leftover temporary files and remove the ones it owns.
-        - The installed version decides the mechanics. Node disables its
-            default exit once you add a SIGINT listener, so the listener must
-            exit. Python raises KeyboardInterrupt in the main thread. Go has
+            number, 130 for SIGINT. After the cleanup, exit with 130, or restore
+            the default handler and raise the signal again. Then a shell loop or
+            make stops as well. A program that catches the interrupt and exits 0
+            lets the next step of a script run on half the data.
+        - Design for no cleanup. When each write leaves the old or the new state
+            (AtomicFileWrites), an interrupt needs no handler. SIGKILL and power
+            loss run no handler at all, so the next start must accept leftover
+            temporary files and remove the ones it owns.
+        - The installed version decides the mechanics. Node disables its default
+            exit once you add a SIGINT listener, so the listener must exit.
+            Python raises KeyboardInterrupt in the main thread. Go has
             signal.NotifyContext. In Rust, use the ctrlc crate
             or tokio::signal::ctrl_c and cancel the work through a token or a
             channel.
     streaming:
-        - Flush at record boundaries. Python and C buffer stdout in blocks
-            when it is a pipe, so a consumer sees nothing until the buffer
-            fills. Rust stdout flushes at each newline, which is slow for many
-            small lines; lock it, wrap it in a BufWriter and flush after each
-            record that a consumer waits for.
+        - Flush at record boundaries. Python and C buffer stdout in blocks when
+            it is a pipe, so a consumer sees nothing until the buffer fills.
+            Rust stdout flushes at each newline, which is slow for many small
+            lines; lock it, wrap it in a BufWriter and flush after each record
+            that a consumer waits for.
         - `tool | head -1` closes the pipe early. Rust ignores SIGPIPE, so
-            println! then panics with a broken pipe message. Write with
-            writeln! and treat ErrorKind::BrokenPipe as a normal end.
+            println! then panics with a broken pipe message. Write with writeln!
+            and treat ErrorKind::BrokenPipe as a normal end.
         - Progress goes to stderr and only when stderr is a terminal. In CI,
             print an occasional plain line or nothing; a spinner fills the log
             with control codes.
     secrets:
         Verbose and debug output often echoes a command line, a URL or a
-        request. Mask an Authorization header, the password in a URL and
-        values of options named like token or key before they reach the
-        terminal. Read a secret from a file or stdin, not from a flag, because
-        flags show in ps and in shell history. The security package covers the
-        rest of this in SecretsAndRedaction.
+        request. Mask an Authorization header, the password in a URL and values
+        of options named like token or key before they reach the terminal. Read
+        a secret from a file or stdin, not from a flag, because flags show in ps
+        and in shell history. The security package covers the rest of this in
+        SecretsAndRedaction.
     check:
-        Start a long run and interrupt it, or use `timeout --preserve-status
-        -s INT 2 tool ...`, then print the exit status and inspect each output
+        Start a long run and interrupt it, or use `timeout --preserve-status -s
+        INT 2 tool ...`, then print the exit status and inspect each output
         file. Run `tool | head -1` and confirm a clean exit without a panic.

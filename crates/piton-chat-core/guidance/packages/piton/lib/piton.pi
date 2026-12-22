@@ -1,9 +1,6 @@
 use @piton/guidance
 
-from ./work import
-    BehaviourOrDefect,
-    CompileTimeSpecData,
-    OperationConstraints
+from ./work import BehaviourOrDefect, CompileTimeSpecData
 
 // The entry point of each Piton project. Keep it very short.
 export language-guidance PitonEngineering:
@@ -11,23 +8,22 @@ export language-guidance PitonEngineering:
     summary:
         Engineering decisions in a project that keeps its intent in Piton
         specifications.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     languages: [piton]
-    see: [@{DeclarationBoundaries}, @{MovedDeclarations}, @{SpecLandmarks}, @{BehaviourOrDefect}, @{OperationConstraints}, @{CompileTimeSpecData}]
+    see: [@{DeclarationBoundaries}, @{MovedDeclarations}, @{SpecLandmarks}, @{BehaviourOrDefect}, @{CompileTimeSpecData}]
     orientation:
         SpecificationArchitecture, Relationships and DataModeling cover the
         structure of a specification. The entries here cover the decisions they
         leave open: where a declaration ends, how to read a move in piton diff,
-        where code landmarks go, whether a request is a defect or a change,
-        which instructions belong in the brief, and how to shape data that code
-        consumes.
+        where code landmarks go, whether a request is a defect or a change, and
+        how to shape data that code consumes.
 
 export practice DeclarationBoundaries:
     discipline: SpecificationDesign
     summary:
         Where one declaration ends and the next begins; stable names; focused
         context for the implementer.
-    roles: [author, reviewer]
+    roles: [author]
     words: [anchor, anchors, granularity]
     see: [@{MovedDeclarations}, @{SpecLandmarks}]
     test:
@@ -79,7 +75,7 @@ export practice MovedDeclarations:
     summary:
         Added and removed declarations after a move or rename in piton diff; how
         to tell a move from a deletion, and what each means for the code.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [moved, renamed, relocated]
     see: [@{SpecLandmarks}, @{DeclarationBoundaries}]
     identity:
@@ -124,9 +120,8 @@ export practice MovedDeclarations:
         both necessary, consider a handoff after the move alone, so that each
         diff says what it is.
     check:
-        A reviewer treats a landmark that names a missing declaration as a
-        finding, and code left behind for a true removal as a finding. Code kept
-        after a move is correct.
+        A landmark that names a missing declaration is a defect, and so is code
+        left behind for a true removal. Code kept after a move is correct.
 
 export practice SpecLandmarks:
     discipline: SpecificationDesign
@@ -134,7 +129,7 @@ export practice SpecLandmarks:
         Source landmarks, comments of the form piton: Name, that link code to a
         declaration; where to put them and how to keep them true after
         refactors.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [landmark, landmarks]
     see: [@{MovedDeclarations}]
     purpose:

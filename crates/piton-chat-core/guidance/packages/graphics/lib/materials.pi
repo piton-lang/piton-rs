@@ -18,7 +18,7 @@ export practice BackdropMaterial:
         foreground afterward. A static texture or a plain blur is not
         this material: move a high-contrast pattern beneath the surface and
         check that straight lines bend near the edges.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [backdrop, backdrop blur, frosted, translucent, refraction, edge distortion, specular, vibrancy, glass material, liquid glass]
     verifiedBy: [@{MaterialEvidence}]
     see: [@{MaterialEvidence}, @{GraphicsVerification}]
@@ -61,11 +61,6 @@ export practice BackdropMaterial:
             frames only while they change.
         - Measure the frame time with the material on and off, over a moving
             background, at the largest window size that the user expects.
-    reviewer:
-        Ask which stage each observation shows. A material that reads a static
-        image in place of the current backdrop, or that blurs the text of the
-        panel, is a defect even when a screenshot looks right. A blur radius or
-        a tint that you would choose differently is a preference.
 
 export verification-guidance MaterialEvidence:
     discipline: Rendering
@@ -79,7 +74,7 @@ export verification-guidance MaterialEvidence:
         does not move, blur greys fine detail, and displacement bends straight
         lines near the edges. Text on the panel stays sharp. Frames show stages,
         not the likeness to a reference, and one frame shows no motion.
-    roles: [implementer, reviewer]
+    roles: [implementer]
     words: [backdrop, blur, refraction, frosted, translucent, glass, material, distortion]
     checks:
         - Put a moving pattern of high contrast behind the panel, such as thin

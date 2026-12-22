@@ -11,7 +11,7 @@ export practice MicrosoftBob:
         Replace the desktop with an illustrated place. A cartoon guide stands in
         a corner and speaks in a pale yellow balloon that holds the choices as
         large buttons.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [microsoft bob, ms bob, rover retriever]
     structure:
         - Each screen is a full picture of a place, such as a front door or a

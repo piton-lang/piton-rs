@@ -47,6 +47,9 @@ fn check_project(project: piton_compile::Project, mut diagnostics: DiagnosticSin
     // piton: Associations.landmarks
     let model = piton_query::Model::new(&compilation);
     diagnostics.extend(piton_dev::landmarks::diagnostics(&model, &root, &compilation.project.source_root));
+    // An association that names no file or no symbol is a warning too.
+    // piton: Associations.problems
+    diagnostics.extend(piton_dev::associations::diagnostics(&model, &root));
 
     // Plugins with a build make their plan. Thus the check also examines their
     // diagnostics. It writes no files.

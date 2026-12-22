@@ -14,11 +14,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use crate::agent::{Agent, AgentEvent, TurnEnd};
 use crate::expertise_tests::asking;
 use crate::import::judge::JudgeConfig;
-use crate::knowledge_tests::{empty_project, role_of};
+use crate::knowledge_tests::empty_project;
 use crate::permissions::Answer;
 use crate::provider::mock::{Mock, Step};
 use crate::renewal_tests::write;
-use crate::tests::{results, run};
+use crate::tests::run;
 
 const SPEC: &str = "export anchor Export:\n    description: The export of a drawing as svg.\n";
 const FULL: &str = "export anchor Export:\n    description: The export of a drawing as svg, also offline.\n";
@@ -80,7 +80,7 @@ fn notices(events: &[AgentEvent]) -> String {
 }
 
 // piton: RequestCoverage.moment
-/// In spec-only mode the turn goes on once with the list, and the user sees
+/// The turn goes on once with the list, and the user sees
 /// the list too. The next turn does not compare the same message again.
 #[tokio::test]
 async fn a_turn_goes_on_once_for_a_missing_requirement() {
@@ -88,7 +88,6 @@ async fn a_turn_goes_on_once_for_a_missing_requirement() {
     let root = empty_project("coverage-turn");
     let steps = vec![Mock::text("What do you need?"), read("r"), Mock::tool("e", "edit", write("spec/app.pi", SPEC)), Mock::text("Written."), Mock::text("I leave offline out, because it is free."), read("r2"), Mock::tool("e2", "edit", write("spec/app.pi", FULL)), Mock::text("Written.")];
     let (mut agent, mock) = agent(&root, &url, steps);
-    agent.set_spec_only(true).unwrap();
     run(&mut agent, &format!("{REQUEST} Do not commit. My token is sk-ant-api03-abcdefghijklmnopqrstuv"), Answer::Once).await;
     assert!(bodies.lock().unwrap().is_empty(), "the specification did not change");
     let (end, events) = run(&mut agent, "Begin now", Answer::Once).await;
@@ -104,23 +103,6 @@ async fn a_turn_goes_on_once_for_a_missing_requirement() {
     assert!(!notices(&events).contains("It must work"), "{}", notices(&events));
 }
 
-// piton: RequestCoverage.result
-/// A handoff with a gap comes back once. The next call goes on, also when
-/// the author changed nothing.
-#[tokio::test]
-async fn a_handoff_comes_back_only_once() {
-    let (url, bodies) = server("200 OK").await;
-    let root = empty_project("coverage-handoff");
-    let begin = |id: &str| Mock::tool(id, "begin_implementation", json!({"constraints": []}));
-    let steps = vec![read("r"), Mock::tool("e", "edit", write("spec/app.pi", SPEC)), begin("h1"), begin("h2"), Mock::tool("c", "edit", write("src/a.rs", "// piton: Export\n")), Mock::done("Built."), Mock::text("Reported.")];
-    let (mut agent, mock) = agent(&root, &url, steps);
-    run(&mut agent, REQUEST, Answer::Once).await;
-    let refused: Vec<String> = results(&agent).into_iter().map(|(t, _)| t).filter(|t| t.contains("Handoff refused")).collect();
-    assert!(refused.len() == 1 && refused[0].contains("only once") && refused[0].contains("It must work offline."), "{refused:?}");
-    assert!(mock.requests.lock().unwrap().iter().any(|r| role_of(r) == "implementer"));
-    assert_eq!(bodies.lock().unwrap().len(), 2, "one comparison has two requests");
-}
-
 // piton: DecisionModel.authority
 /// A failure and an absent model leave the turn as it is.
 #[tokio::test]
@@ -129,8 +111,7 @@ async fn a_failure_stops_nothing() {
         let (url, bodies) = server("500 Internal Server Error").await;
         let root = empty_project(&format!("coverage-{name}"));
         let (mut agent, mock) = agent(&root, &url, vec![read("r"), Mock::tool("e", "edit", write("spec/app.pi", SPEC)), Mock::text("Written.")]);
-        agent.set_spec_only(true).unwrap();
-        if !on {
+            if !on {
             *agent.ctx.import.judge.lock().unwrap() = None;
         }
         let (end, events) = run(&mut agent, REQUEST, Answer::Once).await;

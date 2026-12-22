@@ -28,6 +28,8 @@ pub enum Purpose {
     Delete(std::path::PathBuf),
     /// Esc during a turn: the turn stops after a yes.
     StopTurn,
+    /// The start outside a git repository: git init after a yes.
+    GitInit,
     /// Quit with work that the exit loses: it quits after a yes.
     Quit,
     /// Edit the file in the external editor.

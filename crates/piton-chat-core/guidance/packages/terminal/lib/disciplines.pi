@@ -4,8 +4,8 @@ use @piton/guidance
 export discipline TerminalInterfaces:
     within: InterfaceWork
     summary:
-        Terminal interfaces: layout at any size, input routing, streaming,
-        raw mode and lifecycle, Unicode width and colour.
+        Terminal interfaces: layout at any size, input routing, streaming, raw
+        mode and lifecycle, Unicode width and colour.
     dependencies: [ratatui, ratatui-core, crossterm, termion, termwiz, cursive, tuirealm, textual, urwid, prompt_toolkit, curses, blessed, ink]
     technologies: [ink, textual]
     words:

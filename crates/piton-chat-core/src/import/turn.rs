@@ -132,16 +132,6 @@ impl Agent {
         self.ctx.library().recovery(event, None).map(|(_, next)| next).unwrap_or_default()
     }
 
-    /// Why no implementation can start, when an import prevents it.
-    // piton: ImportAdoption.adoption
-    pub(super) fn import_refusal(&self) -> Option<String> {
-        if self.ctx.import.running() {
-            return Some(format!("this turn imports existing software, so it ends with {ADOPT}. Nothing is implemented against the original project. {}", self.import_text("import-refused")));
-        }
-        let state = self.ctx.import.state(&self.ctx.root).ok().flatten()?;
-        (state.status == Status::Running).then(|| format!("an import of existing software is active ({}). When the user continues it, use {ADOPT}. When the user asks for new behaviour, call {UPDATE} with pause first.", state.line()))
-    }
-
     /// The note about an unfinished import for a message of the user.
     pub(super) async fn note_import(&mut self) {
         let shared = self.ctx.import.clone();
@@ -191,9 +181,6 @@ impl Agent {
     async fn enter_import(&mut self) -> Result<(), String> {
         if self.ctx.import.running() {
             return Ok(());
-        }
-        if self.workflow.handoffs > 0 {
-            return Err("an implementation ran in this turn, so no import can start in it".into());
         }
         let state = self.import_work().await?;
         // The obligations of the start of the turn: an edit before the first
@@ -581,7 +568,7 @@ impl Agent {
         let (subject, evidence) = self.open_area(id).await?;
         self.discover(&subject, events).await;
         // The selection showed its own phase. The author goes on now.
-        self.show(crate::workflow::Context::Specification.label(), events);
+        self.show(crate::workflow::SPECIFICATION, events);
         let mut parts = Vec::new();
         if let Some((selection, block)) = self.task_guidance(&subject) {
             self.event("guidance", json!({"role": "author", "task": true, "import": id, "selected": selection.selected.iter().map(|s| json!({"name": s.name, "reason": s.reason, "tokens": s.tokens})).collect::<Vec<_>>()}));
@@ -654,7 +641,6 @@ impl Agent {
         if !errors.is_empty() {
             return Err(super::error_list(&errors));
         }
-        self.reconcile().await;
         let WorkState { mut ledger, current, health } = self.import_work().await?;
 
         // Each place is as the author saw it.
@@ -688,36 +674,13 @@ impl Agent {
             return Err(format!("you did not read {}. Read it before you cite it.", unseen.into_iter().collect::<Vec<_>>().join(", ")));
         }
 
-        // The claims go through the accounting of every satisfied
-        // declaration.
-        let claims: Vec<Value> = groups
-            .into_iter()
-            .map(|mut g| {
-                g["state"] = json!("satisfied");
-                g
-            })
-            .collect();
-        let handoff = crate::workflow::Handoff {
-            kind: crate::workflow::Kind::Changes,
-            changed: current.declarations.keys().map(|k| (k.clone(), "added".to_string())).collect(),
-            affected: Vec::new(),
-            governing: Vec::new(),
-            fingerprints: BTreeMap::new(),
-            summary: String::new(),
-            task: String::new(),
-            context: String::new(),
-            scope: Vec::new(),
-            state: BTreeMap::new(),
-            snapshot: current.clone(),
-        };
-        let mut accounting = crate::accounting::Accounting::default();
-        let named = accounting.add(&json!({"groups": claims}), &handoff, &root)?;
-        let guarded = |path: &str| self.spec.protected.as_ref().is_some_and(|p| p.guards(path) || p.hides(path));
-        let settled = accounting.settle(&crate::accounting::Facts { root: &root, handoff: &handoff, changed: &[], originals: &BTreeMap::new(), settlement: &Default::default(), guarded: &guarded });
+        let claims = crate::adoption::Claims::read(input, &current, &root)?;
+        let guarded = |path: &str| self.spec.protected.as_ref().is_some_and(|p| p.guards(path));
+        let settled = claims.settle(&current, &root, &guarded);
         let wanted = state.wanted_changes();
-        let mut open: Vec<(String, String)> = settled.open.iter().filter(|(k, _)| named.contains(k)).cloned().collect();
+        let mut open: Vec<(String, String)> = settled.open.clone();
         let mut closed: Vec<String> = Vec::new();
-        for key in settled.closed.iter().filter(|k| named.contains(k)) {
+        for key in &settled.closed {
             let text = current.declarations.get(key).map(|d| Value::from(d.resolved.clone()).to_string()).unwrap_or_default();
             if wanted.contains(key.as_str()) || wanted.contains(short(key)) {
                 open.push((key.clone(), "the user wants a change here, so it stays outstanding".into()));
@@ -824,7 +787,7 @@ impl Agent {
             ledger.attempt(std::slice::from_ref(key), Outcome::Adopted, &format!("the code has it: {files}; no test confirmed it"));
         }
         ledger.save()?;
-        let cited = |key: &String| -> Vec<Place> { accounting.claims.get(key).map(|c| c.evidence.iter().map(|p| Place { path: p.path.clone(), symbol: p.symbol.clone() }).collect()).unwrap_or_default() };
+        let cited = |key: &String| -> Vec<Place> { claims.places.get(key).map(|c| c.iter().map(|p| Place { path: p.path.clone(), symbol: p.symbol.clone() }).collect()).unwrap_or_default() };
         let line = shared.change(&root, |s| {
             for key in &done {
                 s.accepted.remove(key);
@@ -863,7 +826,7 @@ impl Agent {
             out.push_str(&format!("Not adopted: {}, {why}\n", short(key)));
         }
         let now = shared.peek().unwrap_or_default();
-        let rest: Vec<String> = loose(&now, &WorkState { ledger, current, health }).into_iter().filter(|k| !named.contains(k)).collect();
+        let rest: Vec<String> = loose(&now, &WorkState { ledger, current, health }).into_iter().filter(|k| !claims.places.contains_key(k)).collect();
         if !rest.is_empty() {
             out.push_str(&format!("The import wrote these and no adoption has their current form: {}. Adopt them too. The import cannot end without it.\n", names(&rest)));
         }
@@ -1059,7 +1022,6 @@ impl Agent {
             // carry what later areas need.
             self.renew_requested = !self.conversation.messages.is_empty();
             // The state belongs to the import before the first request.
-            self.workflow.handoffs = 0;
             self.workflow.start = self.spec_snapshot().await;
             if let Err(why) = self.enter_import().await {
                 return failed(why);

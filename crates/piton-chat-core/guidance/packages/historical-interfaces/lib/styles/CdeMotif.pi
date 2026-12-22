@@ -13,7 +13,7 @@ export practice CdeMotif:
         pixels. Give the whole frame of the active window a strong colour. Put a
         front panel with large icons and a workspace switch at the bottom of the
         screen.
-    roles: [author, implementer, reviewer]
+    roles: [author, implementer]
     words: [cde, motif style, motif look, common desktop environment, solaris desktop, osf motif, dtwm, openwindows]
     structure:
         - The front panel is a raised bar at the bottom centre. It has large

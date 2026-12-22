@@ -698,7 +698,7 @@ mod tests {
         assert!(c.is_empty());
     }
 
-    // piton: Chat.interface.composer
+    // piton: ChatInterface.composer
     #[test]
     fn undo_after_clear_brings_back_the_paste() {
         let mut c = Composer::default();
@@ -717,7 +717,7 @@ mod tests {
         assert!(c.is_empty() && c.tokens().is_empty());
     }
 
-    // piton: Chat.interface.composer
+    // piton: ChatInterface.composer
     #[test]
     fn typed_and_pasted_control_characters_are_clean() {
         let mut c = Composer::default();

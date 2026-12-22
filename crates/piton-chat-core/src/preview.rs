@@ -17,14 +17,10 @@ pub struct Options {
     pub assisted: bool,
 }
 
-/// The signals of a task for a role, as the harness builds them at the
-/// boundary of that role.
+/// The signals of a task for a role, as the harness builds them for a
+/// message of the user.
 pub fn signals(library: &Library, ctx: &crate::tools::ToolContext, role: Role, task: &str, window: u64) -> Signals {
-    let mut signals = match role {
-        Role::Author => Signals::of_message(role, ctx, library, "", task, None),
-        // The task stands in for the resolved specification of a handoff.
-        _ => Signals::of_work(role, ctx, library, "", task, &[], None),
-    };
+    let mut signals = Signals::of_message(role, ctx, library, "", task, None);
     signals.window = window;
     // piton: InstructionLibrary.budget
     // The preview uses the default working size, as a session does.
@@ -44,19 +40,15 @@ pub fn run(root: &Path, task: &str, options: &Options) -> Result<String, String>
     let mut signals = signals(&library, &ctx, options.role, task, window);
     signals.reserve = model.map(|m| m.max_output as u64).unwrap_or(0);
     // The system prompt of the role, as the request would hold it.
-    let assembly = crate::prompt::assemble(&config, &ctx, &config.model.clone(), model.unwrap_or(&crate::config::ModelConfig::default()), options.role, None, None);
+    let assembly = crate::prompt::assemble(&config, &ctx, &config.model.clone(), model.unwrap_or(&crate::config::ModelConfig::default()), options.role, None);
     // The notes that the system prompt already has are not selected again.
     signals.model = model.map(|m| m.id.clone()).unwrap_or_default();
     signals.present = crate::inspect::present(&library, &assembly.text(), &[]);
     signals.used = crate::usage::estimate_tokens(&assembly.text()) + crate::usage::estimate_tokens(task);
     let mut out = String::new();
-    // piton: GuidancePreview.implementer
-    if options.role != Role::Author {
-        out.push_str("Synthetic: the text stands in for the specification of a handoff. A real handoff selects from the resolved declarations of its work.\n");
-    }
     let tree = crate::tree::now(&ctx);
     if options.assisted {
-        match assist(&config, &library, &tree, &signals, task, options.role) {
+        match assist(&config, &library, &tree, &signals, task) {
             Ok(found) => {
                 out.push_str(&format!("{}\n\n", found.lines().join("\n")));
                 signals.discovery = Some(found);
@@ -151,14 +143,13 @@ pub fn run(root: &Path, task: &str, options: &Options) -> Result<String, String>
 }
 
 /// The discovery of the preview, with the model that a session would use.
-fn assist(config: &crate::config::Config, library: &Library, tree: &crate::tree::Tree, signals: &Signals, task: &str, role: Role) -> Result<crate::selector::Discovery, String> {
+fn assist(config: &crate::config::Config, library: &Library, tree: &crate::tree::Tree, signals: &Signals, task: &str) -> Result<crate::selector::Discovery, String> {
     let name = library.settings.selection_model.clone().unwrap_or_else(|| config.model.clone());
     let model = config.models.get(&name).cloned().ok_or_else(|| format!("the model {name} is not configured"))?;
     let provider = crate::agent::provider_for(config, &model)?;
     let settings = crate::inference::resolve(config, &model, &crate::profile::ReasoningChoice { enabled: Some(false), effort: Some("low".into()) });
     let call = crate::selector::Call { provider: provider.as_ref(), model: model.id.clone(), max_tokens: settings.max_tokens.clamp(256, 2048), params: settings.params, options: settings.options, cancel: piton_source::process::Cancel::new(), timeout: crate::selector::TIMEOUT };
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
-    let task = if role == Role::Author { crate::selector::Task::Message(task) } else { crate::selector::Task::Work(task) };
     let answer = runtime.block_on(crate::selector::discover(&call, library, tree, signals, task));
     let elapsed = answer.elapsed_ms;
     match answer.end {

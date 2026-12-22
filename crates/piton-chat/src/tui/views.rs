@@ -10,7 +10,7 @@ use super::theme::Theme;
 use piton_chat_core::agent::Agent;
 use piton_chat_core::usage::Ledger;
 
-pub use piton_chat_core::interface::{available, commands, IMPLEMENTATION_COMMANDS, KEYS};
+pub use piton_chat_core::interface::{COMMANDS, KEYS};
 
 fn heading(text: &str, theme: &Theme) -> Line<'static> {
     Line::from(Span::styled(text.to_string(), theme.heading))
@@ -39,7 +39,8 @@ fn tokens(n: u64) -> String {
 }
 
 pub fn palette() -> Overlay {
-    let entries = commands()
+    let entries = COMMANDS
+        .iter()
         .map(|(name, args, help)| Entry {
             key: name.to_string(),
             label: if args.is_empty() { name.to_string() } else { format!("{name} {args}") },
@@ -65,7 +66,7 @@ pub fn help(theme: &Theme) -> Overlay {
         }
     }
     let mut details = vec![heading("Commands (Alt-X lists them too)", theme)];
-    for (name, args, help) in commands() {
+    for (name, args, help) in COMMANDS {
         details.push(row(&format!("{name} {args}"), *help, theme));
     }
     let mut viewer = Viewer::new("Keyboard shortcuts", lines);
@@ -385,16 +386,12 @@ pub fn context(agent: &Agent, theme: &Theme) -> Overlay {
         lines.push(row("not loaded", format!("{} library entries, ~{}", t.available_count, tokens(t.available)), theme));
     }
     // piton: ContextRenewal.interface
-    // The working context: role, objective, budgets, required reasoning,
-    // memory, cached input and the renewals.
+    // The working context: role, budgets, required reasoning, memory, cached input and the renewals.
     let budget = agent.budget();
     let conversation = &agent.conversation;
     lines.push(Line::default());
     lines.push(heading("Working context", theme));
     lines.push(row("role", agent.current_role().as_str().to_string(), theme));
-    if agent.workflow.implementing() {
-        lines.push(row("objective", agent.current_objective().unwrap_or_else(|| "not known yet".into()), theme));
-    }
     lines.push(row(
         "budgets",
         format!("working ~{} · compaction at ~{} · hard limit ~{} · window {}", tokens(budget.working), tokens(budget.threshold), tokens(budget.hard), tokens(window)),
@@ -407,7 +404,7 @@ pub fn context(agent: &Agent, theme: &Theme) -> Overlay {
     ));
     let role = agent.current_role();
     let notes = agent.memory.of(role.as_str()).count();
-    lines.push(row("memory", format!("{notes} notes of the {} · {} requests · {} outcomes", role.as_str(), agent.memory.requests.len(), agent.memory.outcomes.len()), theme));
+    lines.push(row("memory", format!("{notes} notes of the {} · {} requests", role.as_str(), agent.memory.requests.len()), theme));
     let usage = &agent.last.usage;
     if usage.is_reported() {
         let cached = usage.cache_read.unwrap_or(0);
@@ -417,13 +414,12 @@ pub fn context(agent: &Agent, theme: &Theme) -> Overlay {
     for report in conversation.renewals.iter().rev().take(5) {
         lines.push(plain(
             format!(
-                "    {} · {} → {} · {} · memory ~{} · specification ~{} · {} bytes · {} rereads",
+                "    {} · {} → {} · {} · memory ~{} · {} bytes · {} rereads",
                 report.role,
                 tokens(report.before_tokens),
                 tokens(report.after_tokens),
                 report.trigger.describe(),
                 tokens(report.memory_tokens),
-                tokens(report.specification_tokens),
                 report.request_bytes,
                 report.rereads
             ),
@@ -481,23 +477,15 @@ pub fn context(agent: &Agent, theme: &Theme) -> Overlay {
     Overlay::Viewer(Viewer::new("Context", lines))
 }
 
-pub fn prompt(agent: &Agent, role: &str, theme: &Theme) -> Overlay {
+pub fn prompt(agent: &Agent, theme: &Theme) -> Overlay {
     let mut lines = Vec::new();
     let harness = &agent.config.harness;
-    let role = if role.is_empty() { agent.current_role().as_str() } else { role };
-    let parts = match agent.assemblies.get(role) {
-        Some(assembly) => assembly.parts.clone(),
-        None => piton_chat_core::prompt::parts(&agent.config, &agent.ctx, &agent.model_name, &agent.model),
-    };
+    let parts = agent.assembly.parts.clone();
     let text = piton_chat_core::prompt::join(&parts);
-    let shown = if agent.assemblies.contains_key(role) { role } else { "author" };
     lines.push(plain(
-        format!("Prompt of the {shown} · profile {} ({}) · ~{} tokens · fingerprint {}", harness.name, harness.chain.join(" → "), piton_chat_core::usage::estimate_tokens(&text), piton_source::revision(text.as_bytes())),
+        format!("Prompt of the {} · profile {} ({}) · ~{} tokens · fingerprint {}", agent.current_role().as_str(), harness.name, harness.chain.join(" → "), piton_chat_core::usage::estimate_tokens(&text), piton_source::revision(text.as_bytes())),
         theme.dim,
     ));
-    if !agent.assemblies.contains_key("reviewer") {
-        lines.push(plain("The reviewer prompt is assembled at the first review.", theme.dim));
-    }
     lines.push(Line::default());
     for part in parts {
         lines.push(Line::from(vec![Span::styled(format!("▍{}", part.name), theme.heading), Span::styled(format!("  {}", part.source), theme.dim)]));
@@ -560,33 +548,28 @@ pub fn guidance(agent: &Agent, theme: &Theme) -> Overlay {
         theme,
     ));
     lines.push(Line::default());
-    for role in [piton_chat_core::guidance::Role::Author, piton_chat_core::guidance::Role::Implementer, piton_chat_core::guidance::Role::Reviewer] {
-        lines.push(heading(&format!("{} core", role.as_str()), theme));
-        for part in ["base", "harness", "piton", "role"] {
-            for entry in library.core(role, part) {
-                lines.push(row(&entry.name, format!("{part} · ~{} tokens", entry.tokens), theme));
-            }
+    let role = agent.current_role();
+    lines.push(heading(&format!("{} core", role.as_str()), theme));
+    for part in ["base", "harness", "piton", "role"] {
+        for entry in library.core(role, part) {
+            lines.push(row(&entry.name, format!("{part} · ~{} tokens", entry.tokens), theme));
         }
-        match agent.assemblies.get(role.as_str()) {
-            Some(assembly) => {
-                lines.push(plain(format!("  selected for the last {} prompt (~{} tokens):", role.as_str(), assembly.selection.tokens), theme.dim));
-                if assembly.selection.selected.is_empty() {
-                    lines.push(plain("    none", theme.dim));
-                }
-                for selected in &assembly.selection.selected {
-                    lines.push(row(&format!("  {}", selected.name), format!("{} · ~{} tokens", selected.reason, selected.tokens), theme));
-                }
-                for (name, why) in &assembly.selection.dropped {
-                    lines.push(row(&format!("  {name}"), format!("not selected: {why}"), theme));
-                }
-                if !assembly.selection.catalogue.is_empty() {
-                    lines.push(plain(format!("  on demand: {}", assembly.selection.catalogue.join(", ")), theme.dim));
-                }
-            }
-            None => lines.push(plain("  not assembled yet in this session", theme.dim)),
-        }
-        lines.push(Line::default());
     }
+    let selection = &agent.assembly.selection;
+    lines.push(plain(format!("  selected for the system prompt (~{} tokens):", selection.tokens), theme.dim));
+    if selection.selected.is_empty() {
+        lines.push(plain("    none", theme.dim));
+    }
+    for selected in &selection.selected {
+        lines.push(row(&format!("  {}", selected.name), format!("{} · ~{} tokens", selected.reason, selected.tokens), theme));
+    }
+    for (name, why) in &selection.dropped {
+        lines.push(row(&format!("  {name}"), format!("not selected: {why}"), theme));
+    }
+    if !selection.catalogue.is_empty() {
+        lines.push(plain(format!("  on demand: {}", selection.catalogue.join(", ")), theme.dim));
+    }
+    lines.push(Line::default());
     lines.push(heading("Retrieved in this session", theme));
     let retrieved = agent.ctx.retrieved.lock().unwrap().clone();
     if retrieved.is_empty() {
@@ -596,34 +579,6 @@ pub fn guidance(agent: &Agent, theme: &Theme) -> Overlay {
         lines.push(plain(format!("  {name}"), theme.dim));
     }
     Overlay::Viewer(Viewer::new("Guidance", lines))
-}
-
-/// The review mode, the rounds and the reviews of this request.
-// piton: IndependentReview
-pub fn review(agent: &piton_chat_core::live::Published, theme: &Theme) -> Overlay {
-    let (mode, source) = agent.review_mode();
-    let mut lines = vec![heading("Review", theme)];
-    lines.push(row("mode", format!("{} (from {source})", mode.as_str()), theme));
-    lines.push(row("rounds", format!("{} (review.rounds)", agent.review_rounds()), theme));
-    let (name, model) = agent.reviewer.clone();
-    lines.push(row("reviewer model", format!("{name} ({})", model.id), theme));
-    lines.push(Line::default());
-    for (handoff, outcome) in &agent.outcomes {
-        lines.push(heading(&format!("{} · {}", handoff.summary, outcome.status.label()), theme));
-        if outcome.reviews.is_empty() {
-            lines.push(plain("  no review", theme.dim));
-        }
-        for round in &outcome.reviews {
-            lines.push(row(&format!("round {}", round.number), format!("{:?} · {} · {}", round.verdict, round.reason, round.summary), theme));
-            for finding in &round.findings {
-                lines.push(plain(format!("    {}", finding.text().replace('\n', " ")), theme.dim));
-            }
-        }
-        for finding in &outcome.unresolved {
-            lines.push(plain(format!("  unresolved: {}", finding.text().replace('\n', " ")), theme.dim));
-        }
-    }
-    Overlay::Viewer(Viewer::new("Review", lines))
 }
 
 pub fn tools(agent: &Agent, theme: &Theme) -> Overlay {
