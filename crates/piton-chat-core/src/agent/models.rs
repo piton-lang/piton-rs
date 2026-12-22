@@ -104,6 +104,10 @@ impl Agent {
             // harness removes it and does not invent a replacement.
             self.conversation.strip_reasoning(false);
             notices.push(format!("the reasoning of earlier turns is not sent to {} (another API); the visible conversation stays", model.id));
+        } else if before == after && after != "anthropic" && self.model.provider != model.provider {
+            // Encrypted reasoning and signatures are valid only at the
+            // provider that made them. Plain reasoning stays.
+            self.conversation.strip_reasoning(true);
         }
         if self.config.provider_kind(&model) == crate::config::Kind::DeepSeek && before != after && !self.conversation.messages.is_empty() {
             notices.push("DeepSeek in thinking mode expects the reasoning of earlier tool turns; if a request fails, start a new conversation with /clear".into());

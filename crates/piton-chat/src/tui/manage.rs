@@ -57,16 +57,52 @@ pub struct Manage {
     pub form_base: Option<ModelConfig>,
 }
 
-/// The presets of a new provider: the built-in providers and a custom one.
+/// The presets of a new provider: the built-in providers, the clouds and
+/// servers that need an address of the user, and a custom one.
 fn presets() -> Vec<(&'static str, &'static str)> {
     vec![
         ("anthropic", "Claude models · API key from console.anthropic.com"),
         ("openai", "GPT models · API key from platform.openai.com"),
         ("deepseek", "DeepSeek models · API key from platform.deepseek.com"),
+        ("gemini", "Gemini models · API key from aistudio.google.com"),
+        ("xai", "Grok models · API key from console.x.ai"),
+        ("moonshot", "Kimi models · API key from platform.moonshot.ai"),
+        ("zai", "GLM models · API key from z.ai"),
+        ("minimax", "MiniMax models · API key from platform.minimax.io"),
+        ("mistral", "Mistral models · API key from console.mistral.ai"),
+        ("qwen", "Qwen models · API key from Alibaba Cloud Model Studio"),
+        ("groq", "Open models, served fast · API key from console.groq.com"),
+        ("cerebras", "Open models, served fast · API key from cloud.cerebras.ai"),
         ("openrouter", "Many providers through one key · openrouter.ai"),
+        ("bedrock", "Claude on Amazon Bedrock · a Bedrock API key"),
+        ("foundry", "Claude on Microsoft Foundry · the key of a deployment"),
         ("ollama", "Local models on this computer · no key"),
-        ("custom", "Another OpenAI-compatible server: LM Studio, vLLM, llama.cpp, Groq, Together…"),
+        ("local", "LM Studio, llama.cpp or vLLM on this computer · no key"),
+        ("custom", "Another server with the OpenAI or the Anthropic API"),
     ]
+}
+
+/// The word in the Foundry endpoint that the user replaces.
+const RESOURCE: &str = "RESOURCE";
+
+/// The settings that a preset starts from, and what the user checks in them.
+fn template(preset: &str) -> (ProviderConfig, &'static str) {
+    let entry = |protocol: &str, url: &str, env: &str| ProviderConfig { protocol: protocol.into(), base_url: url.into(), api_key_env: env.into(), headers: BTreeMap::new(), kind: None };
+    match preset {
+        "bedrock" => (
+            entry("anthropic", "https://bedrock-mantle.us-east-1.api.aws/anthropic", "AWS_BEARER_TOKEN_BEDROCK"),
+            "Check the endpoint: it names the AWS region, here us-east-1.",
+        ),
+        "foundry" => (
+            entry("anthropic", "https://RESOURCE.services.ai.azure.com/anthropic", "ANTHROPIC_FOUNDRY_API_KEY"),
+            "Write the name of your resource in place of RESOURCE. A model id is the name of its deployment.",
+        ),
+        "local" => (entry("openai", "http://localhost:1234/v1", ""), "The usual port of LM Studio is 1234, of llama.cpp 8080 and of vLLM 8000."),
+        _ => match piton_chat_core::config::builtin_providers().remove(preset) {
+            Some(provider) => (provider, ""),
+            None => (entry("openai", "http://localhost:8080/v1", ""), ""),
+        },
+    }
 }
 
 fn valid_name(name: &str) -> bool {
@@ -249,10 +285,8 @@ impl App {
     }
 
     fn open_provider_form(&mut self, name: Option<&str>, preset: Option<&str>) {
-        let builtin = piton_chat_core::config::builtin_providers();
         let existing = name.and_then(|n| self.shared.config.providers.get(n)).cloned();
-        let template = existing.clone().or_else(|| preset.and_then(|p| builtin.get(p)).cloned());
-        let template = template.unwrap_or(ProviderConfig { protocol: "openai".into(), base_url: "http://localhost:8080/v1".into(), api_key_env: String::new(), headers: BTreeMap::new(), kind: None });
+        let (template, check) = existing.map(|provider| (provider, "")).unwrap_or_else(|| template(preset.unwrap_or("custom")));
         let needs = template.api_key_env.is_empty() && !name.is_some_and(|n| self.shared.config.needs_key(n));
         let headers = template.headers.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join("; ");
         let mut fields = Vec::new();
@@ -265,8 +299,9 @@ impl App {
             fields.push(Field::text("name", "Name", suggested, "The name in the model list: letters, digits, - and _.").required());
         }
         fields.push(
-            Field::text("protocol", "Protocol", template.protocol.clone(), "OpenAI chat API: OpenAI, DeepSeek, OpenRouter, Ollama and most servers. Anthropic: the Messages API.").kind(FieldKind::Choice(vec![
+            Field::text("protocol", "Protocol", template.protocol.clone(), "OpenAI chat API: most providers and local servers. Responses API: OpenAI and xAI. Anthropic: the Messages API.").kind(FieldKind::Choice(vec![
                 ("openai".into(), "OpenAI chat API".into()),
+                ("openai-responses".into(), "OpenAI Responses API".into()),
                 ("anthropic".into(), "Anthropic Messages API".into()),
             ])),
         );
@@ -284,6 +319,7 @@ impl App {
             None => "New provider".into(),
         };
         let mut form = Form::new(title, Purpose::ProviderForm(name.map(str::to_string)), fields);
+        form.intro = check.into();
         if name.is_some() {
             form.intro = "A change of the endpoint removes the stored key, because a key goes only to the endpoint that it was stored for.".into();
         }
@@ -306,6 +342,9 @@ impl App {
         let url = values["base_url"].trim_end_matches('/').to_string();
         if !(url.starts_with("https://") || url.starts_with("http://")) {
             return fail(self, "base_url", "the endpoint must start with https:// or http://".into());
+        }
+        if url.contains(RESOURCE) {
+            return fail(self, "base_url", format!("write the name of your Foundry resource in place of {RESOURCE}"));
         }
         let keyed = values["key"] == "required";
         if keyed && url.starts_with("http://") && !local(&url) {
@@ -473,7 +512,7 @@ impl App {
         self.screens.manage.waiting = Some((generation, next));
         self.dialogs.overlay = Some(Overlay::Busy(Busy {
             title: format!("Testing {name}"),
-            text: format!("Asking {} for its models…", piton_chat_core::probe::models_url(&provider)),
+            text: format!("Asking {}…", piton_chat_core::probe::test_url(&provider)),
             since: Instant::now(),
         }));
         let done = self.channels.done.clone();
@@ -512,7 +551,12 @@ impl App {
         let next = self.screens.manage.waiting.take().is_some_and(|(_, next)| next);
         match result {
             Ok(models) => {
-                self.info(format!("  {name} is connected; it lists {} models.", models.len()));
+                let foundry = self.shared.config.providers.get(&name).is_some_and(ProviderConfig::is_foundry);
+                self.info(if foundry {
+                    format!("  {name} is connected. It has no model list: a model id is the name of your deployment.")
+                } else {
+                    format!("  {name} is connected; it lists {} models.", models.len())
+                });
                 if let Flow::Resolve(model) = self.screens.manage.flow.clone() {
                     self.screens.manage.flow = Flow::None;
                     self.dialogs.overlay = None;

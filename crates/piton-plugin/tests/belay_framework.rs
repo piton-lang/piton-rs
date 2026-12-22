@@ -273,7 +273,7 @@ fn the_adapters_are_served_from_the_specification_files() {
     let entry = sandbox.dir.join("main.pi");
     std::fs::write(
         &entry,
-        "from @piton/belay import ClaudeCodeAdapter, CodexAdapter, OpenCodeAdapter, MuseAdapter, AntigravityAdapter\n",
+        "from @piton/belay import ClaudeCodeAdapter, CodexAdapter, OpenCodeAdapter, MuseAdapter, AntigravityAdapter, CopilotAdapter, GrokAdapter, PiAdapter, DroidAdapter, QwenAdapter, KiloAdapter, KimiAdapter, KiroAdapter, AmpAdapter, GooseAdapter, ClineAdapter\n",
     )
     .expect("write");
     let mut project = Project::for_file(&entry);
@@ -293,6 +293,17 @@ fn the_adapters_are_served_from_the_specification_files() {
         ("OpenCodeAdapter", "OpenCode"),
         ("MuseAdapter", "Muse"),
         ("AntigravityAdapter", "Antigravity"),
+        ("CopilotAdapter", "Copilot"),
+        ("GrokAdapter", "Grok"),
+        ("PiAdapter", "Pi"),
+        ("DroidAdapter", "Droid"),
+        ("QwenAdapter", "Qwen"),
+        ("KiloAdapter", "Kilo"),
+        ("KimiAdapter", "Kimi"),
+        ("KiroAdapter", "Kiro"),
+        ("AmpAdapter", "Amp"),
+        ("GooseAdapter", "Goose"),
+        ("ClineAdapter", "Cline"),
     ] {
         let anchor = find(&bundled, name);
         let module = bundled.anchor_module_path(anchor);
@@ -325,6 +336,7 @@ struct Facts {
     supports_commands: bool,
     supports_agents: bool,
     rule_root: Option<String>,
+    rule_suffix: String,
     rule_byte_limit: Option<u64>,
 }
 
@@ -336,9 +348,16 @@ fn builtin_adapters() -> Vec<std::collections::BTreeMap<String, String>> {
     let source = std::fs::read_to_string(repo_root().join("plugins/belay/src/adapters.ts")).expect("adapters.ts");
     let mut adapters = Vec::new();
     let mut current: Option<std::collections::BTreeMap<String, String>> = None;
+    let mut shared = std::collections::BTreeMap::new();
     for line in source.lines() {
         if line.starts_with("const ") && line.ends_with(": Adapter = {") {
             current = Some(Default::default());
+        } else if line == "const SHARED_SKILLS = {" {
+            current = Some(Default::default());
+        } else if line == "} satisfies Partial<Adapter>;" {
+            shared = current.take().expect("the shared fields");
+        } else if line == "  ...SHARED_SKILLS," {
+            current = Some(shared.clone());
         } else if line == "};" {
             if let Some(adapter) = current.take() {
                 adapters.push(adapter);
@@ -392,6 +411,7 @@ fn builtin_facts(adapter: &std::collections::BTreeMap<String, String>) -> Facts 
         supports_commands: field("supportsCommands") == "true",
         supports_agents: field("supportsAgents") == "true",
         rule_root: Some(field("ruleRoot")).filter(|root| root != "null"),
+        rule_suffix: field("ruleSuffix"),
         rule_byte_limit: field("ruleByteLimit").replace('_', "").parse().ok(),
     }
 }
@@ -447,9 +467,10 @@ fn anchor_facts(builtin: Facts, properties: &piton_core::Properties) -> Facts {
         facts.supports_agents = support != "unsupported";
     }
     if let Some(output) = text(&["instruction", "scopedRule", "output"]) {
-        if let Some(at) = output.find("/<scope>.md") {
+        if let Some(at) = output.find("/<scope>") {
             let start = output[..at].rfind(char::is_whitespace).map_or(0, |space| space + 1);
             facts.rule_root = Some(output[start..at].to_string());
+            facts.rule_suffix = output[at + "/<scope>".len()..].split_whitespace().next().unwrap_or_default().to_string();
         }
     }
     if let Some(limit) = text(&["instruction", "ruleByteLimit"]) {
@@ -495,7 +516,7 @@ fn the_adapter_anchors_agree_with_the_built_in_targets() {
     // built-in tables in adapters.ts. The two must agree. If not, the build of
     // a project changes when the plugin cannot read its configuration.
     let adapters = builtin_adapters();
-    assert_eq!(adapters.len(), 5, "{adapters:#?}");
+    assert_eq!(adapters.len(), 16, "{adapters:#?}");
     let names: Vec<&str> = adapters.iter().map(|a| a["exportName"].as_str()).collect();
 
     let sandbox = Sandbox::new();
@@ -518,6 +539,7 @@ fn the_adapter_anchors_agree_with_the_built_in_targets() {
         blank.supports_commands = true;
         blank.supports_agents = true;
         blank.rule_root = None;
+        blank.rule_suffix = ".md".to_string();
         blank.rule_byte_limit = None;
         assert_eq!(anchor_facts(blank, properties), builtin, "{} states its facts", adapter["targetId"]);
         let target_id = properties.get("targetId").and_then(|v| match v {

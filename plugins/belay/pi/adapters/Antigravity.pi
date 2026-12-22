@@ -24,10 +24,7 @@ export anchor AntigravityAdapter extends Adapter:
             Antigravity reads AGENTS.md in the workspace folder and its parents
             up to the repository root, never in a subfolder below the workspace.
         scopedRule:
-            output:
-                .agents/rules/<scope>.md, the scope path with each hyphen
-                doubled and each slash as one hyphen, so no two scopes share a
-                rule
+            output: .agents/rules/<scope>.md
             metadata:
                 trigger: glob
                 globs: The scope path followed by /**

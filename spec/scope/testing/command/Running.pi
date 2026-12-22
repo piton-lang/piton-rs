@@ -23,15 +23,15 @@ export anchor TestRunning:
         Every tool is run in its own non-interactive mode, read-only wherever
         the tool can enforce it. Asking is not enforcement, so the command never
         claims more than the tool provides: Claude is limited to reading and
-        searching, Codex runs in its read-only sandbox, OpenCode has editing and
-        the shell denied, and Muse relies on its own default sandbox.
+        searching, Codex runs in its read-only sandbox, Grok, Pi and Droid get
+        only their tools that read, OpenCode, Kilo, Copilot and Qwen have
+        editing and the shell denied, and Muse relies on its own default
+        sandbox. Grok, Pi, Droid, Copilot and Qwen also get no MCP tools.
+        OpenCode and Kilo keep those of the user.
 
-        Each tool gets the prompt Belay gives it, as `piton agent` does. Claude
-        and OpenCode read the full fluency prompt from a temporary file, written
-        for the run and removed when the run ends; Belay writes it, with its own
-        capabilities. Codex and Muse take their instructions only as an
-        argument, which the operating system limits in size, so they get Belay's
-        short prompt, which tells them to read the piton-fluency skill, or a
-        temporary file holding the reference when no build wrote the skill. The
-        plugin declares temporary files among its capabilities, as running the
-        four tools is why it declares them.
+        Each tool gets the prompt Belay gives it, as `piton agent` does: the
+        full fluency prompt in a temporary file, written for the run and removed
+        when the run ends, or the short prompt as an argument, which the
+        operating system limits in size. Belay writes the files, with its own
+        capabilities. The plugin declares temporary files among its
+        capabilities, as it declares the tools it runs.

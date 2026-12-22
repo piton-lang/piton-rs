@@ -82,6 +82,9 @@ impl Agent {
                 notices.push(format!("the session used profile {previous}; it continues with profile {}", self.config.harness.name));
             }
         }
+        if loaded.manifest.as_ref().is_some_and(|before| !crate::session::reads_reasoning_of(&self.manifest(), before)) {
+            conversation.strip_reasoning(true);
+        }
         self.conversation = conversation;
         self.ledger = loaded.ledger;
         notices

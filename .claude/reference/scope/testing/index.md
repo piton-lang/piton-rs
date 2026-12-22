@@ -139,7 +139,7 @@ export abstract anchor TestConfig as test-config:
 
 ## Agent
 
-Which tool judges the tests: claude, codex, opencode, or muse, tools `piton agent` launches. Claude when left out. Each runs in its own read-only mode where it has one; Muse has none, so a run that Muse judges warns that it can change the project.
+Which tool judges the tests: claude, codex, opencode, muse, copilot, grok, pi, droid, qwen or kilo, tools `piton agent` launches. The other tools it launches have no known way to judge without changes. Claude when left out. Each runs in its own read-only mode where it has one; Muse has none, so a run that Muse judges warns that it can change the project.
 
 ## Model
 

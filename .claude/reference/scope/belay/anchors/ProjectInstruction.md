@@ -2,7 +2,7 @@
 
 ## Description
 
-A project instruction supplies guidance for the whole project. It is an instruction, declared with project-instruction, that goes to the instruction file at the project root, where piton.config.pi lives: CLAUDE.md for Claude Code, and AGENTS.md for Codex, OpenCode and Muse. Its keyword gives its place, so it can live anywhere beneath the source root, and needs no instructionRoot. Every tool loads the file at the project root when it starts there.
+A project instruction supplies guidance for the whole project. It is an instruction, declared with project-instruction, that goes to the instruction file at the project root, where piton.config.pi lives: CLAUDE.md for Claude Code, and AGENTS.md for the other tools. Its keyword gives its place, so it can live anywhere beneath the source root, and needs no instructionRoot. Every tool loads the file at the project root when it starts there.
 
 ## Requirements
 

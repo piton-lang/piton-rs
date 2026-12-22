@@ -28,7 +28,7 @@ The provider conversation is a detail of the harness. One Piton session can run 
 
 ## Protocols
 
-- Each provider protocol declares what the history must keep exactly. DeepSeek with tools needs the reasoning_content of each assistant message that stays in the history. Anthropic needs the signed thinking of the open tool exchange unchanged; older signed or redacted thinking may leave whole, never in part. Other OpenAI-compatible providers get unsigned reasoning back as DeepSeek does, because they can serve the same models.
+- Each provider protocol declares what the history must keep exactly. DeepSeek with tools needs the reasoning_content of each assistant message that stays in the history. Anthropic needs the signed thinking of the open tool exchange unchanged; older signed or redacted thinking may leave whole, never in part. The Responses API and a signed call of Gemini need the same for their encrypted reasoning and signatures. Other OpenAI-compatible providers that define the field get unsigned reasoning back as DeepSeek does, because they can serve the same models.
 - The harness never writes a placeholder in a provider field, never edits signed or opaque content, and never sends reasoning that a model did not write.
 - When the history that a provider requires keeps a compaction from reaching the working size, the harness renews the conversation.
 

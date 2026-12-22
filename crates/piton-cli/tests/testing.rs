@@ -208,6 +208,37 @@ fn the_tool_runs_headless_and_read_only() {
     assert!(call.iter().any(|arg| arg.contains("\"fix\": \"<only when pass is false>\"")));
 }
 
+// piton: TestLaunch
+#[test]
+fn each_judge_gets_the_tests_without_the_means_to_change_the_project() {
+    let fixture = project("judges", "", TESTS);
+    let judges: [(&str, &[&str]); 6] = [
+        ("copilot", &["-p", "-s", "--allow-all-tools", "--deny-tool=write", "--deny-tool=shell", "--available-tools=view"]),
+        ("grok", &["-p", "--rules", "--tools", "read_file,grep,list_dir", "--deny", "MCPTool"]),
+        ("pi", &["-p", "--append-system-prompt", "--tools", "read,grep,find,ls", "--no-mcp"]),
+        ("droid", &["exec", "--append-system-prompt-file", "--only-tools", "Read,Grep,Glob,LS"]),
+        ("qwen", &["--append-system-prompt", "--allowed-mcp-server-names", "", "--exclude-tools", "edit", "write_file", "run_shell_command"]),
+        ("kilo", &["run"]),
+    ];
+    for (name, _) in judges {
+        fixture.write(&format!("bin/{name}"), &FAKE_CLAUDE.replace("case \"$2\"", "printf '%s' \"$KILO_CONFIG_CONTENT\" > \"$dir/../env\"\ncase \"$2\""));
+        std::fs::set_permissions(fixture.dir.join("bin").join(name), std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    for (name, expected) in judges {
+        let _ = std::fs::remove_dir_all(fixture.dir.join("calls"));
+        let (stdout, stderr, _) = fixture.run(&["test", "AppHasName", "--agent", name]);
+        let calls = fixture.calls();
+        // Some tools also get a call that lists their models.
+        assert!(!calls.is_empty(), "{name}: {stdout}{stderr}");
+        let call = request_of(&calls, "has a name");
+        for argument in expected {
+            assert!(call.iter().any(|arg| arg == argument), "{name} without {argument}: {call:?}");
+        }
+        let env = std::fs::read_to_string(fixture.dir.join("env")).unwrap_or_default();
+        assert_eq!(env.contains("\"edit\":\"deny\",\"bash\":\"deny\""), name == "kilo", "{name}: {env}");
+    }
+}
+
 #[test]
 fn the_flag_beats_the_test_and_the_test_beats_the_config() {
     let fixture = project("precedence", "    plugins:\n        - {Tests}\n\ntest-config Tests:\n    against: code\n", TESTS);

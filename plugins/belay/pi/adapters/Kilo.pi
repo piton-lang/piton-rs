@@ -1,0 +1,44 @@
+from ./SharedSkills import SharedSkillsAdapter
+
+// Checked 2026-12-22 against Kilo Code 7.10.0: its help, its skill list and
+// its resolved configuration in a project.
+export anchor KiloAdapter extends SharedSkillsAdapter:
+    description: Compile Belay constructs into Kilo Code artifacts.
+    targetId: kilo
+    referenceRoot: .kilo/reference
+
+    instruction:
+        output: AGENTS.md at the scope selected by InstructionMapping
+        format: Markdown
+        loading:
+            Kilo reads the AGENTS.md at the root at startup, and a nested one
+            when it reads files beside it.
+
+    discovery:
+        Kilo discovers .kilo/skills, .kilocode/skills, .agents/skills and
+        .claude/skills.
+    discoveredCommands:
+        Kilo does not honour the metadata of a command skill. It enforces the
+        skill permissions of kilo.json or kilo.jsonc as OpenCode enforces its
+        own, so a permission that denies x-* hides the command skills of other
+        adapters.
+
+    command:
+        support: native
+        output: .kilo/commands/x-<name>.md
+        format: Markdown with YAML frontmatter
+        metadata:
+            description: Command description
+            agent: Explicit target agent when configured
+            model: Explicit provider-qualified model when configured
+        body: Command prompt followed by serialized additional content
+
+    agent:
+        output: .kilo/agents/<name>.md
+        format: Markdown with YAML frontmatter
+        metadata:
+            description: Agent description
+            mode: Explicit primary, subagent, or all selection
+            model: Explicit provider-qualified model when configured
+            permission: Explicit native permission map when configured
+        defaultMode: subagent

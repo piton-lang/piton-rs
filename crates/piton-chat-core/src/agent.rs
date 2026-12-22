@@ -337,6 +337,7 @@ pub fn provider_for(config: &Config, model: &ModelConfig) -> Result<Arc<dyn Prov
     if resolved.is_none() && config.needs_key(&model.provider) {
         return Err(missing());
     }
+    let headers = provider.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     match provider.protocol.as_str() {
         "anthropic" => {
             let resolved = resolved.ok_or_else(missing)?;
@@ -345,15 +346,21 @@ pub fn provider_for(config: &Config, model: &ModelConfig) -> Result<Arc<dyn Prov
             } else {
                 crate::provider::anthropic::Credential::ApiKey(resolved.key)
             };
-            Ok(Arc::new(crate::provider::anthropic::Anthropic { base_url: provider.base_url.clone(), key, client }))
+            Ok(Arc::new(crate::provider::anthropic::Anthropic { base_url: provider.base_url.clone(), key, client, headers }))
         }
         "openai" => Ok(Arc::new(crate::provider::openai::OpenAi {
             base_url: provider.base_url.clone(),
             key: resolved.map(|r| r.key),
             client,
-            headers: provider.headers.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+            headers,
         })),
-        other => Err(format!("unknown protocol `{other}`; use anthropic or openai")),
+        "openai-responses" => Ok(Arc::new(crate::provider::responses::Responses {
+            base_url: provider.base_url.clone(),
+            key: resolved.map(|r| r.key),
+            client,
+            headers,
+        })),
+        other => Err(format!("unknown protocol `{other}`; use anthropic, openai or openai-responses")),
     }
 }
 

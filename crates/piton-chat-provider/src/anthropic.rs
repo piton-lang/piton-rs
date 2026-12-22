@@ -5,19 +5,36 @@
 //! of the conversation. Thus each turn reads the prefix that the turn
 //! before wrote. Thinking blocks go back unchanged with their signatures.
 
-use futures::StreamExt;
 use serde_json::{json, Map, Value};
 
-use super::{sse, Assembler, Block, BoxFuture, Event, Message, Partial, Provider, ProviderError, Request, Response, Role, Stop, Usage};
+use super::{stream, Assembler, Block, BoxFuture, Decode, Event, Message, Partial, Provider, ProviderError, Request, Response, Role, Stop, Usage};
 use piton_source::process::Cancel;
 
 pub const API_VERSION: &str = "2026-10-21";
+
+/// The version for the models that do not have `API_VERSION` on Bedrock.
+const EARLIER_VERSION: &str = "2023-06-01";
+
+/// The API version of a request. Bedrock has the current one only for Claude
+/// 4.7 and later.
+fn version(base_url: &str, model: &str) -> &'static str {
+    // The date of an id, such as 20251001, is not a part of the version.
+    let mut numbers = model.split(['-', '.']).filter(|part| part.len() < 3).filter_map(|part| part.parse::<u32>().ok());
+    let number = numbers.next().map(|major| (major, numbers.next().unwrap_or(0)));
+    if crate::config::is_bedrock(base_url) && number.is_some_and(|n| n < (4, 7)) {
+        EARLIER_VERSION
+    } else {
+        API_VERSION
+    }
+}
 
 pub struct Anthropic {
     pub base_url: String,
     /// The credential: an API key for `x-api-key`, or a bearer token.
     pub key: Credential,
     pub client: reqwest::Client,
+    /// Extra headers from the user configuration.
+    pub headers: Vec<(String, String)>,
 }
 
 pub enum Credential {
@@ -87,6 +104,8 @@ fn message(message: &Message) -> Value {
             // Reasoning without a signature came from another provider. It
             // is not valid here, and the harness does not invent one.
             Block::Thinking { signature: None, .. } => None,
+            // The mark or the item of another protocol is not a signature.
+            Block::Thinking { signature: Some(signature), .. } if signature.contains([':', '{']) => None,
             Block::Thinking { text, signature: Some(signature) } => {
                 Some(json!({"type": "thinking", "thinking": text, "signature": signature}))
             }
@@ -226,6 +245,28 @@ impl Decoder {
     }
 }
 
+impl Decode for Decoder {
+    fn event(&mut self, data: &str, on_event: &mut (dyn FnMut(Event) + Send)) -> Result<(), ProviderError> {
+        Decoder::event(self, data, on_event)
+    }
+
+    fn done(&self) -> bool {
+        self.done
+    }
+
+    fn complete(&self) -> bool {
+        self.done || self.stop.is_some()
+    }
+
+    fn partial(&self) -> (Message, Usage) {
+        (self.assembler.message(), self.usage.clone())
+    }
+
+    fn response(self) -> Response {
+        Decoder::response(self)
+    }
+}
+
 impl Provider for Anthropic {
     fn protocol(&self) -> &'static str {
         "anthropic"
@@ -250,7 +291,7 @@ impl Provider for Anthropic {
                 let mut builder = self
                     .client
                     .post(&url)
-                    .header("anthropic-version", API_VERSION)
+                    .header("anthropic-version", version(&self.base_url, &request.model))
                     .header("content-type", "application/json")
                     .json(&body);
                 builder = match &self.key {
@@ -260,43 +301,19 @@ impl Provider for Anthropic {
                 if !betas.is_empty() {
                     builder = builder.header("anthropic-beta", betas.join(","));
                 }
-                builder.send()
+                // A header of the user replaces one of these.
+                let mut own = reqwest::header::HeaderMap::new();
+                for (name, value) in &self.headers {
+                    if let (Ok(name), Ok(value)) = (reqwest::header::HeaderName::from_bytes(name.as_bytes()), value.parse()) {
+                        own.insert(name, value);
+                    }
+                }
+                builder.headers(own).send()
             })
             .await?;
             let request_id = response.headers().get("request-id").and_then(|v| v.to_str().ok()).map(str::to_string);
-            let mut decoder = Decoder::default();
-            let mut parser = sse::Parser::default();
-            let mut bytes = response.bytes_stream();
-            loop {
-                let chunk = tokio::select! {
-                    chunk = bytes.next() => chunk,
-                    _ = cancel.cancelled() => {
-                        return Err(ProviderError::Cancelled { partial: decoder.assembler.message(), usage: decoder.usage });
-                    }
-                };
-                let Some(chunk) = chunk else { break };
-                let chunk = chunk.map_err(|e| ProviderError::Network(e.to_string()).with_usage(&decoder.usage))?;
-                for event in parser.push(&chunk) {
-                    if let Err(error) = decoder.event(&event.data, on_event) {
-                        return Err(error.with_usage(&decoder.usage));
-                    }
-                }
-                if decoder.done {
-                    break;
-                }
-            }
-            if let Some(event) = parser.finish() {
-                if let Err(error) = decoder.event(&event.data, on_event) {
-                    return Err(error.with_usage(&decoder.usage));
-                }
-            }
-            if !decoder.done && decoder.stop.is_none() {
-                return Err(ProviderError::Network("the stream ended before the message was complete".into()).with_usage(&decoder.usage));
-            }
-            let mut response = decoder.response();
-            if response.request_id.is_none() {
-                response.request_id = request_id;
-            }
+            let mut response = stream(response, Decoder::default(), cancel, on_event).await?;
+            response.request_id = response.request_id.or(request_id);
             Ok(response)
         })
     }
@@ -305,6 +322,18 @@ impl Provider for Anthropic {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bedrock_gets_the_version_that_it_has_for_the_model() {
+        let bedrock = "https://bedrock-mantle.us-east-1.api.aws/anthropic";
+        for old in ["anthropic.claude-haiku-4-5", "global.anthropic.claude-haiku-4-5-20251001-v1:0", "anthropic.claude-sonnet-4-20250514-v1:0", "anthropic.claude-opus-4-6"] {
+            assert_eq!(version(bedrock, old), EARLIER_VERSION, "{old}");
+            assert_eq!(version("https://api.anthropic.com", old), API_VERSION);
+        }
+        for new in ["anthropic.claude-opus-4-7", "global.anthropic.claude-opus-5-6", "anthropic.claude-sonnet-5"] {
+            assert_eq!(version(bedrock, new), API_VERSION, "{new}");
+        }
+    }
     use crate::ToolSpec;
 
     #[test]

@@ -1620,7 +1620,7 @@ fn init_leaves_tethering_to_later_when_asked() {
 #[test]
 fn init_builds_a_belay_project_for_the_adapters_chosen() {
     let fixture = Fixture::new("init-adapters");
-    for adapter in ["claude-code", "codex", "opencode"] {
+    for adapter in ["claude-code", "codex", "opencode", "copilot", "kilo", "cline"] {
         let (_, stderr, code) =
             fixture.run(&["init", adapter, "--type", "application", "--no-crux", "--adapter", adapter]);
         assert_eq!(code, 0, "{adapter}: {stderr}");
@@ -1641,6 +1641,12 @@ fn init_builds_a_belay_project_for_the_adapters_chosen() {
     );
     assert!(!fixture.exists("codex/opencode.json"), "only the chosen adapter's files are written");
     assert!(!fixture.exists("codex/.adapters"));
+    assert!(fixture.exists("kilo/kilo.json"), "Kilo is told to hide the command skills of other tools");
+    let (_, stderr, code) =
+        fixture.run(&["init", "pair", "--type", "application", "--no-crux", "--adapter", "claude-code", "--adapter", "kilo"]);
+    assert_eq!(code, 0, "{stderr}");
+    let (stdout, stderr, code) = fixture.run_in("pair", &["build"]);
+    assert_eq!(code, 0, "{stdout}{stderr}");
 
     let (_, stderr, code) = fixture.run(&[
         "init",

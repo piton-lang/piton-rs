@@ -17,6 +17,10 @@ export type CommandSupport = "translated-skill" | "translated-skill-with-policy"
 /** How a tool represents an agent. */
 export type AgentFormat = "markdown-named" | "markdown-filename-identity" | "toml";
 
+/** How a rule names the files that it applies to. Antigravity uses `globs`,
+ * Copilot uses `applyTo` and Cline uses `paths`. */
+export type RuleFormat = "globs" | "apply-to" | "paths";
+
 /** How the value of a native option is checked before Belay writes it. */
 export type OptionRule =
   | { kind: "text" }
@@ -46,8 +50,13 @@ export interface Adapter {
   documentationChecked: string;
   /** Skill directories that the tool discovers and other adapters can write. */
   discoveredSkillRoots: string[];
-  /** True if the tool honours the command translations of other adapters. */
+  /** True if the tool honours the metadata of a command that another adapter
+   * translated into a skill. */
   honoursCommandTranslations: boolean;
+  /** True if the tool also honours the policy file that Codex reads. */
+  honoursCommandPolicy: boolean;
+  /** Configuration files whose skill permissions hide a skill from the tool. */
+  skillPermissionFiles: string[];
   /** True if the tool offers one copy of a skill that it finds two times. */
   offersOneCopy: boolean;
   /** False if the tool has no agent definition in a project. */
@@ -70,6 +79,10 @@ export interface Adapter {
    * reads no nested instruction file. Then a scoped instruction does not
    * need a nested file. */
   ruleRoot: string | null;
+  /** What follows the scope in the name of a rule file. */
+  ruleSuffix: string;
+  /** The metadata that ties a rule to its scope. */
+  ruleFormat: RuleFormat;
   /** The largest rule file that the tool reads, in bytes. */
   ruleByteLimit: number | null;
 }
@@ -101,6 +114,8 @@ const CLAUDE_CODE: Adapter = {
   documentationChecked: "2026-09-21",
   discoveredSkillRoots: [],
   honoursCommandTranslations: false,
+  honoursCommandPolicy: false,
+  skillPermissionFiles: [],
   offersOneCopy: false,
   supportsAgents: true,
   supportsCommands: true,
@@ -116,6 +131,8 @@ const CLAUDE_CODE: Adapter = {
   instructionOverride: null,
   loadsNestedInstructions: true,
   ruleRoot: null,
+  ruleSuffix: ".md",
+  ruleFormat: "globs",
   ruleByteLimit: null,
 };
 
@@ -136,6 +153,8 @@ const CODEX: Adapter = {
   documentationChecked: "2026-09-21",
   discoveredSkillRoots: [],
   honoursCommandTranslations: false,
+  honoursCommandPolicy: false,
+  skillPermissionFiles: [],
   offersOneCopy: false,
   supportsAgents: true,
   supportsCommands: true,
@@ -153,6 +172,8 @@ const CODEX: Adapter = {
   instructionOverride: "AGENTS.override.md",
   loadsNestedInstructions: true,
   ruleRoot: null,
+  ruleSuffix: ".md",
+  ruleFormat: "globs",
   ruleByteLimit: null,
 };
 
@@ -173,6 +194,8 @@ const OPENCODE: Adapter = {
   documentationChecked: "2026-09-21",
   discoveredSkillRoots: [".claude/skills", ".agents/skills"],
   honoursCommandTranslations: false,
+  honoursCommandPolicy: false,
+  skillPermissionFiles: ["opencode.json", "opencode.jsonc"],
   offersOneCopy: false,
   supportsAgents: true,
   supportsCommands: true,
@@ -192,6 +215,8 @@ const OPENCODE: Adapter = {
   instructionOverride: null,
   loadsNestedInstructions: false,
   ruleRoot: null,
+  ruleSuffix: ".md",
+  ruleFormat: "globs",
   ruleByteLimit: null,
 };
 
@@ -214,6 +239,8 @@ const MUSE: Adapter = {
   // In the order of priority of Muse. Muse skips a copy in a later directory.
   discoveredSkillRoots: [".agents/skills", ".claude/skills", ".codex/skills"],
   honoursCommandTranslations: true,
+  honoursCommandPolicy: true,
+  skillPermissionFiles: [],
   offersOneCopy: true,
   supportsAgents: false,
   supportsCommands: true,
@@ -226,6 +253,8 @@ const MUSE: Adapter = {
   instructionOverride: null,
   loadsNestedInstructions: true,
   ruleRoot: null,
+  ruleSuffix: ".md",
+  ruleFormat: "globs",
   ruleByteLimit: null,
 };
 
@@ -247,6 +276,8 @@ const ANTIGRAVITY: Adapter = {
   documentationChecked: "2026-12-21",
   discoveredSkillRoots: [".agents/skills"],
   honoursCommandTranslations: false,
+  honoursCommandPolicy: false,
+  skillPermissionFiles: [],
   offersOneCopy: true,
   supportsAgents: true,
   supportsCommands: false,
@@ -263,11 +294,221 @@ const ANTIGRAVITY: Adapter = {
   instructionOverride: null,
   loadsNestedInstructions: false,
   ruleRoot: ".agents/rules",
+  ruleSuffix: ".md",
+  ruleFormat: "globs",
   ruleByteLimit: 24_000,
 };
 
+/** What the adapters of the tools that read `.agents/skills` have in common.
+ * Such a tool honours the metadata of a command skill, but not the policy
+ * file of Codex. */
+// piton: SharedSkillsAdapter
+const SHARED_SKILLS = {
+  instructionFile: "AGENTS.md",
+  skillRoot: ".agents/skills",
+  commandRoot: ".agents/skills",
+  commandSupport: "translated-skill",
+  agentFormat: "markdown-named",
+  documentationChecked: "2026-12-22",
+  honoursCommandTranslations: true,
+  honoursCommandPolicy: false,
+  skillPermissionFiles: [],
+  offersOneCopy: false,
+  supportsAgents: true,
+  supportsCommands: true,
+  agentOptions: [
+    { name: "tools", rule: textOrList },
+    { name: "model", rule: text },
+  ],
+  skillOptions: [],
+  commandOptions: [],
+  descriptionRequired: ["skill", "command", "agent"],
+  descriptionRange: [1, 1024],
+  instructionByteLimit: null,
+  instructionOverride: null,
+  loadsNestedInstructions: true,
+  ruleRoot: null,
+  ruleSuffix: ".md",
+  ruleFormat: "globs",
+  ruleByteLimit: null,
+} satisfies Partial<Adapter>;
+
+/** GitHub Copilot CLI. It reads no nested AGENTS.md, so a scoped instruction
+ * becomes a path instruction. */
+// piton: CopilotAdapter
+const COPILOT: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "copilot",
+  exportName: "CopilotAdapter",
+  root: ".github",
+  referenceRoot: ".github/reference",
+  agentRoot: ".github/agents",
+  discoveredSkillRoots: [".github/skills", ".agents/skills", ".claude/skills"],
+  offersOneCopy: true,
+  loadsNestedInstructions: false,
+  ruleRoot: ".github/instructions",
+  ruleSuffix: ".instructions.md",
+  ruleFormat: "apply-to",
+};
+
+/** Grok Build. */
+// piton: GrokAdapter
+const GROK: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "grok",
+  exportName: "GrokAdapter",
+  root: ".grok",
+  referenceRoot: ".grok/reference",
+  agentRoot: ".grok/agents",
+  discoveredSkillRoots: [".grok/skills", ".agents/skills", ".claude/skills", ".cursor/skills"],
+  offersOneCopy: true,
+};
+
+/** Pi. It has no agent definition in a project. */
+// piton: PiAdapter
+const PI: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "pi",
+  exportName: "PiAdapter",
+  root: ".pi",
+  referenceRoot: ".pi/reference",
+  agentRoot: ".pi/agents",
+  discoveredSkillRoots: [".pi/skills", ".agents/skills"],
+  offersOneCopy: true,
+  supportsAgents: false,
+  agentOptions: [],
+};
+
+/** Factory Droid. Its agents are droids. */
+// piton: DroidAdapter
+const DROID: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "droid",
+  exportName: "DroidAdapter",
+  root: ".factory",
+  referenceRoot: ".factory/reference",
+  agentRoot: ".factory/droids",
+  discoveredSkillRoots: [".factory/skills", ".agents/skills", ".agent/skills"],
+};
+
+/** Qwen Code. */
+// piton: QwenAdapter
+const QWEN: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "qwen",
+  exportName: "QwenAdapter",
+  root: ".qwen",
+  referenceRoot: ".qwen/reference",
+  agentRoot: ".qwen/agents",
+  discoveredSkillRoots: [".qwen/skills", ".agents/skills"],
+  offersOneCopy: true,
+};
+
+/** Kilo Code, a fork of OpenCode. Commands are native, and a skill permission
+ * hides the command skills of other adapters. */
+// piton: KiloAdapter
+const KILO: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "kilo",
+  exportName: "KiloAdapter",
+  root: ".kilo",
+  referenceRoot: ".kilo/reference",
+  agentRoot: ".kilo/agents",
+  commandRoot: ".kilo/commands",
+  commandSupport: "native",
+  agentFormat: "markdown-filename-identity",
+  discoveredSkillRoots: [".kilo/skills", ".kilocode/skills", ".agents/skills", ".claude/skills"],
+  honoursCommandTranslations: false,
+  skillPermissionFiles: ["kilo.json", "kilo.jsonc"],
+  agentOptions: OPENCODE.agentOptions,
+  commandOptions: OPENCODE.commandOptions,
+  descriptionRequired: ["skill", "agent"],
+};
+
+/** Kimi Code. */
+// piton: KimiAdapter
+const KIMI: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "kimi",
+  exportName: "KimiAdapter",
+  root: ".kimi-code",
+  referenceRoot: ".kimi-code/reference",
+  agentRoot: ".kimi-code/agents",
+  discoveredSkillRoots: [".kimi-code/skills", ".agents/skills"],
+  agentOptions: [{ name: "tools", rule: textOrList }],
+};
+
+/** Kiro. The model can select each skill, so it gets no commands. */
+// piton: KiroAdapter
+const KIRO: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "kiro",
+  exportName: "KiroAdapter",
+  root: ".kiro",
+  referenceRoot: ".kiro/reference",
+  agentRoot: ".kiro/agents",
+  discoveredSkillRoots: [".kiro/skills", ".agents/skills"],
+  honoursCommandTranslations: false,
+  supportsCommands: false,
+};
+
+/** Amp. It has no commands and no agent definition in a project. */
+// piton: AmpAdapter
+const AMP: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "amp",
+  exportName: "AmpAdapter",
+  root: ".amp",
+  referenceRoot: ".amp/reference",
+  agentRoot: ".amp/agents",
+  discoveredSkillRoots: [".agents/skills", ".claude/skills"],
+  honoursCommandTranslations: false,
+  supportsAgents: false,
+  supportsCommands: false,
+  agentOptions: [],
+};
+
+/** Goose. The model can select each skill, so it gets no commands. */
+// piton: GooseAdapter
+const GOOSE: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "goose",
+  exportName: "GooseAdapter",
+  root: ".goose",
+  referenceRoot: ".goose/reference",
+  agentRoot: ".goose/agents",
+  discoveredSkillRoots: [".goose/skills", ".agents/skills", ".claude/skills"],
+  honoursCommandTranslations: false,
+  supportsCommands: false,
+  agentOptions: [{ name: "model", rule: text }],
+};
+
+/** Cline. Commands are native workflows. It reads AGENTS.md only at the root,
+ * so a scoped instruction becomes a path rule. */
+// piton: ClineAdapter
+const CLINE: Adapter = {
+  ...SHARED_SKILLS,
+  targetId: "cline",
+  exportName: "ClineAdapter",
+  root: ".cline",
+  referenceRoot: ".cline/reference",
+  agentRoot: ".cline/agents",
+  commandRoot: ".cline/workflows",
+  commandSupport: "native",
+  discoveredSkillRoots: [".cline/skills", ".agents/skills", ".claude/skills"],
+  honoursCommandTranslations: false,
+  supportsAgents: false,
+  agentOptions: [],
+  descriptionRequired: ["skill"],
+  loadsNestedInstructions: false,
+  ruleRoot: ".cline/rules",
+  ruleFormat: "paths",
+};
+
 /** Every adapter, in the order that diagnostics list them. */
-export const ADAPTERS: Adapter[] = [CLAUDE_CODE, CODEX, OPENCODE, MUSE, ANTIGRAVITY];
+export const ADAPTERS: Adapter[] = [
+  CLAUDE_CODE, CODEX, OPENCODE, MUSE, ANTIGRAVITY, COPILOT, GROK, PI, DROID, QWEN, KILO, KIMI, KIRO, AMP, GOOSE, CLINE,
+];
 
 /** The adapter with this target id, if one exists. */
 export function adapterFor(target: string): Adapter | null {
@@ -300,6 +541,8 @@ export interface Target {
   supportsAgents: boolean;
   /** The directory of glob rules that hold scoped instructions, or null. */
   ruleRoot: string | null;
+  /** What follows the scope in the name of a rule file. */
+  ruleSuffix: string;
   /** The largest rule file that the tool reads, in bytes. */
   ruleByteLimit: number | null;
 }
@@ -328,6 +571,7 @@ export function builtinTarget(base: Adapter): Target {
     supportsCommands: base.supportsCommands,
     supportsAgents: base.supportsAgents,
     ruleRoot: base.ruleRoot,
+    ruleSuffix: base.ruleSuffix,
     ruleByteLimit: base.ruleByteLimit,
   };
 }
@@ -401,9 +645,10 @@ export function targetFromAnchor(base: Adapter, anchorName: string, properties: 
   }
   const agentSupport = textAt("agent", "support");
   if (agentSupport !== null) target.supportsAgents = agentSupport !== "unsupported";
-  // The rule output names its directory before `/<scope>.md`.
-  const rule = /(\S+)\/<scope>\.md/.exec(textAt("instruction", "scopedRule", "output") ?? "");
-  if (rule !== null) target.ruleRoot = rule[1];
+  // The rule output names its directory before `/<scope>`, and its suffix
+  // after it.
+  const rule = /(\S+)\/<scope>(\S*\.md)/.exec(textAt("instruction", "scopedRule", "output") ?? "");
+  if (rule !== null) [, target.ruleRoot, target.ruleSuffix] = rule;
   const ruleLimit = byteCount(lookup(properties, ["instruction", "ruleByteLimit"]));
   if (ruleLimit !== null) target.ruleByteLimit = ruleLimit;
   if (target.agentOutput.endsWith(".toml")) {
@@ -442,15 +687,29 @@ export function skillPath(target: Target, name: string): string {
   return target.skillOutput.replaceAll("<name>", name);
 }
 
-/** The glob rule that holds the scoped instructions of `scope` for a
- * target with a rule root, or null. Each hyphen of the scope is doubled and
+/** The rule that holds the scoped instructions of `scope` for a target with a
+ * rule root, or null. Each hyphen of the scope is doubled and
  * each slash becomes one hyphen, so `a/b` and `a-b` get different rules. */
-// piton: AntigravityAdapter.instruction.scopedRule
+// piton: Adapter.scopedRules
 export function rulePath(target: Target, scope: string): string | null {
   const root = target.ruleRoot;
   if (root === null || scope === "") return null;
   const name = scope.replace(/\/+$/, "").replaceAll("-", "--").replaceAll("/", "-");
-  return `${root}/${name}.md`;
+  return `${root}/${name}${target.ruleSuffix}`;
+}
+
+/** The metadata that makes a rule apply to the files of its scope. */
+// piton: Adapter.scopedRules
+export function ruleMetadata(target: Target, scope: string): Record<string, string | string[]> {
+  const files = `${scope}/**`;
+  switch (target.base.ruleFormat) {
+    case "globs":
+      return { trigger: "glob", globs: files };
+    case "apply-to":
+      return { applyTo: files };
+    case "paths":
+      return { paths: [files] };
+  }
 }
 
 /** True if the tool reads a scoped instruction only when a configuration

@@ -354,6 +354,15 @@ pub struct Loaded {
     pub damaged: usize,
 }
 
+/// True when the provider of a manifest can read the signed reasoning of an
+/// earlier one. Each Anthropic service reads that of the others.
+// piton: ChatProviders.inference
+pub fn reads_reasoning_of(now: &Value, before: &Value) -> bool {
+    let same = |key: &str| now.get(key) == before.get(key);
+    let anthropic = now.get("provider_kind").and_then(Value::as_str) == Some("anthropic");
+    same("provider_kind") && (anthropic || same("provider"))
+}
+
 pub fn load(path: &Path) -> Result<Loaded, String> {
     read(path, false)
 }
@@ -404,7 +413,14 @@ fn read(path: &Path, brief: bool) -> Result<Loaded, String> {
                 }
                 loaded.conversation = snapshot;
             }
-            Ok(Entry::Manifest { manifest, .. }) => loaded.manifest = Some(manifest),
+            Ok(Entry::Manifest { manifest, .. }) => {
+                // The file keeps the reasoning that a change of the model took
+                // out of the conversation.
+                if loaded.manifest.as_ref().is_some_and(|before| !reads_reasoning_of(&manifest, before)) {
+                    loaded.conversation.strip_reasoning(true);
+                }
+                loaded.manifest = Some(manifest);
+            }
             Ok(Entry::Event { kind, detail, .. }) => {
                 if kind == "model" {
                     if let Some(model) = detail.as_str() {
@@ -725,5 +741,29 @@ mod tests {
         Writer::append(&path, Vec::new()).unwrap().write(&message("Third.")).unwrap();
         assert_eq!(summary(&path).unwrap().messages, 3);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // piton: ChatProviders.inference
+    #[test]
+    fn signed_reasoning_stays_with_the_provider_that_can_read_it() {
+        let of = |provider: &str, kind: &str| serde_json::json!({"provider": provider, "provider_kind": kind});
+        assert!(reads_reasoning_of(&of("bedrock", "anthropic"), &of("anthropic", "anthropic")));
+        assert!(!reads_reasoning_of(&of("xai", "xai"), &of("openai", "openai")));
+        let path = std::env::temp_dir().join(format!("piton-chat-reasoning-{}.jsonl", std::process::id()));
+        let signed = |s: &str| Entry::Message {
+            message: Message { role: Role::Assistant, content: vec![Block::Thinking { text: s.into(), signature: Some(s.into()) }, Block::Text { text: s.into() }] },
+        };
+        let entries = [
+            Entry::Header { id: "x".into(), root: "/".into(), created: String::new(), model: String::new(), version: String::new() },
+            Entry::Manifest { at: String::new(), manifest: of("openai", "openai") },
+            signed("old"),
+            Entry::Manifest { at: String::new(), manifest: of("xai", "xai") },
+            signed("new"),
+        ];
+        std::fs::write(&path, entries.iter().map(|e| serde_json::to_string(e).unwrap() + "\n").collect::<String>()).unwrap();
+        let loaded = load(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        let blocks: Vec<usize> = loaded.conversation.messages.iter().map(|m| m.content.len()).collect();
+        assert_eq!(blocks, [1, 2], "the old provider's reasoning is gone, the new one's stays");
     }
 }

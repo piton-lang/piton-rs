@@ -13,7 +13,7 @@ export piton-plugin TestPlugin:
         specification, the code, or both.
 
     capabilities:
-        process: [claude, codex, opencode, muse]
+        process: [claude, codex, opencode, muse, agy, copilot, grok, pi, droid, qwen, kilo, kiro-cli, goose, cline]
         temporaryFiles: true
         interactive: true
 
@@ -37,7 +37,7 @@ export piton-plugin TestPlugin:
 
                 agent:
                     help: Which tool judges the tests
-                    choices: [claude, codex, opencode, muse]
+                    choices: [claude, codex, opencode, muse, copilot, grok, pi, droid, qwen, kilo]
 
                 model:
                     help:

@@ -1,0 +1,30 @@
+from ./Adapter import Adapter
+
+// The part that the adapters of tools that read .agents/skills have in common.
+export abstract anchor SharedSkillsAdapter extends Adapter:
+    instructionFile: AGENTS.md
+    documentationChecked: 2026-12-22
+
+    discovery:: string
+
+    skill:
+        output: .agents/skills/<name>/SKILL.md
+        format: Markdown with YAML frontmatter
+        metadata:
+            name: Normalized construct name
+            description: Description followed by Use when and useWhen
+        body: Prompt followed by serialized additional content
+        rules:
+            - Always write a description; the tool finds a skill by it.
+
+    command:
+        support: translated to a manually invoked skill
+        output: .agents/skills/x-<name>/SKILL.md
+        metadata:
+            name: x- followed by the normalized construct name
+            description: Command description
+            disable-model-invocation: true
+        body: Command prompt followed by serialized additional content
+        activation:
+            The tool honours disable-model-invocation, so only the user starts
+            the command. It does not read the policy file of Codex.

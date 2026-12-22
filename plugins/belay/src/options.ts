@@ -82,8 +82,8 @@ export function loadOptions(source: Source): Options {
   return options;
 }
 
-/** Trees that are deployed apart cannot share a skill directory. Codex,
- * Muse and Antigravity all write their skills in .agents/skills. */
+/** Trees that are deployed apart cannot share a skill directory. Most
+ * adapters write their skills in .agents/skills. */
 // piton: Adapter.multipleAdapters
 function separateTrees(options: Options): void {
   if (options.crossDiscovery !== "separate") return;

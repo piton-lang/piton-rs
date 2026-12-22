@@ -70,7 +70,11 @@ function fixRequest(project: Project, against: string): string {
 /** An agent writes these directories for itself. They are not part of the
  * code of the project. */
 // piton: TestReading.code
-const GENERATED = [".claude", ".codex", ".agents", ".opencode", ".muse", ".piton"];
+const GENERATED = [
+  ".claude", ".codex", ".agents", ".opencode", ".muse", ".github/agents", ".github/instructions",
+  ".github/reference", ".grok", ".pi", ".factory", ".qwen", ".kilo",
+  ".kimi-code", ".kiro", ".amp", ".goose", ".cline", ".piton",
+];
 
 /** The statements of a test as text: one statement as it is, or a list
  * with one statement on each line. */
@@ -177,10 +181,10 @@ export interface Launcher {
   program: string;
   /** The options that select the model, empty for the tool's default. */
   modelOptions: string[];
-  /** The prompt as text. Codex and Muse take it as an argument, so it is
-   * the short prompt that points to the reference. */
+  /** The prompt as text. A tool without a prompt file takes it as an
+   * argument, so it is the short prompt that points to the reference. */
   fluency: string;
-  /** The file that holds the full prompt. Claude and OpenCode read it. */
+  /** The file that holds the full prompt, for a tool that reads one. */
   promptFile: string | null;
 }
 
@@ -240,6 +244,76 @@ export function launch(launcher: Launcher, request: string): { args: string[]; e
       return {
         args: ["exec", "-c", `run.developer_prompt=${JSON.stringify(launcher.fluency)}`, ...launcher.modelOptions, request],
         env: {},
+      };
+    case "copilot":
+      // Copilot has no option that adds instructions, so the prompt comes
+      // before the request. A denial wins over the general permission.
+      return {
+        args: [
+          "-p",
+          `${launcher.fluency}\n\n${request}`,
+          "-s",
+          "--allow-all-tools",
+          "--deny-tool=write",
+          "--deny-tool=shell",
+          "--available-tools=view",
+          "--available-tools=grep",
+          "--available-tools=glob",
+          ...launcher.modelOptions,
+        ],
+        env: {},
+      };
+    case "grok":
+      return {
+        args: ["-p", request, "--rules", launcher.fluency, "--tools", "read_file,grep,list_dir", "--deny", "MCPTool", ...launcher.modelOptions],
+        env: {},
+      };
+    case "pi":
+      return {
+        args: ["-p", "--append-system-prompt", launcher.promptFile ?? "", "--tools", "read,grep,find,ls", "--no-mcp", ...launcher.modelOptions, request],
+        env: {},
+      };
+    case "droid":
+      return {
+        args: [
+          "exec",
+          "--append-system-prompt-file",
+          launcher.promptFile ?? "",
+          "--only-tools",
+          "Read,Grep,Glob,LS",
+          ...launcher.modelOptions,
+          request,
+        ],
+        env: {},
+      };
+    case "qwen":
+      // The list of excluded tools takes each word after it, so it is last.
+      return {
+        args: [
+          request,
+          "--append-system-prompt",
+          launcher.fluency,
+          ...launcher.modelOptions,
+          // An empty name allows no MCP server.
+          "--allowed-mcp-server-names",
+          "",
+          "--exclude-tools",
+          "edit",
+          "write_file",
+          "notebook_edit",
+          "run_shell_command",
+        ],
+        env: {},
+      };
+    case "kilo":
+      return {
+        args: ["run", ...launcher.modelOptions, request],
+        env: {
+          KILO_CONFIG_CONTENT: JSON.stringify({
+            instructions: [launcher.promptFile],
+            permission: { edit: "deny", bash: "deny" },
+          }),
+        },
       };
     default:
       throw new Error(`no launcher for \`${launcher.agent}\``);

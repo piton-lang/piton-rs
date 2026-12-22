@@ -373,7 +373,7 @@ enum Kind {
 }
 
 /// The segments of a serialized body. It reads the forms of the Anthropic
-/// and the OpenAI protocols, and the generic form.
+/// and both OpenAI protocols, and the generic form.
 fn segments(body: &Value) -> Vec<Segment> {
     let mut out = Vec::new();
     match body.get("system") {
@@ -390,7 +390,7 @@ fn segments(body: &Value) -> Vec<Segment> {
     fn calls(value: &Value, tools: &mut BTreeMap<String, String>) {
         match value {
             Value::Object(map) => {
-                if let (Some(Value::String(id)), Some(name)) = (map.get("id"), map.get("name").or_else(|| map.get("function").and_then(|f| f.get("name")))) {
+                if let (Some(Value::String(id)), Some(name)) = (map.get("call_id").or_else(|| map.get("id")), map.get("name").or_else(|| map.get("function").and_then(|f| f.get("name")))) {
                     if let Some(name) = name.as_str() {
                         tools.insert(id.clone(), name.to_string());
                     }
@@ -401,10 +401,15 @@ fn segments(body: &Value) -> Vec<Segment> {
             _ => {}
         }
     }
-    let messages = body.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+    let messages = body.get("messages").or_else(|| body.get("input")).and_then(Value::as_array).cloned().unwrap_or_default();
     calls(&Value::Array(messages.clone()), &mut tools);
     for (index, message) in messages.iter().enumerate() {
-        let role = message.get("role").and_then(Value::as_str).unwrap_or("");
+        // The Responses API has items without a role.
+        let role = message.get("role").and_then(Value::as_str).unwrap_or_else(|| match message.get("type").and_then(Value::as_str) {
+            Some("function_call_output") => "tool",
+            Some("function_call" | "reasoning") => "assistant",
+            _ => "",
+        });
         let classify = |text: &str| {
             if is_guidance(text) {
                 Kind::TaskGuidance
@@ -421,7 +426,7 @@ fn segments(body: &Value) -> Vec<Segment> {
             "system" => push(&mut out, Kind::System, message, None),
             "assistant" => push(&mut out, Kind::Assistant, message, None),
             "tool" => {
-                let tool = message.get("tool_call_id").and_then(Value::as_str).and_then(|id| tools.get(id).cloned());
+                let tool = message.get("tool_call_id").or_else(|| message.get("call_id")).and_then(Value::as_str).and_then(|id| tools.get(id).cloned());
                 push(&mut out, Kind::ToolResult, message, tool);
             }
             _ => match message.get("content") {
@@ -814,5 +819,20 @@ mod tests {
         let body = serde_json::json!({"system": format!("before {text} after")});
         let segments = segments(&body);
         assert!(segments[0].json.contains(&escaped(text)));
+    }
+
+    #[test]
+    fn the_items_of_the_responses_api_have_their_kinds() {
+        let body = serde_json::json!({"input": [
+            {"role": "system", "content": "S"},
+            {"role": "user", "content": "hi"},
+            {"type": "reasoning", "encrypted_content": "x"},
+            {"type": "function_call", "call_id": "c1", "name": "read", "arguments": "{}"},
+            {"type": "function_call_output", "call_id": "c1", "output": "ok"},
+        ]});
+        let segments = segments(&body);
+        let kinds: Vec<Kind> = segments.iter().map(|s| s.kind).collect();
+        assert_eq!(kinds, [Kind::System, Kind::User, Kind::Assistant, Kind::Assistant, Kind::ToolResult]);
+        assert_eq!(segments[4].tool.as_deref(), Some("read"));
     }
 }

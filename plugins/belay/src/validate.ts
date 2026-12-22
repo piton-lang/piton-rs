@@ -238,12 +238,13 @@ function descriptions(source: Source, options: Options, draft: Draft): void {
   }
 }
 
-/** The skill permissions of OpenCode, from `opencode.json` or
- * `opencode.jsonc`, in order: each name pattern with `allow`, `ask` or
- * `deny`. One action for each skill is the pattern `*`. */
+/** The skill permissions of a tool, from the first of its configuration
+ * files, in order: each name pattern with `allow`, `ask` or `deny`. One
+ * action for each skill is the pattern `*`. */
 // piton: OpenCodeAdapter.skill.discoveredCommands
-function opencodeSkillPermissions(source: Source): [string, string][] {
-  for (const name of ["opencode.json", "opencode.jsonc"]) {
+// piton: KiloAdapter.discoveredCommands
+function skillPermissions(source: Source, target: Target): [string, string][] {
+  for (const name of target.base.skillPermissionFiles) {
     const text = source.readText(join(source.project.root, name));
     if (text === null) continue;
     // Belay drops the line comments of JSONC. It reads the rest as JSON, and
@@ -273,7 +274,7 @@ function opencodeSkillPermissions(source: Source): [string, string][] {
   return [];
 }
 
-/** Gives true if OpenCode hides the skill `name`. The last pattern that
+/** Gives true if the permissions hide the skill `name`. The last pattern that
  * matches the name decides. */
 function denied(permissions: [string, string][], name: string): boolean {
   for (let i = permissions.length - 1; i >= 0; i -= 1) {
@@ -283,13 +284,14 @@ function denied(permissions: [string, string][], name: string): boolean {
   return false;
 }
 
-/** Separate files do not isolate the targets: OpenCode and Muse also
- * discover the skill directories of other adapters. */
+/** Separate files do not isolate the targets: most tools also discover the
+ * skill directories of other adapters. */
 // piton: Adapter.multipleAdapters.discoveredCommands
 function crossDiscovery(source: Source, options: Options, draft: Draft): void {
   const configSite = options.crossDiscoverySite;
-  const permissions = opencodeSkillPermissions(source);
   for (const discoverer of options.targets.filter((t) => t.base.discoveredSkillRoots.length > 0)) {
+    const permissions = skillPermissions(source, discoverer);
+    const [permissionFile] = discoverer.base.skillPermissionFiles;
     const foreign = draft.files
       .filter((file) => file.target !== discoverer.id)
       .filter((file) => file.kind === "skill" || file.kind === "command")
@@ -310,8 +312,8 @@ function crossDiscovery(source: Source, options: Options, draft: Draft): void {
             configSite,
             {
               help:
-                (discoverer.id === "opencode"
-                  ? 'hide the command skills from OpenCode with `"permission": {"skill": {"x-*": "deny"}}` in opencode.json; or set'
+                (permissionFile !== undefined
+                  ? `hide the command skills from ${discoverer.id === "opencode" ? "OpenCode" : discoverer.id} with \`"permission": {"skill": {"x-*": "deny"}}\` in ${permissionFile}; or set`
                   : `${discoverer.anchorName} cannot hide a skill; set`) +
                 " `crossDiscovery: separate` in the belay-config if each tool gets only its own tree, or `crossDiscovery: allow` to accept the change",
             },
@@ -341,7 +343,11 @@ function crossDiscovery(source: Source, options: Options, draft: Draft): void {
           `${discoverer.anchorName} discovers the skill \`${name}\` in ${listed.join(" and ")}, so it offers it more than once`,
           configSite,
           {
-            help: "nothing in the project stops OpenCode reading both; set OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 where it runs, set `crossDiscovery: separate` if the trees are deployed apart, or enable fewer adapters",
+            help:
+              (discoverer.id === "opencode"
+                ? "nothing in the project stops OpenCode reading both; set OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 where it runs, set"
+                : `nothing in the project stops ${discoverer.id} reading both; set`) +
+              " `crossDiscovery: separate` if the trees are deployed apart, or enable fewer adapters",
           },
         ),
       );
