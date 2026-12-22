@@ -40,7 +40,9 @@ export cli-command TestCommand:
             holding tests. Every test in the project when none are given.
 
     namedArguments:
-        agent: Which tool judges the tests [ claude | codex | opencode | muse ]
+        agent:
+            Which tool judges the tests [ claude | codex | opencode | muse |
+            copilot | grok | pi | droid | qwen | kilo ]
         model:
             The model that judges the tests, `-m` for short, given to the tool
             as `piton agent --model` gives it; given with no model, it lists the

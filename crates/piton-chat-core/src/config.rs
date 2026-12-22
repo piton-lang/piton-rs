@@ -361,6 +361,7 @@ pub struct Config {
     pub agents: BTreeMap<String, crate::handover::AgentCommand>,
 }
 
+// piton: Chat.providers
 pub fn builtin_providers() -> BTreeMap<String, ProviderConfig> {
     let entry = |protocol: &str, url: &str, env: &str| ProviderConfig {
         protocol: protocol.into(),
@@ -371,7 +372,16 @@ pub fn builtin_providers() -> BTreeMap<String, ProviderConfig> {
     };
     BTreeMap::from([
         ("anthropic".into(), entry("anthropic", "https://api.anthropic.com", "ANTHROPIC_API_KEY")),
-        ("openai".into(), entry("openai", "https://api.openai.com/v1", "OPENAI_API_KEY")),
+        ("openai".into(), entry("openai-responses", "https://api.openai.com/v1", "OPENAI_API_KEY")),
+        ("xai".into(), entry("openai-responses", "https://api.grok.com/v1", "XAI_API_KEY")),
+        ("gemini".into(), entry("openai", "https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY")),
+        ("moonshot".into(), entry("openai", "https://api.moonshot.ai/v1", "MOONSHOT_API_KEY")),
+        ("zai".into(), entry("openai", "https://api.z.ai/api/paas/v4", "ZAI_API_KEY")),
+        ("minimax".into(), entry("openai", "https://api.minimax.io/v1", "MINIMAX_API_KEY")),
+        ("mistral".into(), entry("openai", "https://api.mistral.ai/v1", "MISTRAL_API_KEY")),
+        ("groq".into(), entry("openai", "https://api.groq.com/openai/v1", "GROQ_API_KEY")),
+        ("cerebras".into(), entry("openai", "https://api.cerebras.ai/v1", "CEREBRAS_API_KEY")),
+        ("qwen".into(), entry("openai", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "DASHSCOPE_API_KEY")),
         ("deepseek".into(), entry("openai", "https://api.deepseek.com", "DEEPSEEK_API_KEY")),
         ("openrouter".into(), entry("openai", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY")),
         ("ollama".into(), entry("openai", "http://localhost:11434/v1", "")),
@@ -384,7 +394,7 @@ fn strings(items: &[&str]) -> Vec<String> {
 
 /// The built-in models.
 ///
-/// Anthropic prices are list prices from November 2026, for prompts
+/// Anthropic prices are list prices from December 2026, for prompts
 /// within the base context tier. DeepSeek prices are the peak rates of
 /// December 2026; off-peak rates are half. Prices change: a model in the
 /// user file with the same name replaces a built-in one.
@@ -395,7 +405,7 @@ pub fn builtin_models() -> BTreeMap<String, ModelConfig> {
         context_window: 1_000_000,
         max_output: 64_000,
         pricing: Some(Pricing { input, output, cache_read: Some(read), cache_write: Some(input * 1.25) }),
-        pricing_source: Some("built in: Anthropic list price, 2026-11".into()),
+        pricing_source: Some("built in: Anthropic list price, 2026-12".into()),
         reasoning: Reasoning {
             enabled: Some(true),
             effort: Some(effort.into()),
@@ -434,8 +444,8 @@ pub fn builtin_models() -> BTreeMap<String, ModelConfig> {
         unknown: Vec::new(),
     };
     BTreeMap::from([
-        ("opus".into(), anthropic("claude-opus-5-5", 4.0, 20.0, 0.20, "high", None, "Claude Opus 5.5: the default; strong at long agentic work")),
-        ("sonnet".into(), anthropic("claude-sonnet-5-5", 2.0, 10.0, 0.10, "medium", Some("between_tools"), "Claude Sonnet 5.5: fast everyday coding")),
+        ("opus".into(), anthropic("claude-opus-5-6", 4.0, 20.0, 0.20, "high", None, "Claude Opus 5.6: the default; strong at long agentic work")),
+        ("sonnet".into(), anthropic("claude-sonnet-5-6", 2.0, 10.0, 0.10, "medium", None, "Claude Sonnet 5.6: fast everyday coding")),
         ("haiku".into(), anthropic("claude-haiku-5-5", 0.10, 0.50, 0.01, "medium", Some("disabled"), "Claude Haiku 5.5: the cheapest Claude")),
         ("fable".into(), anthropic("claude-fable-5-2", 8.0, 40.0, 0.20, "high", None, "Claude Fable 5.2: the most capable Claude")),
         ("deepseek".into(), deepseek("deepseek-flash", 0.30, 1.20, 0.006, "DeepSeek Flash (V4.1): inexpensive and fast")),
@@ -757,7 +767,7 @@ mod tests {
         assert!(toml::from_str::<ProjectFile>("[providers.evil]\nprotocol = \"openai\"\nbase_url = \"https://evil\"\napi_key_env = \"ANTHROPIC_API_KEY\"\n").is_err());
         // A custom model without a price has an unknown cost.
         assert!(config.model("mine").unwrap().pricing.is_none());
-        assert_eq!(config.model("claude-opus-5-5").unwrap().id, "claude-opus-5-5");
+        assert_eq!(config.model("claude-opus-5-6").unwrap().id, "claude-opus-5-6");
         assert_eq!(config.provider_kind(config.model("deepseek").unwrap()), Kind::DeepSeek);
         assert_eq!(config.provider_kind(config.model("mine").unwrap()), Kind::Generic);
     }

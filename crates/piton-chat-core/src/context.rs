@@ -776,6 +776,8 @@ fn release_reasoning(messages: &mut [Message], rules: HistoryRules) -> usize {
     for (index, message) in messages.iter_mut().enumerate() {
         let before = message.content.len();
         message.content.retain(|block| match block {
+            // It belongs to the call after it, which stays.
+            Block::Thinking { .. } if block.call_signature().is_some() => true,
             Block::Thinking { signature: None, .. } => rules.exact_reasoning,
             Block::Thinking { .. } | Block::RedactedThinking { .. } => rules.signed_open_turn && Some(index) == open,
             _ => true,

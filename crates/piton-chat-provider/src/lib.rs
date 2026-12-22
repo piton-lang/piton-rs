@@ -6,6 +6,7 @@ pub mod anthropic;
 pub mod config;
 pub mod credentials;
 pub mod openai;
+pub mod responses;
 pub mod sse;
 
 use std::future::Future;
@@ -57,6 +58,28 @@ pub enum Block {
 pub struct Message {
     pub role: Role,
     pub content: Vec<Block>,
+}
+
+/// The mark that a thinking block has when its signature belongs to the tool
+/// call after it.
+const CALL_SIGNATURE: &str = "call-signature:";
+
+impl Block {
+    /// The thought signature of the tool call after this block, as Gemini
+    /// gives it.
+    pub(crate) fn of_call(signature: &str) -> String {
+        format!("{CALL_SIGNATURE}{signature}")
+    }
+
+    /// The signature of the call after this block. It stays in the history
+    /// while the call stays.
+    // piton: ContextRenewal.protocols
+    pub fn call_signature(&self) -> Option<&str> {
+        match self {
+            Block::Thinking { signature: Some(signature), .. } => signature.strip_prefix(CALL_SIGNATURE),
+            _ => None,
+        }
+    }
 }
 
 impl Message {
@@ -288,6 +311,7 @@ pub fn history_rules(protocol: &str) -> HistoryRules {
     match protocol {
         "anthropic" => HistoryRules { exact_reasoning: false, signed_open_turn: true, edit_open_calls: false },
         "openai" => HistoryRules { exact_reasoning: true, signed_open_turn: false, edit_open_calls: true },
+        "openai-responses" => HistoryRules { exact_reasoning: false, signed_open_turn: true, edit_open_calls: false },
         _ => HistoryRules { exact_reasoning: true, signed_open_turn: true, edit_open_calls: false },
     }
 }
@@ -387,6 +411,69 @@ impl Assembler {
     }
 }
 
+/// A POST of a JSON body, with a bearer key and the headers of the user.
+pub(crate) fn post(client: &reqwest::Client, url: &str, key: Option<&str>, headers: &[(String, String)], body: &Value) -> reqwest::RequestBuilder {
+    let mut builder = client.post(url).header("content-type", "application/json").json(body);
+    if let Some(key) = key {
+        builder = builder.bearer_auth(key);
+    }
+    for (name, value) in headers {
+        builder = builder.header(name.as_str(), value.as_str());
+    }
+    builder
+}
+
+/// Reads the events of one protocol into a response.
+pub(crate) trait Decode {
+    fn event(&mut self, data: &str, on_event: &mut (dyn FnMut(Event) + Send)) -> Result<(), ProviderError>;
+    /// True when no more events count.
+    fn done(&self) -> bool;
+    /// True when the stream can end here.
+    fn complete(&self) -> bool;
+    fn partial(&self) -> (Message, Usage);
+    fn response(self) -> Response;
+}
+
+/// Reads a streamed response to its end.
+pub(crate) async fn stream<D: Decode + Send>(
+    response: reqwest::Response,
+    mut decoder: D,
+    cancel: &Cancel,
+    on_event: &mut (dyn FnMut(Event) + Send),
+) -> Result<Response, ProviderError> {
+    use futures::StreamExt;
+    let mut parser = sse::Parser::default();
+    let mut bytes = response.bytes_stream();
+    while !decoder.done() {
+        let chunk = tokio::select! {
+            chunk = bytes.next() => chunk,
+            _ = cancel.cancelled() => {
+                let (partial, usage) = decoder.partial();
+                return Err(ProviderError::Cancelled { partial, usage });
+            }
+        };
+        let events = match chunk {
+            Some(Ok(chunk)) => parser.push(&chunk),
+            Some(Err(error)) => return Err(ProviderError::Network(error.to_string()).with_usage(&decoder.partial().1)),
+            None => {
+                if let Some(event) = parser.finish() {
+                    decoder.event(&event.data, on_event).map_err(|e| e.with_usage(&decoder.partial().1))?;
+                }
+                break;
+            }
+        };
+        for event in events {
+            if let Err(error) = decoder.event(&event.data, on_event) {
+                return Err(error.with_usage(&decoder.partial().1));
+            }
+        }
+    }
+    if !decoder.complete() {
+        return Err(ProviderError::Network("the stream ended before the message was complete".into()).with_usage(&decoder.partial().1));
+    }
+    Ok(decoder.response())
+}
+
 /// The text of an error body: the `error.message` of a JSON body, else the
 /// first part of the text.
 pub(crate) fn error_text(body: &str) -> String {
@@ -465,6 +552,7 @@ pub fn serialize(protocol: &str, request: &Request) -> Value {
     match protocol {
         "anthropic" => anthropic::body(request),
         "openai" => openai::body(request),
+        "openai-responses" => responses::body(request),
         _ => serde_json::json!({
             "model": request.model,
             "system": request.system,

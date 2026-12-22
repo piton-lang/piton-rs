@@ -1,0 +1,22 @@
+from ./SharedSkills import SharedSkillsAdapter
+
+// Checked 2026-12-22 against Pi 1.11.0: its help and its skill discovery.
+export anchor PiAdapter extends SharedSkillsAdapter:
+    description: Compile Belay constructs into Pi artifacts.
+    targetId: pi
+    referenceRoot: .pi/reference
+
+    instruction:
+        output: AGENTS.md at the scope selected by InstructionMapping
+        format: Markdown
+        loading:
+            Pi reads AGENTS.md in the working directory and its parents at
+            startup.
+
+    discovery:
+        Pi discovers .pi/skills and .agents/skills, and keeps the first skill of
+        a name.
+
+    agent:
+        support: unsupported
+        description: Pi has no agent definition in a project.

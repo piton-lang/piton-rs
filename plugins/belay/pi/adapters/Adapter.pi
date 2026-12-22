@@ -52,6 +52,14 @@ export abstract anchor Adapter as belay-agent-adapter:
                 fields.
             - Reject permission translations that would silently widen access.
 
+    scopedRules:
+        description:
+            A tool that reads no nested instruction file, but has rules that
+            apply to a path, gets a scoped instruction as such a rule. The
+            instruction's scopedRule names its output and its metadata. In the
+            output, <scope> is the scope path with each hyphen doubled and each
+            slash as one hyphen, so no two scopes share a rule.
+
     unsupportedBehavior:
         description:
             A prompt that requests restraint is not an enforced restriction. Do
@@ -60,17 +68,15 @@ export abstract anchor Adapter as belay-agent-adapter:
 
     multipleAdapters:
         description:
-            The tools read each other's files. Codex, OpenCode, Muse and
-            Antigravity all read AGENTS.md; OpenCode also discovers the skills
-            in .claude/skills and .agents/skills, Muse those in .agents/skills,
-            .claude/skills and .codex/skills, and Antigravity those in
-            .agents/skills. So with several adapters enabled, Belay plans one
-            project that every enabled tool reads, and writes each artifact
-            once, where the tools that need it will find it. With crossDiscovery
-            set to separate, the trees are deployed apart instead, and each
-            adapter writes its own complete tree. Codex, Muse and Antigravity
-            all write their skills in .agents/skills, so their trees can't be
-            apart, and separate with two of them enabled is an error.
+            The tools read each other's files: most read AGENTS.md, and most
+            discover skill directories that another adapter writes. Each adapter
+            names the directories that its tool discovers. So with several
+            adapters enabled, Belay plans one project that every enabled tool
+            reads, and writes each artifact once, where the tools that need it
+            will find it. With crossDiscovery set to separate, the trees are
+            deployed apart instead, and each adapter writes its own complete
+            tree. Adapters that write their skills in the same directory can't
+            be apart, and separate with two of them enabled is an error.
 
         sharedReferences:
             The first adapter listed owns the reference tree, compiled
@@ -95,16 +101,21 @@ export abstract anchor Adapter as belay-agent-adapter:
         discoveredSkills:
             An adapter whose tool also discovers another enabled adapter's skill
             directory writes no copy of a skill that adapter writes there, and
-            links to that one instead. When two tools discover each other's
-            directory, the one listed first writes the skill. A tool that also
-            honours the other adapters' command translations does the same for
-            commands. A skill the tool discovers in more than one directory is
+            links to that one instead. A tool that discovers no other enabled
+            adapter's directory always writes. Of tools that discover each
+            other's directories, those whose directory the most enabled tools
+            discover write first, then those listed first, and every tool finds
+            one complete copy. A tool that also honours the other adapters'
+            command translations does the same for commands. A skill the tool
+            discovers in more than one directory is
             reported, since the tool offers each copy and nothing in the project
             can stop it, unless the tool itself keeps only one copy.
 
         discoveredCommands:
             A command translated into a skill gets its activation from metadata
-            or a policy file. When another enabled tool also discovers that
+            or a policy file. When an enabled tool that discovers a command
+            skill with a policy file honours only the metadata, the skill
+            carries both. When another enabled tool also discovers that
             skill and does not honour that metadata or policy, the project has
             to hide it from that tool with a control the tool enforces, or
             accept the change by setting crossDiscovery to allow. Otherwise it

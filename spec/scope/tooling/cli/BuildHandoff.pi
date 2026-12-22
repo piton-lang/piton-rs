@@ -55,10 +55,10 @@ export anchor BuildHandoff:
             with its declarations, asks the agent to read them and what they
             depend on, and to change the code for them alone. Its record takes
             only their declarations.
-        - An agent of @{AgentCli} that is on the computer. It starts in the
-            project with the terminal, its fluency prompt and this prompt as its
-            first message, and the user chooses its model there. Piton Chat
-            comes back when it ends.
+        - An agent of @{AgentCli} that takes a first message and is on the
+            computer. It starts in the project with the terminal, its fluency
+            prompt and this prompt as its first message, and the user chooses
+            its model there. Piton Chat comes back when it ends.
         - A command of the user, from agents in the user file. The prompt takes
             the place of $PROMPT in it, or else comes last. A project file
             cannot set a command.

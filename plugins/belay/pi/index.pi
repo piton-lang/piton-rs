@@ -13,11 +13,22 @@ from ./VendoredAgent export VendoredAgent
 from ./VendoredSkill export VendoredSkill
 
 from ./adapters/Adapter export Adapter
+from ./adapters/Amp export AmpAdapter
 from ./adapters/Antigravity export AntigravityAdapter
 from ./adapters/ClaudeCode export ClaudeCodeAdapter
+from ./adapters/Cline export ClineAdapter
 from ./adapters/Codex export CodexAdapter
+from ./adapters/Copilot export CopilotAdapter
+from ./adapters/Droid export DroidAdapter
+from ./adapters/Goose export GooseAdapter
+from ./adapters/Grok export GrokAdapter
+from ./adapters/Kilo export KiloAdapter
+from ./adapters/Kimi export KimiAdapter
+from ./adapters/Kiro export KiroAdapter
 from ./adapters/Muse export MuseAdapter
 from ./adapters/OpenCode export OpenCodeAdapter
+from ./adapters/Pi export PiAdapter
+from ./adapters/Qwen export QwenAdapter
 
 from ./adapters/ClaudeCode import ClaudeCodeAdapter
 
@@ -33,10 +44,9 @@ export BELAY_INSTRUCTION_ROOT: __BELAY_INSTRUCTION_ROOT_MARKER__
 export BELAY_CODE_ROOT: __BELAY_CODE_ROOT_MARKER__
 
 // crossDiscovery is the deployment choice for skills one adapter writes and
-// another discovers (OpenCode and Muse read .claude/skills and
-// .agents/skills): allow accepts that, separate says the trees are deployed
-// apart. It is required
-// only when discovery would change how something activates.
+// another discovers: allow accepts that, separate says the trees are deployed
+// apart. It is required only when discovery would change how something
+// activates.
 // instructionByteLimit is the byte budget of an instruction chain, for
 // targets that truncate past one (Codex's project_doc_max_bytes).
 export abstract anchor BelayConfig as belay-config:

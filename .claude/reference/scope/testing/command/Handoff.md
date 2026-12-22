@@ -2,7 +2,7 @@
 
 ## Description
 
-Once every failed test's fix prompt is printed and the outcome is written, the run offers to hand them to an agent, so a failure can go straight from the report to a fix. A menu on the terminal lists the agentic tools Belay knows, claude, codex, opencode and muse, and No agent, which ends the run as before.
+Once every failed test's fix prompt is printed and the outcome is written, the run offers to hand them to an agent, so a failure can go straight from the report to a fix. A menu on the terminal lists the agentic tools Belay knows that take a first message, and No agent, which ends the run as before.
 The chosen agent starts in the project root, interactively, with the
 
 ### Terminal

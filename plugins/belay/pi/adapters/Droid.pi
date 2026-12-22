@@ -1,0 +1,26 @@
+from ./SharedSkills import SharedSkillsAdapter
+
+// Checked 2026-12-22 against Factory Droid 1.39.0: its help and
+// https://docs.factory.ai/
+export anchor DroidAdapter extends SharedSkillsAdapter:
+    description: Compile Belay constructs into Factory Droid artifacts.
+    targetId: droid
+    referenceRoot: .factory/reference
+
+    instruction:
+        output: AGENTS.md at the scope selected by InstructionMapping
+        format: Markdown
+        loading:
+            Droid reads the AGENTS.md at the root at startup, and a nested one
+            when it touches files beside it.
+
+    discovery: Droid discovers .factory/skills, .agents/skills and .agent/skills.
+
+    agent:
+        output: .factory/droids/<name>.md
+        format: Markdown with YAML frontmatter
+        metadata:
+            name: Normalized construct name
+            description: Agent description
+            tools: Explicit tool list when configured
+            model: Explicit model when configured

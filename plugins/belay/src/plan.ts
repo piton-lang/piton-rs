@@ -13,6 +13,7 @@ import type { Layout as LinkLayout, LinkSpace } from "@piton/plugin";
 import {
   agentPath,
   commandPath,
+  ruleMetadata,
   rulePath,
   discovers,
   compiledInstructionRoot,
@@ -208,6 +209,29 @@ export function plannedTargets(options: Options): Target[] {
   );
 }
 
+/** For each target that writes no copy, the target whose copy its tool uses.
+ *
+ * Targets can discover each other's directories, so a choice for each pair
+ * could leave a group without a writer. This function goes through the
+ * targets one time. A target uses the first writer that its tool finds, or
+ * else becomes a writer. Targets that find no other directory come first,
+ * then those that the most other tools find. */
+// piton: Adapter.multipleAdapters.discoveredSkills
+function sources(targets: Target[], output: (t: Target) => string, uses: (t: Target) => boolean): Map<string, Target> {
+  const finds = (t: Target, peer: Target) => peer.id !== t.id && uses(t) && discovers(t, output(peer));
+  const alone = (t: Target) => !targets.some((peer) => finds(t, peer));
+  const readers = (t: Target) => targets.filter((peer) => finds(peer, t)).length;
+  const order = [...targets].sort((a, b) => Number(alone(b)) - Number(alone(a)) || readers(b) - readers(a));
+  const writers = new Set<string>();
+  const found = new Map<string, Target>();
+  for (const target of order) {
+    const writer = targets.find((peer) => writers.has(peer.id) && finds(target, peer));
+    if (writer === undefined) writers.add(target.id);
+    else found.set(target.id, writer);
+  }
+  return found;
+}
+
 /** How the enabled targets share one project. */
 // piton: Adapter.multipleAdapters
 export class Sharing {
@@ -216,7 +240,16 @@ export class Sharing {
     readonly shared: boolean,
     /** Each enabled target, in the configured order, as planned. */
     readonly targets: Target[],
-  ) {}
+  ) {
+    const translated = targets.filter((t) => t.supportsCommands && t.commandSupport !== "native");
+    this.skills = shared ? sources(targets, (t) => t.skillOutput, () => true) : new Map();
+    this.commands = shared
+      ? sources(translated, (t) => t.commandOutput, (t) => t.base.honoursCommandTranslations)
+      : new Map();
+  }
+
+  private readonly skills: Map<string, Target>;
+  private readonly commands: Map<string, Target>;
 
   /** Gives true if `target` writes the reference tree. */
   // piton: Adapter.multipleAdapters.sharedReferences
@@ -228,33 +261,30 @@ export class Sharing {
    * discovers. Then `target` writes no copies, and links to those. */
   // piton: Adapter.multipleAdapters.discoveredSkills
   skillSource(target: Target): Target | null {
-    if (!this.shared) return null;
-    // Two tools can discover the skill directory of each other. Then the
-    // target that the configuration lists first writes the skills.
-    const order = (t: Target) => this.targets.findIndex((other) => other.id === t.id);
-    return (
-      this.targets.find(
-        (peer) =>
-          peer.id !== target.id &&
-          discovers(target, peer.skillOutput) &&
-          (!discovers(peer, target.skillOutput) || order(peer) < order(target)),
-      ) ?? null
-    );
+    return this.skills.get(target.id) ?? null;
   }
 
   /** The enabled target whose command skills the tool of `target`
    * discovers and honours as commands. Then `target` writes none. */
   // piton: Adapter.multipleAdapters.discoveredSkills
   commandSource(target: Target): Target | null {
-    if (!this.shared || !target.base.honoursCommandTranslations) return null;
+    return this.commands.get(target.id) ?? null;
+  }
+
+  /** True if the command skills of `target` need the activation metadata
+   * beside their policy file, for another tool that reads only the metadata. */
+  // piton: Adapter.multipleAdapters.discoveredCommands
+  needsCommandMetadata(target: Target): boolean {
     return (
-      this.targets.find(
-        (peer) =>
-          peer.id !== target.id &&
-          peer.supportsCommands &&
-          peer.commandSupport !== "native" &&
-          discovers(target, peer.commandOutput),
-      ) ?? null
+      this.shared &&
+      target.commandSupport === "translated-skill-with-policy" &&
+      this.targets.some(
+        ({ id, base }) =>
+          id !== target.id &&
+          base.honoursCommandTranslations &&
+          !base.honoursCommandPolicy &&
+          base.discoveredSkillRoots.some((root) => target.commandOutput.startsWith(`${root}/`)),
+      )
     );
   }
 
@@ -424,7 +454,7 @@ function buildTarget(
 
   // Constructs.
   const instructions = new Map<string, InstructionSection[]>();
-  // The scope of each glob rule, by the path of the rule.
+  // The scope of each rule, by the path of the rule.
   const rules = new Map<string, string>();
   for (const item of emission.constructs) {
     switch (item.kind) {
@@ -450,7 +480,7 @@ function buildTarget(
             ),
           );
         } else if (sharing.commandSource(target) === null) {
-          renderCommand(context, item, draft);
+          renderCommand(context, item, sharing.needsCommandMetadata(target), draft);
         }
         break;
       case "agent":
@@ -523,10 +553,10 @@ function buildTarget(
   const rank = (section: InstructionSection) => (emission.projectInstructions.has(section.anchor) ? 0 : 1);
   for (const [path, sections] of [...instructions.entries()].sort(([a], [b]) => comparePaths(a, b))) {
     sections.sort((a, b) => rank(a) - rank(b) || comparePaths(a.source, b.source) || a.item - b.item);
-    // piton: AntigravityAdapter.instruction.scopedRule
-    // A glob rule applies its guidance to the files of its scope.
+    // piton: Adapter.scopedRules
+    // A rule applies its guidance to the files of its scope.
     const scope = rules.get(path);
-    const header = scope === undefined ? "" : `${source.ctx.encode("frontmatter", { trigger: "glob", globs: `${scope}/**` })}\n`;
+    const header = scope === undefined ? "" : `${source.ctx.encode("frontmatter", ruleMetadata(target, scope))}\n`;
     draft.push({
       path,
       contents: `${header}${sections.map((section) => trimEnd(section.text)).join("\n\n")}\n`,

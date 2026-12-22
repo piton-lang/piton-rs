@@ -589,7 +589,7 @@ mod tests {
         assert_eq!(harness.base.as_ref().unwrap().text, "Be brief.");
         assert!(!harness.localize && !harness.project_card && harness.edit_context);
         assert_eq!(harness.instructions_for("deepseek", "deepseek-flash").len(), 1);
-        assert!(harness.instructions_for("opus", "claude-opus-5-5").is_empty());
+        assert!(harness.instructions_for("opus", "claude-opus-5-6").is_empty());
         let reference = resolve("reference", &user, &dir).unwrap();
         assert!(reference.reference_tools && !reference.project_card);
         assert_eq!(reference.chain, vec!["reference"]);

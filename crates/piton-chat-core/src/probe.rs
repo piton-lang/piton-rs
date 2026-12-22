@@ -4,6 +4,9 @@
 //! `GET /v1/models` for Anthropic). That request costs nothing and makes no
 //! inference. A list that the provider returns proves the endpoint and the
 //! key. Metadata that the list does not give stays unknown.
+//!
+//! Claude on Microsoft Foundry has no model list. Its test is a request that
+//! names no model, so it cannot run.
 
 use std::time::Duration;
 
@@ -25,7 +28,9 @@ pub struct Discovered {
 /// The address of the model list.
 pub fn models_url(provider: &ProviderConfig) -> String {
     let base = provider.base_url.trim_end_matches('/');
-    if provider.protocol == "anthropic" {
+    if provider.is_bedrock() {
+        format!("{}/v1/models", base.trim_end_matches("/anthropic"))
+    } else if provider.protocol == "anthropic" {
         format!("{base}/v1/models?limit=1000")
     } else {
         format!("{base}/models")
@@ -40,8 +45,9 @@ pub async fn list_models(provider: &ProviderConfig, key: Option<&Resolved>) -> R
         .user_agent(concat!("piton-chat/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| e.to_string())?;
-    let url = models_url(provider);
-    let mut request = client.get(&url);
+    let foundry = provider.is_foundry();
+    let url = if foundry { format!("{}/v1/messages", provider.base_url.trim_end_matches('/')) } else { models_url(provider) };
+    let mut request = if foundry { client.post(&url).json(&serde_json::json!({})) } else { client.get(&url) };
     if provider.protocol == "anthropic" {
         request = request.header("anthropic-version", crate::provider::anthropic::API_VERSION);
         if let Some(key) = key {
@@ -64,6 +70,9 @@ pub async fn list_models(provider: &ProviderConfig, key: Option<&Resolved>) -> R
     })?;
     let status = response.status();
     let text = response.text().await.unwrap_or_default();
+    if foundry && status == reqwest::StatusCode::BAD_REQUEST {
+        return Ok(Vec::new());
+    }
     if !status.is_success() {
         let message = serde_json::from_str::<Value>(&text)
             .ok()
@@ -135,7 +144,9 @@ pub fn parse(body: &Value) -> Vec<Discovered> {
     let mut out: Vec<Discovered> = items
         .iter()
         .filter_map(|item| {
-            let id = item.get("id").or_else(|| item.get("name")).and_then(Value::as_str)?.to_string();
+            let id = item.get("id").or_else(|| item.get("name")).and_then(Value::as_str)?;
+            // Gemini lists `models/<id>`, and its chat API takes the id.
+            let id = id.strip_prefix("models/").unwrap_or(id).to_string();
             let pricing = item.get("pricing").and_then(|p| {
                 Some(Pricing {
                     input: per_million(p.get("prompt"))?,
@@ -176,6 +187,18 @@ mod tests {
         assert_eq!(stated(&show("num_ctx 1024")), Some(1024));
         assert_eq!(stated(&show("temperature 1")), None);
         assert_eq!(parse(&serde_json::json!({"data": [{"id": "vllm", "max_model_len": 40960}]}))[0].context, Some(40960));
+    }
+
+    // piton: Chat.providers
+    #[test]
+    fn each_cloud_has_its_own_model_list() {
+        let provider = |url: &str| ProviderConfig { protocol: "anthropic".into(), base_url: url.into(), api_key_env: String::new(), headers: Default::default(), kind: None };
+        let bedrock = provider("https://bedrock-mantle.us-east-1.api.aws/anthropic");
+        assert_eq!(models_url(&bedrock), "https://bedrock-mantle.us-east-1.api.aws/v1/models");
+        let chat = ProviderConfig { protocol: "openai".into(), ..provider("https://bedrock-mantle.us-east-1.api.aws/v1") };
+        assert_eq!(models_url(&chat), "https://bedrock-mantle.us-east-1.api.aws/v1/models");
+        assert!(provider("https://mine.services.ai.azure.com/anthropic").is_foundry() && !bedrock.is_foundry());
+        assert_eq!(parse(&serde_json::json!({"data": [{"id": "models/gemini-x"}]}))[0].id, "gemini-x");
     }
 
     /// The Ollama of this computer, when one runs: set PITON_OLLAMA_MODEL.

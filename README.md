@@ -110,7 +110,7 @@ Plugins add commands of their own. The bundled plugins and Belay add these:
 
 | Command | What it does |
 | --- | --- |
-| `piton agent [claude\|codex\|opencode\|muse\|agy]` | Launches the agent with a primer on the project and the fluency prompt; `--model` chooses or lists its models, `--print-fluency` prints the prompt instead |
+| `piton agent [claude\|codex\|opencode\|muse\|agy\|copilot\|grok\|pi\|droid\|qwen\|kilo\|kimi\|kiro\|amp\|goose\|cline]` | Launches the agent with a primer on the project and the fluency prompt; `--model` chooses or lists its models, `--print-fluency` prints the prompt instead |
 | `piton init [name]` | Starts a project, asking for its name (also its directory; `.` uses the current one) and its type: `basic` (pick a renderer), `application` (Belay with its adapters and roots, piton test, the crux skills) or `tether` (a package, with spec-only piton test). Each question has a flag (`--type`, `--renderer`, `--belay`/`--no-belay`, `--adapter`, `--code-root`, `--instruction-root`, `--testing`/`--no-testing`, `--crux`/`--no-crux`). `init` is the bundled init plugin (`plugins/init`); the parts it combines live in `plugins/init/templates/` and are embedded in the binary. Never overwrites a file |
 | `piton test` | Has an agent judge the project's tests (the bundled test plugin) |
 | `piton migrate` | Brings a project written for an older Piton up to date |
@@ -191,7 +191,7 @@ piton chat --sessions               # list them; --show <id> prints one
 piton chat --demo                   # offline demo provider: no model, no cost
 ```
 
-Built-in models: `opus` (default, `claude-opus-5-5`), `sonnet`, `haiku`,
+Built-in models: `opus` (default, `claude-opus-5-6`), `sonnet`, `haiku`,
 `fable`, `deepseek` (`deepseek-flash`) and `deepseek-pro`. One key is enough:
 with only `DEEPSEEK_API_KEY` set, `piton chat` starts with `deepseek`. With no
 key at all it still starts and opens a short setup: choose a provider, paste
@@ -215,8 +215,10 @@ availability, and changes the settings; `/web mode off|ask|auto` controls
 research, and a project file can only make it stricter.
 
 **Providers, keys and models.** `/providers` adds, edits, tests and removes
-providers (presets for Anthropic, OpenAI, DeepSeek, OpenRouter, Ollama and any
-OpenAI-compatible server) and enters keys in a masked field. A key goes to the
+providers and enters keys in a masked field. It has presets for Anthropic, OpenAI,
+DeepSeek, Gemini, xAI, Moonshot Kimi, Z.ai, MiniMax, Mistral, Qwen, Groq,
+Cerebras, OpenRouter, Claude on Amazon Bedrock and on Microsoft Foundry, Ollama,
+other local servers, and any server with one of these APIs. A key goes to the
 system keyring (Secret Service through `secret-tool`), stays in memory for one
 session, or, if you agree, goes to `credentials.toml` (mode 0600, plain text)
 next to the configuration. Environment variables still work. A key is bound to
@@ -305,7 +307,8 @@ last commit, and `/spec format` formats every file (`/undo` takes it back).
 
 **Build.** Build in the Spec menu (`/build spec`) compiles the specification, as
 `piton build` does. Build in the Implementation menu (`/build`) asks where to send it:
-Claude Code, Codex, OpenCode, Muse, Antigravity or a command of your own. The task is always
+Claude Code, Codex, OpenCode, Muse, Antigravity, GitHub Copilot, Grok Build, Pi,
+Factory Droid, Qwen Code, Kilo Code, Kiro, Goose, Cline or a command of your own. The task is always
 the whole specification. What changed since the last build goes with it as a list
 to make sure of, not as the limit of the work. `/build <note>` adds something of
 yours, such as `/build make sure undo works after a restart`. The agent starts
@@ -829,7 +832,7 @@ at:
 
 | Export | Resolves to |
 | --- | --- |
-| `BELAY_AGENT_ROOT` | The directory of the target being compiled — `.claude`, `.codex`, `.opencode`, `.muse` or `.agents` |
+| `BELAY_AGENT_ROOT` | The directory of the target being compiled — such as `.claude`, `.codex` or `.github` |
 | `BELAY_PROJECT_ROOT` | The project root |
 | `BELAY_INSTRUCTION_ROOT` | The configured `instructionRoot`, or the project root |
 | `BELAY_CODE_ROOT` | The configured `codeRoot` |

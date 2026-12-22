@@ -20,7 +20,7 @@ export piton-plugin BelayPlugin:
 
     capabilities:
         files: read
-        process: [claude, codex, opencode, muse, agy]
+        process: [claude, codex, opencode, muse, agy, copilot, grok, pi, droid, qwen, kilo, kimi, kiro-cli, amp, goose, cline]
         temporaryFiles: true
         interactive: true
         outputs:
@@ -29,6 +29,19 @@ export piton-plugin BelayPlugin:
             - .agents/**
             - .opencode/**
             - .muse/**
+            - .github/agents/**
+            - .github/instructions/**
+            - .github/reference/**
+            - .grok/**
+            - .pi/**
+            - .factory/**
+            - .qwen/**
+            - .kilo/**
+            - .kimi-code/**
+            - .kiro/**
+            - .amp/**
+            - .goose/**
+            - .cline/**
             - **/CLAUDE.md
             - **/AGENTS.md
 
@@ -40,7 +53,7 @@ export piton-plugin BelayPlugin:
                 agent:
                     help: Which agent to run
                     positional: true
-                    choices: [claude, codex, opencode, muse, agy]
+                    choices: [claude, codex, opencode, muse, agy, copilot, grok, pi, droid, qwen, kilo, kimi, kiro, amp, goose, cline]
                     default: claude
 
                 model:

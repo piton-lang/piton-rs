@@ -1,0 +1,33 @@
+from ./SharedSkills import SharedSkillsAdapter
+
+// Checked 2026-12-22 against Cline CLI 3.0.77: its help and the resolved
+// configuration that it prints for a project.
+export anchor ClineAdapter extends SharedSkillsAdapter:
+    description: Compile Belay constructs into Cline artifacts.
+    targetId: cline
+    referenceRoot: .cline/reference
+
+    instruction:
+        output:
+            AGENTS.md at the project root for a project instruction or the root
+            scope; a path rule for any other scope
+        format: Markdown
+        loading: Cline reads the AGENTS.md at the workspace root only.
+        scopedRule:
+            output: .cline/rules/<scope>.md
+            metadata:
+                paths: A list with the scope path followed by /**
+
+    discovery: Cline discovers .cline/skills, .agents/skills and .claude/skills.
+
+    command:
+        support: native
+        output: .cline/workflows/x-<name>.md
+        format: Markdown with YAML frontmatter
+        metadata:
+            description: Command description
+        body: Command prompt followed by serialized additional content
+
+    agent:
+        support: unsupported
+        description: Cline documents no agent definition in a project.

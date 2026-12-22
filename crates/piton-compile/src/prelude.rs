@@ -150,6 +150,18 @@ const BELAY_CODEX: &str = include_str!("../../../plugins/belay/pi/adapters/Codex
 const BELAY_OPENCODE: &str = include_str!("../../../plugins/belay/pi/adapters/OpenCode.pi");
 const BELAY_MUSE: &str = include_str!("../../../plugins/belay/pi/adapters/Muse.pi");
 const BELAY_ANTIGRAVITY: &str = include_str!("../../../plugins/belay/pi/adapters/Antigravity.pi");
+const BELAY_SHARED_SKILLS: &str = include_str!("../../../plugins/belay/pi/adapters/SharedSkills.pi");
+const BELAY_COPILOT: &str = include_str!("../../../plugins/belay/pi/adapters/Copilot.pi");
+const BELAY_GROK: &str = include_str!("../../../plugins/belay/pi/adapters/Grok.pi");
+const BELAY_PI: &str = include_str!("../../../plugins/belay/pi/adapters/Pi.pi");
+const BELAY_DROID: &str = include_str!("../../../plugins/belay/pi/adapters/Droid.pi");
+const BELAY_QWEN: &str = include_str!("../../../plugins/belay/pi/adapters/Qwen.pi");
+const BELAY_KILO: &str = include_str!("../../../plugins/belay/pi/adapters/Kilo.pi");
+const BELAY_KIMI: &str = include_str!("../../../plugins/belay/pi/adapters/Kimi.pi");
+const BELAY_KIRO: &str = include_str!("../../../plugins/belay/pi/adapters/Kiro.pi");
+const BELAY_AMP: &str = include_str!("../../../plugins/belay/pi/adapters/Amp.pi");
+const BELAY_GOOSE: &str = include_str!("../../../plugins/belay/pi/adapters/Goose.pi");
+const BELAY_CLINE: &str = include_str!("../../../plugins/belay/pi/adapters/Cline.pi");
 
 // `@piton/plugin`. It comes from the specification that describes it, as the
 // constructs of Belay do.
@@ -206,6 +218,18 @@ fn modules() -> &'static [(&'static str, &'static str)] {
                 ("@piton/belay/adapters/OpenCode", BELAY_OPENCODE),
                 ("@piton/belay/adapters/Muse", BELAY_MUSE),
                 ("@piton/belay/adapters/Antigravity", BELAY_ANTIGRAVITY),
+                ("@piton/belay/adapters/SharedSkills", BELAY_SHARED_SKILLS),
+                ("@piton/belay/adapters/Copilot", BELAY_COPILOT),
+                ("@piton/belay/adapters/Grok", BELAY_GROK),
+                ("@piton/belay/adapters/Pi", BELAY_PI),
+                ("@piton/belay/adapters/Droid", BELAY_DROID),
+                ("@piton/belay/adapters/Qwen", BELAY_QWEN),
+                ("@piton/belay/adapters/Kilo", BELAY_KILO),
+                ("@piton/belay/adapters/Kimi", BELAY_KIMI),
+                ("@piton/belay/adapters/Kiro", BELAY_KIRO),
+                ("@piton/belay/adapters/Amp", BELAY_AMP),
+                ("@piton/belay/adapters/Goose", BELAY_GOOSE),
+                ("@piton/belay/adapters/Cline", BELAY_CLINE),
                 (PLUGIN_PACKAGE, PLUGIN_ANCHOR),
                 (GUIDANCE_PACKAGE, GUIDANCE_ANCHORS),
                 (TEST_PACKAGE, TEST_INDEX),

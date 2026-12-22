@@ -16,6 +16,17 @@ export const ADAPTERS: Adapter[] = [
   { targetId: "opencode", exportName: "OpenCodeAdapter", platform: "OpenCode" },
   { targetId: "muse", exportName: "MuseAdapter", platform: "Muse Code" },
   { targetId: "antigravity", exportName: "AntigravityAdapter", platform: "Antigravity" },
+  { targetId: "copilot", exportName: "CopilotAdapter", platform: "GitHub Copilot CLI" },
+  { targetId: "grok", exportName: "GrokAdapter", platform: "Grok Build" },
+  { targetId: "pi", exportName: "PiAdapter", platform: "Pi" },
+  { targetId: "droid", exportName: "DroidAdapter", platform: "Factory Droid" },
+  { targetId: "qwen", exportName: "QwenAdapter", platform: "Qwen Code" },
+  { targetId: "kilo", exportName: "KiloAdapter", platform: "Kilo Code" },
+  { targetId: "kimi", exportName: "KimiAdapter", platform: "Kimi Code" },
+  { targetId: "kiro", exportName: "KiroAdapter", platform: "Kiro" },
+  { targetId: "amp", exportName: "AmpAdapter", platform: "Amp" },
+  { targetId: "goose", exportName: "GooseAdapter", platform: "Goose" },
+  { targetId: "cline", exportName: "ClineAdapter", platform: "Cline" },
 ];
 
 /** The adapters `--adapter` names by target id, each once, in the order

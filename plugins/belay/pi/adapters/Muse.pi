@@ -25,7 +25,7 @@ export anchor MuseAdapter extends Adapter:
             above it.
         rules:
             - Combine guidance for the same scope in one file.
-            - Share the AGENTS.md Codex and OpenCode read rather than writing a
+            - Share the AGENTS.md that other tools read rather than writing a
                 second rules file.
 
     skill:

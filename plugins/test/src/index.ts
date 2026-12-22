@@ -15,7 +15,7 @@ import { Progress } from "./progress";
 import * as tags from "./tags";
 
 const SCOPES = ["spec", "code", "both"];
-const AGENTS = ["claude", "codex", "opencode", "muse"];
+const AGENTS = ["claude", "codex", "opencode", "muse", "copilot", "grok", "pi", "droid", "qwen", "kilo"];
 
 /** These are the default values for the scope, the tool, and the number of
  * parallel tests. They apply when the flags, the test and the settings give no
@@ -427,7 +427,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
   if (tool.name === "muse") {
     // The other tools judge in a read-only mode. Muse has none.
     ctx.report.warning("muse has no read-only mode, so it can change the project while it judges", {
-      help: "choose claude, codex or opencode with --agent to judge without changes",
+      help: "choose another agent with --agent to judge without changes",
     });
   }
   // piton: TestModels
@@ -443,8 +443,8 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
   }
 
   // piton: TestRunning
-  // Belay gives the prompt of the tool. Claude and OpenCode read it from a
-  // file. Codex and Muse get a short prompt that points to the reference.
+  // Belay gives the prompt of the tool: the full prompt in a file, or a short
+  // prompt that points to the reference.
   const prompt = agents.prompt(tool.name);
   const launcher: Launcher = {
     agent: tool.name,
@@ -577,7 +577,7 @@ async function test(ctx: Context, args: Record<string, Json>): Promise<number> {
 
 /** The agents that Belay exports. */
 interface Agents {
-  list(): { name: string; program: string; target: string }[];
+  list(): { name: string; program: string; target: string; takesMessage: boolean }[];
   fluency(name: string): string;
   prompt(name: string): { text: string; file: string | null };
   models(name: string): Promise<string[]>;
@@ -611,7 +611,7 @@ async function handOff(
   judgedModel: string | null,
 ): Promise<void> {
   if (prompts.length === 0 || !ctx.terminal.stdin || !ctx.terminal.stdout) return;
-  const names = agents.list().map((agent) => agent.name);
+  const names = agents.list().filter((agent) => agent.takesMessage).map((agent) => agent.name);
   const chosen = ctx.choose(`Give the fix ${plural(prompts.length, "prompt", "prompts")} to an agent?`, [...names, NO_AGENT]);
   if (chosen === null || chosen >= names.length) return;
   const name = names[chosen];

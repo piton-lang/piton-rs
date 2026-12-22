@@ -4,11 +4,10 @@
 //! `prompt_tokens_details.cached_tokens` (or `prompt_cache_hit_tokens` for
 //! DeepSeek); the harness never assumes a cache that is not reported.
 
-use futures::StreamExt;
 use serde_json::{json, Map, Value};
 
-use super::{sse, Assembler, Block, BoxFuture, Event, Partial, Provider, ProviderError, Request, Response, Role, Stop, Usage};
-use crate::config::Kind;
+use super::{stream, Assembler, Block, BoxFuture, Decode, Event, Message, Partial, Provider, ProviderError, Request, Response, Role, Stop, Usage};
+use crate::config::{Kind, Replay, Switch};
 use piton_source::process::Cancel;
 
 pub struct OpenAi {
@@ -24,11 +23,10 @@ pub struct OpenAi {
 /// The request body. The fields for reasoning and the output limit depend
 /// on the dialect of the provider:
 ///
-/// - DeepSeek: `thinking: {type}` and `reasoning_effort`; the reasoning of
-///   each earlier assistant turn goes back as `reasoning_content`, which
-///   the API needs when the request has tools;
-/// - OpenAI: `reasoning_effort` and `max_completion_tokens`;
-/// - OpenRouter: `reasoning: {effort}` or `reasoning: {enabled}`;
+/// - the switch for reasoning, as `Kind::switch` says;
+/// - `reasoning_effort` where `Kind::takes_effort` says so;
+/// - the reasoning of each earlier assistant turn, as `Kind::replay` says.
+///   DeepSeek needs it when the request has tools;
 /// - generic servers: only the temperature and top_p that the user set.
 ///
 /// User text blocks are separate texts, so they join with a blank line.
@@ -45,7 +43,7 @@ pub fn body(request: &Request) -> Value {
                 for block in &message.content {
                     if let Block::ToolResult { id, content, is_error } = block {
                         let content = if *is_error { super::error_text_of_result(content) } else { content.clone() };
-                        messages.push(json!({"role": "tool", "tool_call_id": id, "content": content}));
+                        messages.push(json!({"role": "tool", "tool_call_id": call_id(kind, id), "content": content}));
                     }
                 }
                 let text = message.joined("\n\n");
@@ -55,14 +53,20 @@ pub fn body(request: &Request) -> Value {
             }
             Role::Assistant => {
                 let mut value = json!({"role": "assistant", "content": message.text()});
-                let calls: Vec<Value> = message
-                    .tool_uses()
-                    .into_iter()
-                    .map(|(id, name, input)| {
-                        let input = if input.get("__invalid_json").is_some() { json!({}) } else { input.clone() };
-                        json!({"id": id, "type": "function", "function": {"name": name, "arguments": input.to_string()}})
-                    })
-                    .collect();
+                let mut calls: Vec<Value> = Vec::new();
+                let mut signature = None;
+                for block in &message.content {
+                    let Block::ToolUse { id, name, input } = block else {
+                        signature = block.call_signature().or(signature);
+                        continue;
+                    };
+                    let input = if input.get("__invalid_json").is_some() { json!({}) } else { input.clone() };
+                    let mut call = json!({"id": call_id(kind, id), "type": "function", "function": {"name": name, "arguments": input.to_string()}});
+                    if let Some(signature) = signature.take().filter(|_| kind == Kind::Gemini) {
+                        call["extra_content"] = json!({"google": {"thought_signature": signature}});
+                    }
+                    calls.push(call);
+                }
                 if !calls.is_empty() {
                     value["tool_calls"] = Value::Array(calls);
                 }
@@ -76,8 +80,17 @@ pub fn body(request: &Request) -> Value {
                         _ => None,
                     })
                     .collect();
-                if !reasoning.is_empty() {
-                    value["reasoning_content"] = json!(reasoning);
+                match kind.replay() {
+                    _ if reasoning.is_empty() => {}
+                    Replay::Content => value["reasoning_content"] = json!(reasoning),
+                    Replay::Parts => {
+                        let mut parts = vec![json!({"type": "thinking", "thinking": [{"type": "text", "text": reasoning}]})];
+                        if !message.text().is_empty() {
+                            parts.push(json!({"type": "text", "text": message.text()}));
+                        }
+                        value["content"] = Value::Array(parts);
+                    }
+                    Replay::Nothing => {}
                 }
                 messages.push(value);
             }
@@ -88,8 +101,12 @@ pub fn body(request: &Request) -> Value {
     body.insert("model".into(), json!(request.model));
     body.insert("messages".into(), Value::Array(messages));
     body.insert("stream".into(), json!(true));
-    body.insert("stream_options".into(), json!({"include_usage": true}));
-    let limit_field = if kind == Kind::OpenAi { "max_completion_tokens" } else { "max_tokens" };
+    // Mistral always reports the usage, and it refuses a field that it does
+    // not define.
+    if kind != Kind::Mistral {
+        body.insert("stream_options".into(), json!({"include_usage": true}));
+    }
+    let limit_field = if matches!(kind, Kind::OpenAi | Kind::Groq | Kind::Cerebras) { "max_completion_tokens" } else { "max_tokens" };
     body.insert(limit_field.into(), json!(request.max_tokens));
     if !request.tools.is_empty() {
         let tools: Vec<Value> = request
@@ -102,35 +119,43 @@ pub fn body(request: &Request) -> Value {
             body.insert("parallel_tool_calls".into(), json!(parallel));
         }
     }
-    match kind {
-        Kind::DeepSeek => {
-            if let Some(enabled) = params.reasoning {
-                body.insert("thinking".into(), json!({"type": if enabled { "enabled" } else { "disabled" }}));
-            }
-            if params.reasoning != Some(false) {
-                if let Some(effort) = &params.effort {
-                    body.insert("reasoning_effort".into(), json!(effort));
-                }
+    // piton: Chat.inference
+    match (kind.switch(), params.reasoning, &params.effort) {
+        (Switch::Thinking, Some(true), _) if kind == Kind::Zai => {
+            // Z.ai drops earlier reasoning unless the request keeps it.
+            body.insert("thinking".into(), json!({"type": "enabled", "clear_thinking": false}));
+        }
+        (Switch::Thinking, Some(enabled), _) => {
+            body.insert("thinking".into(), json!({"type": if enabled { "enabled" } else { "disabled" }}));
+        }
+        (Switch::EnableThinking, Some(enabled), _) => {
+            body.insert("enable_thinking".into(), json!(enabled));
+            if enabled {
+                body.insert("preserve_thinking".into(), json!(true));
             }
         }
-        Kind::OpenAi => {
-            if let Some(effort) = &params.effort {
-                body.insert("reasoning_effort".into(), json!(effort));
-            }
+        (Switch::Reasoning, Some(false), _) => {
+            body.insert("reasoning".into(), json!({"enabled": false}));
         }
-        Kind::OpenRouter => match (params.reasoning, &params.effort) {
-            (Some(false), _) => {
-                body.insert("reasoning".into(), json!({"enabled": false}));
-            }
-            (_, Some(effort)) => {
-                body.insert("reasoning".into(), json!({"effort": effort}));
-            }
-            (Some(true), None) => {
-                body.insert("reasoning".into(), json!({"enabled": true}));
-            }
-            (None, None) => {}
-        },
-        Kind::Generic | Kind::Anthropic => {}
+        (Switch::Reasoning, _, Some(effort)) => {
+            body.insert("reasoning".into(), json!({"effort": effort}));
+        }
+        (Switch::Reasoning, Some(true), None) => {
+            body.insert("reasoning".into(), json!({"enabled": true}));
+        }
+        _ => {}
+    }
+    if let Some(effort) = params.effort.as_ref().filter(|_| kind.takes_effort() && params.reasoning != Some(false)) {
+        body.insert("reasoning_effort".into(), json!(effort));
+        // Groq needs a separate field for the reasoning when the request has
+        // tools. Its gpt-oss models always use one, and refuse this option.
+        if kind == Kind::Groq && !request.model.contains("gpt-oss") {
+            body.insert("reasoning_format".into(), json!("parsed"));
+        }
+    }
+    // Without a switch, no effort is the way to turn the reasoning off.
+    if params.reasoning == Some(false) && kind.takes_effort() && kind.switch() == Switch::None {
+        body.insert("reasoning_effort".into(), json!("none"));
     }
     if let Some(value) = params.temperature {
         body.insert("temperature".into(), json!(value));
@@ -142,6 +167,32 @@ pub fn body(request: &Request) -> Value {
         body.insert(key.clone(), value.clone());
     }
     Value::Object(body)
+}
+
+/// The id of a call. Mistral takes only ids of nine letters and digits, so an
+/// id of another provider becomes one, always the same.
+fn call_id(kind: Kind, id: &str) -> String {
+    if kind != Kind::Mistral || (id.len() == 9 && id.bytes().all(|b| b.is_ascii_alphanumeric())) {
+        return id.to_string();
+    }
+    // FNV-1a.
+    let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
+    format!("{:09x}", hash & 0xf_ffff_ffff)
+}
+
+/// The reasoning and the text of a delta. Mistral gives the content as a list
+/// of thinking and text parts.
+fn pieces(delta: &Value) -> (String, String) {
+    let plain = |value: Option<&Value>| value.and_then(Value::as_str).unwrap_or("").to_string();
+    let mut reasoning = plain(delta.get("reasoning_content").or_else(|| delta.get("reasoning")));
+    let mut text = plain(delta.get("content"));
+    for part in delta.get("content").and_then(Value::as_array).into_iter().flatten() {
+        for thought in part.get("thinking").and_then(Value::as_array).into_iter().flatten() {
+            reasoning.push_str(&plain(thought.get("text")));
+        }
+        text.push_str(&plain(part.get("text")));
+    }
+    (reasoning, text)
 }
 
 /// What identifies a tool call in the deltas of a stream.
@@ -201,12 +252,8 @@ impl Decoder {
             return Ok(());
         };
         let delta = &choice["delta"];
-        let reasoning = delta
-            .get("reasoning_content")
-            .or_else(|| delta.get("reasoning"))
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty());
-        if let Some(piece) = reasoning {
+        let (reasoning, text) = pieces(delta);
+        if !reasoning.is_empty() {
             let index = match self.thinking {
                 Some(index) => index,
                 None => {
@@ -217,11 +264,11 @@ impl Decoder {
                 }
             };
             if let Some(Partial::Thinking(buffer, _)) = self.assembler.at(index) {
-                buffer.push_str(piece);
+                buffer.push_str(&reasoning);
             }
-            on_event(Event::Thinking(piece.to_string()));
+            on_event(Event::Thinking(reasoning));
         }
-        if let Some(piece) = delta.get("content").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+        if !text.is_empty() {
             let index = match self.text {
                 Some(index) => index,
                 None => {
@@ -232,9 +279,9 @@ impl Decoder {
                 }
             };
             if let Some(Partial::Text(buffer)) = self.assembler.at(index) {
-                buffer.push_str(piece);
+                buffer.push_str(&text);
             }
-            on_event(Event::Text(piece.to_string()));
+            on_event(Event::Text(text));
         }
         for call in delta.get("tool_calls").and_then(Value::as_array).into_iter().flatten() {
             let given = call.get("id").and_then(Value::as_str).filter(|id| !id.is_empty());
@@ -252,6 +299,10 @@ impl Decoder {
             let index = match found {
                 Some(index) => index,
                 None => {
+                    if let Some(signature) = call.pointer("/extra_content/google/thought_signature").and_then(Value::as_str) {
+                        let index = self.slot();
+                        self.assembler.put(index, Partial::Thinking(String::new(), Some(Block::of_call(signature))));
+                    }
                     let index = self.slot();
                     let key = key.unwrap_or(CallKey::Index(0));
                     let id = given.map(str::to_string).unwrap_or_else(|| match &key {
@@ -301,6 +352,28 @@ impl Decoder {
     }
 }
 
+impl Decode for Decoder {
+    fn event(&mut self, data: &str, on_event: &mut (dyn FnMut(Event) + Send)) -> Result<(), ProviderError> {
+        Decoder::event(self, data, on_event)
+    }
+
+    fn done(&self) -> bool {
+        self.done
+    }
+
+    fn complete(&self) -> bool {
+        self.done || self.stop.is_some()
+    }
+
+    fn partial(&self) -> (Message, Usage) {
+        (self.assembler.message(), self.usage.clone())
+    }
+
+    fn response(self) -> Response {
+        Decoder::response(self)
+    }
+}
+
 impl Provider for OpenAi {
     fn protocol(&self) -> &'static str {
         "openai"
@@ -315,47 +388,8 @@ impl Provider for OpenAi {
         Box::pin(async move {
             let body = body(request);
             let url = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
-            let response = super::send_with_retry(cancel, on_event, || {
-                let mut builder = self.client.post(&url).header("content-type", "application/json").json(&body);
-                if let Some(key) = &self.key {
-                    builder = builder.bearer_auth(key);
-                }
-                for (name, value) in &self.headers {
-                    builder = builder.header(name.as_str(), value.as_str());
-                }
-                builder.send()
-            })
-            .await?;
-            let mut decoder = Decoder::default();
-            let mut parser = sse::Parser::default();
-            let mut bytes = response.bytes_stream();
-            loop {
-                let chunk = tokio::select! {
-                    chunk = bytes.next() => chunk,
-                    _ = cancel.cancelled() => {
-                        return Err(ProviderError::Cancelled { partial: decoder.assembler.message(), usage: decoder.usage });
-                    }
-                };
-                let Some(chunk) = chunk else { break };
-                let chunk = chunk.map_err(|e| ProviderError::Network(e.to_string()).with_usage(&decoder.usage))?;
-                for event in parser.push(&chunk) {
-                    if let Err(error) = decoder.event(&event.data, on_event) {
-                        return Err(error.with_usage(&decoder.usage));
-                    }
-                }
-                if decoder.done {
-                    break;
-                }
-            }
-            if let Some(event) = parser.finish() {
-                if let Err(error) = decoder.event(&event.data, on_event) {
-                    return Err(error.with_usage(&decoder.usage));
-                }
-            }
-            if !decoder.done && decoder.stop.is_none() {
-                return Err(ProviderError::Network("the stream ended before the message was complete".into()).with_usage(&decoder.usage));
-            }
-            Ok(decoder.response())
+            let response = super::send_with_retry(cancel, on_event, || super::post(&self.client, &url, self.key.as_deref(), &self.headers, &body).send()).await?;
+            stream(response, Decoder::default(), cancel, on_event).await
         })
     }
 }
@@ -363,7 +397,6 @@ impl Provider for OpenAi {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Message;
 
     #[test]
     fn decodes_tool_calls_reasoning_and_cached_usage() {
@@ -466,5 +499,76 @@ mod tests {
         let body = super::body(&openai);
         assert_eq!(body["max_completion_tokens"], 10);
         assert!(body.get("max_tokens").is_none() && body.get("thinking").is_none());
+    }
+
+    /// A request with one reasoned call of `provider`, and its result.
+    fn after_a_call(kind: Kind, before: Vec<Block>) -> Request {
+        let mut content = before;
+        content.push(Block::ToolUse { id: "call_abc".into(), name: "read".into(), input: json!({}) });
+        Request {
+            model: "m".into(),
+            system: String::new(),
+            tools: vec![],
+            messages: vec![
+                Message { role: Role::Assistant, content },
+                Message { role: Role::User, content: vec![Block::ToolResult { id: "call_abc".into(), content: "ok".into(), is_error: false }] },
+            ],
+            max_tokens: 10,
+            params: crate::Params { kind, reasoning: Some(true), effort: Some("high".into()), ..Default::default() },
+            options: Map::new(),
+        }
+    }
+
+    // piton: ContextRenewal.protocols
+    #[test]
+    fn gemini_gets_the_signature_of_a_call_back() {
+        let mut decoder = Decoder::default();
+        let line = r#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_abc","extra_content":{"google":{"thought_signature":"sig"}},"function":{"name":"read","arguments":"{}"}}]}}]}"#;
+        decoder.event(line, &mut |_| {}).unwrap();
+        let message = Decoder::response(decoder).message;
+        assert_eq!(message.content[0].call_signature(), Some("sig"));
+        let mut request = after_a_call(Kind::Gemini, vec![]);
+        request.messages[0] = message;
+        let call = |request: &Request| body(request)["messages"][0]["tool_calls"][0].clone();
+        assert_eq!(call(&request)["extra_content"], json!({"google": {"thought_signature": "sig"}}));
+        request.params.kind = Kind::Generic;
+        assert!(call(&request).get("extra_content").is_none());
+    }
+
+    #[test]
+    fn mistral_thinks_in_parts_of_the_content() {
+        let mut decoder = Decoder::default();
+        for line in [
+            r#"{"choices":[{"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"Plan."}]}]}}]}"#,
+            r#"{"choices":[{"delta":{"content":"Done."},"finish_reason":"stop"}]}"#,
+        ] {
+            decoder.event(line, &mut |_| {}).unwrap();
+        }
+        let content = Decoder::response(decoder).message.content;
+        assert_eq!(content, vec![Block::Thinking { text: "Plan.".into(), signature: None }, Block::Text { text: "Done.".into() }]);
+        let body = body(&after_a_call(Kind::Mistral, content));
+        let messages = &body["messages"];
+        assert_eq!(messages[0]["content"][0], json!({"type": "thinking", "thinking": [{"type": "text", "text": "Plan."}]}));
+        assert_eq!(messages[0]["content"][1], json!({"type": "text", "text": "Done."}));
+        let id = messages[0]["tool_calls"][0]["id"].as_str().unwrap();
+        assert!(id.len() == 9 && id != "call_abc" && messages[1]["tool_call_id"] == id, "{messages}");
+        assert!(body.get("stream_options").is_none());
+    }
+
+    // piton: Chat.inference
+    #[test]
+    fn each_dialect_gets_its_own_reasoning_fields() {
+        let thought = || vec![Block::Thinking { text: "Plan.".into(), signature: None }];
+        let sent = |kind| body(&after_a_call(kind, thought()));
+        assert_eq!(sent(Kind::Zai)["thinking"], json!({"type": "enabled", "clear_thinking": false}));
+        assert!(sent(Kind::Zai).get("reasoning_effort").is_none());
+        assert_eq!(sent(Kind::Qwen)["enable_thinking"], true);
+        assert_eq!(sent(Kind::Moonshot)["messages"][0]["reasoning_content"], "Plan.");
+        assert_eq!(sent(Kind::Groq)["reasoning_format"], "parsed");
+        assert_eq!(sent(Kind::Cerebras)["max_completion_tokens"], 10);
+        for kind in [Kind::Gemini, Kind::Groq, Kind::Cerebras] {
+            assert_eq!(sent(kind)["reasoning_effort"], "high");
+            assert!(sent(kind)["messages"][0].get("reasoning_content").is_none(), "{}", kind.as_str());
+        }
     }
 }

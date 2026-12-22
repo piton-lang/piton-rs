@@ -17,7 +17,7 @@ targets: Optional. Which tests to run: a test's name, or a file or directory hol
 ## Named Arguments
 
 ```
-agent: Which tool judges the tests [ claude | codex | opencode | muse ]
+agent: Which tool judges the tests [ claude | codex | opencode | muse | copilot | grok | pi | droid | qwen | kilo ]
 model: The model that judges the tests, `-m` for short, given to the tool as `piton agent --model` gives it; given with no model, it lists the models of the agent and runs nothing; given a value that is not one of the models, it lists the models that contain it, else all of them, and runs nothing
 against: What every test is judged against instead of what it says [ spec | code | both ]
 jobs: How many tests run at once

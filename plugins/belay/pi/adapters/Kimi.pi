@@ -1,0 +1,25 @@
+from ./SharedSkills import SharedSkillsAdapter
+
+// Checked 2026-12-22 against Kimi Code 2.10.2: its help and its package. The
+// older kimi-cli is archived.
+export anchor KimiAdapter extends SharedSkillsAdapter:
+    description: Compile Belay constructs into Kimi Code artifacts.
+    targetId: kimi
+    referenceRoot: .kimi-code/reference
+
+    instruction:
+        output: AGENTS.md at the scope selected by InstructionMapping
+        format: Markdown
+        loading:
+            Kimi Code reads AGENTS.md from the project root down to the working
+            directory at startup.
+
+    discovery: Kimi Code discovers .kimi-code/skills and .agents/skills.
+
+    agent:
+        output: .kimi-code/agents/<name>.md
+        format: Markdown with YAML frontmatter
+        metadata:
+            name: Normalized construct name
+            description: Agent description
+            tools: Explicit tool list when configured

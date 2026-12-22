@@ -88,9 +88,13 @@ export cli-command Chat:
             The terminal interface and the command entry of chat.
 
     providers:
-        It talks to the API of each provider directly. Anthropic uses its
-        Messages API. OpenAI, DeepSeek, OpenRouter and local servers such as
-        Ollama use the OpenAI chat API. Each provider streams, and each stream
+        It talks to the API of each provider directly, with one of three
+        protocols. The Anthropic Messages API serves Anthropic, and Claude on
+        Amazon Bedrock and on Microsoft Foundry. The OpenAI Responses API serves
+        OpenAI and xAI, because OpenAI's chat API refuses tools together with a
+        reasoning effort. The OpenAI chat API serves DeepSeek, OpenRouter,
+        Gemini, Moonshot, Z.ai, MiniMax, Mistral, Groq, Cerebras, Qwen, and
+        local servers such as Ollama. Each provider streams, and each stream
         becomes the same events. A transient failure is tried again as
         @{ExecutionReliability} says.
 
@@ -113,17 +117,27 @@ export cli-command Chat:
         The harness sends only the parameters that the provider and the model
         accept. A setting that the model cannot take is dropped with a warning.
         Anthropic gets adaptive thinking with summarized display, and the effort
-        in output_config. It never gets temperature or top_p. Opus cannot turn
-        reasoning off, so an off choice keeps it on and warns. DeepSeek gets
-        thinking enabled or disabled and reasoning_effort, and it gets no
-        temperature in thinking mode. OpenAI gets max_completion_tokens and
-        reasoning_effort. OpenRouter gets a reasoning object.
-        parallel_tool_calls goes only to the providers that accept it.
+        in output_config. It never gets temperature or top_p. Opus and Sonnet
+        cannot turn reasoning off, so an off choice keeps it on and warns.
+        DeepSeek gets thinking enabled or disabled and reasoning_effort, and it
+        gets no temperature in thinking mode. The Responses API gets
+        max_output_tokens, a reasoning object with the effort and a summary, and
+        store off, so the provider keeps no conversation. OpenRouter gets a
+        reasoning object. Moonshot, Z.ai and MiniMax get the thinking switch,
+        and Qwen gets enable_thinking. Gemini, Moonshot, MiniMax, Mistral, Groq
+        and Cerebras get reasoning_effort. parallel_tool_calls goes only to the
+        providers that accept it.
 
         Signed reasoning goes back to Anthropic as it came. Unsigned reasoning
-        never goes to Anthropic. DeepSeek gets its reasoning_content back. A
-        model change to another protocol removes the reasoning of the earlier
-        model. The harness never writes reasoning that a model did not write.
+        never goes to Anthropic. Encrypted reasoning goes back to the Responses
+        API as it came, and the thought signature of a Gemini call goes back
+        with that call. Mistral gets its reasoning back as thinking parts. Groq,
+        Cerebras and Gemini refuse or do not define a field for plain reasoning,
+        so they get none. Every other provider of the chat API gets
+        reasoning_content back. A model change to another protocol removes the
+        reasoning of the earlier model, and a change to another provider removes
+        what only the earlier provider can read, also in a resumed session. The
+        harness never writes reasoning that a model did not write.
 
         Each request has a timeout, and a stream stops after a time with no
         data. limits.max_cost stops a session at a budget. A model with no price
@@ -343,16 +357,21 @@ export cli-command Chat:
         t tests the connection, m opens /models and d removes a provider. A
         built-in provider can be reset but not removed.
 
-        A new provider starts from a preset: Anthropic, OpenAI, DeepSeek,
-        OpenRouter, Ollama or a custom OpenAI-compatible server. Its form has
-        the name, the protocol, the endpoint, whether it needs a key, a key
-        variable and extra headers. A key must not go over plain http to another
-        computer, and a header must not hold a key. The key form has a masked
-        field and a choice of the store. Paste into it removes white space and
-        line breaks, and never saves the form.
+        A new provider starts from a preset: each provider that
+        @{Chat.providers} names, a local server such as LM Studio, llama.cpp or
+        vLLM, or a custom server. The endpoint of Claude on Bedrock names the
+        region, and that of Claude on Foundry names the resource, so the form
+        asks to check it. Its form has the name, the protocol, the endpoint,
+        whether it needs a key, a key variable and extra headers. A key must not
+        go over plain http to another computer, and a header must not hold a
+        key. The key form has a masked field and a choice of the store. Paste
+        into it removes white space and line breaks, and never saves the form.
 
         A connection test lists the models of the provider: GET /v1/models for
-        Anthropic and GET /models for the other providers. It runs in the
+        Anthropic and for Claude on Bedrock, and GET /models for the other
+        providers. Claude on Foundry has no such list, so the test sends a
+        request without a model, which cannot run: a refused key fails the test,
+        and a refused request passes it with no models. It runs in the
         background with a progress view. Esc closes the view; the result still
         goes to /providers. A refused key, an endpoint that is not found and a
         server that does not answer each give a clear message.

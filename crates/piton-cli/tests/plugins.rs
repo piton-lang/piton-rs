@@ -265,13 +265,13 @@ fn a_command_piton_has_is_not_replaced() {
 }
 
 /// A stand-in for an agentic tool. It records its arguments and its OpenCode
-/// configuration. Then it exits with 7.
-const FAKE_TOOL: &str = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/../$(basename \"$0\").args\"\nprintf '%s' \"$OPENCODE_CONFIG_CONTENT\" > \"$(dirname \"$0\")/../$(basename \"$0\").env\"\nexit 7\n";
+/// or Kilo configuration. Then it exits with 7.
+const FAKE_TOOL: &str = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/../$(basename \"$0\").args\"\nprintf '%s' \"$OPENCODE_CONFIG_CONTENT$KILO_CONFIG_CONTENT\" > \"$(dirname \"$0\")/../$(basename \"$0\").env\"\nexit 7\n";
 
 #[test]
 fn piton_agent_launches_each_tool_with_fluency_through_belay() {
     let fixture = project("agent");
-    for tool in ["claude", "codex", "opencode", "muse", "agy"] {
+    for tool in ["claude", "codex", "opencode", "muse", "agy", "copilot", "grok", "pi", "droid", "qwen", "kilo", "kimi", "kiro-cli", "amp", "goose", "cline"] {
         fixture.write(&format!("bin/{tool}"), FAKE_TOOL);
         std::fs::set_permissions(
             fixture.dir.join(format!("bin/{tool}")),
@@ -288,6 +288,7 @@ fn piton_agent_launches_each_tool_with_fluency_through_belay() {
             .output()
             .expect("run piton");
         let tool = args.get(1).copied().unwrap_or("claude");
+        let tool = if tool == "kiro" { "kiro-cli" } else { tool };
         let recorded = std::fs::read_to_string(fixture.dir.join(format!("{tool}.args"))).unwrap_or_default();
         let env = std::fs::read_to_string(fixture.dir.join(format!("{tool}.env"))).unwrap_or_default();
         (
@@ -351,6 +352,63 @@ fn piton_agent_launches_each_tool_with_fluency_through_belay() {
     assert_eq!(args[0], "-i");
     let (_, args, _) = run(&["agent", "agy", "models"]);
     assert_eq!(args, ["models"]);
+
+    // piton: AgentCli.launch
+    // These tools add the prompt to their instructions.
+    let (_, args, _) = run(&["agent", "grok", "--message", "Build it"]);
+    assert_eq!(args[0], "--rules");
+    assert_eq!(args.last().map(String::as_str), Some("Build it"));
+    for (tool, option) in [("pi", "--append-system-prompt"), ("droid", "--append-system-prompt-file")] {
+        let (_, args, _) = run(&["agent", tool, "--message", "Build it"]);
+        assert_eq!(args[0], option);
+        assert!(args[1].contains("piton-belay-"), "{args:?}");
+        assert_eq!(args[2..], ["Build it"]);
+    }
+    let (_, args, _) = run(&["agent", "qwen", "--message", "Build it"]);
+    assert_eq!(args[0], "--append-system-prompt");
+    assert_eq!(&args[args.len() - 2..], ["-i", "Build it"]);
+    let (_, args, env) = run(&["agent", "kilo", "--message", "Build it"]);
+    assert_eq!(args, ["--prompt", "Build it"]);
+    assert!(env.contains("\"instructions\":[") && env.contains("piton-belay-"), "{env}");
+    // These tools get the prompt as the start of the first message.
+    for (tool, start) in [("copilot", &["-i"][..]), ("goose", &["run", "-s", "-t"]), ("kiro", &["chat"]), ("cline", &["-i"])] {
+        let (_, args, _) = run(&["agent", tool, "--message", "Build it"]);
+        assert_eq!(&args[..start.len()], start, "{tool}");
+        let text = args[start.len()..].join("\n");
+        assert!(text.starts_with("This project is written in Piton") && text.ends_with("\n\nBuild it"), "{tool}: {text}");
+    }
+    let (_, args, _) = run(&["agent", "copilot", "-p", "hi"]);
+    assert_eq!(args[0], "-p", "a headless run gets one prompt");
+    assert_eq!(args.last().map(String::as_str), Some("hi"));
+    for (words, start) in [
+        (&["agent", "kiro", "fix it"][..], &["chat"][..]),
+        (&["agent", "kiro", "chat", "--agent", "a", "fix it"], &["chat", "--agent", "a"]),
+        (&["agent", "cline", "fix it"], &["-i"]),
+        (&["agent", "copilot", "fix it"], &["-i"]),
+    ] {
+        let (_, args, _) = run(words);
+        assert_eq!(&args[..start.len()], start, "{words:?}");
+        let text = args[start.len()..].join("\n");
+        assert!(text.starts_with("This project is written in Piton") && text.ends_with("\n\nfix it"), "{words:?}: {text}");
+    }
+    let (_, args, _) = run(&["agent", "kiro", "--agent", "a"]);
+    assert_eq!(&args[..3], ["chat", "--agent", "a"], "the value of an option stays");
+    // piton: AgentCli.launch.unprompted
+    for tool in ["kimi", "amp"] {
+        let (code, args, _) = run(&["agent", tool]);
+        assert_eq!((code, args.join("")), (7, String::new()), "{tool}");
+        std::fs::remove_file(fixture.dir.join(format!("{tool}.args"))).expect("remove");
+        let (code, _, _) = run(&["agent", tool, "--message", "Build it"]);
+        assert_eq!(code, 1, "{tool}");
+        assert!(!fixture.dir.join(format!("{tool}.args")).exists(), "{tool} did not start");
+    }
+    // piton: AgentCli.models
+    // Droid takes a model only with exec.
+    let (code, _, _) = run(&["agent", "droid", "--model", "some-model"]);
+    assert_eq!(code, 1);
+    let (_, args, _) = run(&["agent", "droid", "--model", "some-model", "exec", "hi"]);
+    assert_eq!(args[0], "exec");
+    assert_eq!(&args[args.len() - 3..], ["--model", "some-model", "hi"]);
 
     // The output names a tool that the system does not have, and tells the
     // alternative.

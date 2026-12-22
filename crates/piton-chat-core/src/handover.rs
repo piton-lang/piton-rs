@@ -13,11 +13,33 @@ use serde::{Deserialize, Serialize};
 
 use crate::ledger::{short, Ledger, Outcome};
 
-/// The agents that `piton agent` starts, with their programs.
-pub const AGENTS: &[(&str, &str)] = &[("claude", "Claude Code"), ("codex", "Codex"), ("opencode", "OpenCode"), ("muse", "Muse"), ("agy", "Antigravity")];
+/// The agents that `piton agent` starts with a first message, with their
+/// labels. Kimi and Amp take no such message.
+// piton: BuildHandoff.destinations
+pub const AGENTS: &[(&str, &str)] = &[
+    ("claude", "Claude Code"),
+    ("codex", "Codex"),
+    ("opencode", "OpenCode"),
+    ("muse", "Muse"),
+    ("agy", "Antigravity"),
+    ("copilot", "GitHub Copilot"),
+    ("grok", "Grok Build"),
+    ("pi", "Pi"),
+    ("droid", "Factory Droid"),
+    ("qwen", "Qwen Code"),
+    ("kilo", "Kilo Code"),
+    ("kiro", "Kiro"),
+    ("goose", "Goose"),
+    ("cline", "Cline"),
+];
 
-/// The agents that can judge tests. The test plugin does not run agy.
-pub const JUDGES: &[&str] = &["claude", "codex", "opencode", "muse"];
+/// The agents that can judge tests, as the test plugin runs them.
+pub const JUDGES: &[&str] = &["claude", "codex", "opencode", "muse", "copilot", "grok", "pi", "droid", "qwen", "kilo"];
+
+/// The program of an agent.
+fn program(agent: &str) -> &str {
+    if agent == "kiro" { "kiro-cli" } else { agent }
+}
 
 /// The place of the prompt in a command of the user.
 const PLACE: &str = "$PROMPT";
@@ -337,7 +359,7 @@ pub fn on_path(program: &str) -> bool {
 
 /// The agents that are on the computer.
 pub fn installed() -> Vec<(&'static str, &'static str)> {
-    AGENTS.iter().copied().filter(|(program, _)| on_path(program)).collect()
+    AGENTS.iter().copied().filter(|(name, _)| on_path(program(name))).collect()
 }
 
 /// The agents on the computer that can judge tests.
@@ -353,7 +375,7 @@ pub fn destinations(commands: &BTreeMap<String, AgentCommand>) -> Vec<Destinatio
         .iter()
         .map(|(name, agent)| place(format!("user:{name}"), name, "your command", agent.command.first().is_some_and(|p| p.contains(['/', '\\']) || on_path(p))))
         .collect();
-    out.extend(AGENTS.iter().map(|(name, label)| place(name.to_string(), label, "starts here, and you come back when it ends", on_path(name))));
+    out.extend(AGENTS.iter().map(|(name, label)| place(name.to_string(), label, "starts here, and you come back when it ends", on_path(program(name)))));
     out.sort_by_key(|d| !d.installed);
     let missing = out.iter().position(|d| !d.installed).unwrap_or(out.len());
     out.insert(missing, place("copy".into(), "Clipboard", "paste it into any agent", true));

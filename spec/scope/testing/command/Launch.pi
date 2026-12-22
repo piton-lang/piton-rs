@@ -12,6 +12,27 @@ export anchor TestLaunch:
     muse:
         muse exec -c run.developer_prompt=<short prompt as a JSON string>
         <request>, inside Muse's own sandbox
+    copilot:
+        copilot -p <short prompt and request> -s --allow-all-tools
+        --deny-tool=write --deny-tool=shell, where a denial wins, and
+        --available-tools with only its tools that read, which leaves out MCP
+        tools
+    grok:
+        grok -p <request> --rules <short prompt> --tools read_file,grep,list_dir
+        --deny MCPTool
+    pi:
+        pi -p --append-system-prompt <fluency file> --tools read,grep,find,ls
+        --no-mcp <request>
+    droid:
+        droid exec --append-system-prompt-file <fluency file> --only-tools
+        Read,Grep,Glob,LS <request>
+    qwen:
+        qwen <request> --append-system-prompt <short prompt> --exclude-tools
+        with its tools that edit, write and run, and --allowed-mcp-server-names
+        with an empty name, which allows no server
+    kilo:
+        kilo run <request>, with KILO_CONFIG_CONTENT as OpenCode gets its
+        configuration
     model:
         With a model, each tool also gets its model option before the request,
         as `piton agent` gives it.

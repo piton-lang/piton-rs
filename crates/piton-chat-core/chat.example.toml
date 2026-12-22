@@ -80,6 +80,12 @@ turn_summary = true
 # Redacted request bodies, for diagnostics. Off when absent.
 # log_requests = "/home/me/.local/state/piton-chat/requests"
 
+# These providers are built in: anthropic, openai, xai, gemini, moonshot, zai,
+# minimax, mistral, groq, cerebras, qwen, deepseek, openrouter and ollama. Each
+# needs only its key. The protocol of another one is "anthropic", "openai" (the
+# chat API) or "openai-responses". `kind` names the dialect of a proxy, such as
+# "mistral", when its address does not tell it.
+
 # A local server with the OpenAI chat API. It needs no credential.
 [providers.local]
 protocol = "openai"
@@ -193,8 +199,8 @@ search = "Search file contents with a regular expression. Prefer it to run with 
 [profiles.experimental.parameter_descriptions]
 "read.path" = "The file to read, relative to the project root."
 
-# A coding agent of your own for /build. Claude Code, Codex, OpenCode and Muse
-# need no entry. $PROMPT is the place of the prompt; without it, the prompt is
+# A coding agent of your own for /build. The agents that `piton agent` starts
+# with a first message, such as Claude Code and Codex, need no entry. $PROMPT is the place of the prompt; without it, the prompt is
 # the last argument. The agent starts in the project with the terminal.
 # [agents.aider]
 # command = ["aider", "--message", "$PROMPT"]

@@ -9,6 +9,7 @@
 
 use crate::config::{Config, Kind, ModelConfig};
 use crate::profile::ReasoningChoice;
+use crate::provider::config::Switch;
 use crate::provider::Params;
 
 /// The resolved settings of a request.
@@ -35,6 +36,7 @@ impl Settings {
 
 pub fn resolve(config: &Config, model: &ModelConfig, session: &ReasoningChoice) -> Settings {
     let kind = config.provider_kind(model);
+    let responses = config.providers.get(&model.provider).is_some_and(|p| p.protocol == "openai-responses");
     let harness = &config.harness;
     let defaults = ReasoningChoice { enabled: model.reasoning.enabled, effort: model.reasoning.effort.clone() };
     let choice = session.over(&harness.reasoning.over(&defaults));
@@ -48,11 +50,11 @@ pub fn resolve(config: &Config, model: &ModelConfig, session: &ReasoningChoice) 
             warnings.push(format!("{} cannot turn reasoning off; it stays on (lower the effort instead)", model.id));
             Some(true)
         }
-        (Some(false), Kind::OpenAi | Kind::Generic) if capability.can_disable.is_none() => {
+        (Some(false), kind) if kind != Kind::Anthropic && kind.switch() == Switch::None && capability.can_disable.is_none() => {
             warnings.push(format!("the provider of {} has no known switch for reasoning; nothing is sent", model.id));
             None
         }
-        (Some(true), Kind::OpenAi | Kind::Generic) => None,
+        (Some(true), kind) if kind != Kind::Anthropic && kind.switch() == Switch::None && !responses => None,
         (enabled, _) => enabled,
     };
     if params.reasoning == Some(false) {
@@ -66,8 +68,10 @@ pub fn resolve(config: &Config, model: &ModelConfig, session: &ReasoningChoice) 
             // An effort has no effect without reasoning.
         } else if !supported {
             warnings.push(format!("{} does not take effort `{effort}` (it takes {}); nothing is sent", model.id, capability.efforts.join(", ")));
-        } else if kind == Kind::Generic {
+        } else if kind == Kind::Generic && !responses {
             warnings.push(format!("the provider of {} is generic, so the harness does not know its effort field; set it in the model options", model.id));
+        } else if !responses && kind != Kind::Anthropic && !kind.takes_effort() && kind.switch() != Switch::Reasoning {
+            warnings.push(format!("the {} API has no effort field that the harness knows; set it in the model options", kind.as_str()));
         } else {
             params.effort = Some(effort.clone());
         }
@@ -125,12 +129,27 @@ mod tests {
         let off = resolve(&config, opus, &ReasoningChoice { enabled: Some(false), effort: None });
         assert_eq!(off.params.reasoning, Some(true), "Opus cannot turn reasoning off");
         assert_eq!(off.warnings.len(), 1);
-        let sonnet = resolve(&config, config.model("sonnet").unwrap(), &ReasoningChoice { enabled: Some(false), effort: None });
-        assert_eq!((sonnet.params.reasoning, sonnet.params.off_type.as_deref()), (Some(false), Some("between_tools")));
+        let haiku = resolve(&config, config.model("haiku").unwrap(), &ReasoningChoice { enabled: Some(false), effort: None });
+        assert_eq!((haiku.params.reasoning, haiku.params.off_type.as_deref()), (Some(false), Some("disabled")));
         let flash = resolve(&config, config.model("deepseek").unwrap(), &ReasoningChoice { enabled: None, effort: Some("max".into()) });
         assert_eq!(flash.params.kind, Kind::DeepSeek);
         assert_eq!(flash.params.effort.as_deref(), Some("max"));
         let bad = resolve(&config, config.model("deepseek").unwrap(), &ReasoningChoice { enabled: None, effort: Some("xhigh".into()) });
         assert!(bad.params.effort.is_none() && !bad.warnings.is_empty());
+        let of = |provider: &str| {
+            let mut model = config.model("deepseek").unwrap().clone();
+            model.provider = provider.into();
+            resolve(&config, &model, &ReasoningChoice { enabled: Some(true), effort: Some("high".into()) })
+        };
+        // The Responses API needs to know that the model reasons.
+        assert_eq!((of("openai").params.reasoning, of("xai").params.reasoning), (Some(true), Some(true)));
+        assert_eq!((of("groq").params.reasoning, of("groq").params.effort.as_deref()), (None, Some("high")));
+        let mut chat = config.clone();
+        chat.providers.get_mut("xai").unwrap().protocol = "openai".into();
+        let mut grok = config.model("deepseek").unwrap().clone();
+        grok.provider = "xai".into();
+        let grok = resolve(&chat, &grok, &ReasoningChoice { enabled: None, effort: Some("high".into()) });
+        assert!(grok.params.effort.is_none() && grok.warnings.len() == 1, "{:?}", grok.warnings);
+        assert!(of("qwen").params.effort.is_none() && of("qwen").warnings.len() == 1);
     }
 }

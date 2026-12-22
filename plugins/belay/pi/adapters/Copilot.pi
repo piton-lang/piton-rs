@@ -1,0 +1,34 @@
+from ./SharedSkills import SharedSkillsAdapter
+
+// Checked 2026-12-22 against GitHub Copilot CLI 1.0.129: its help, its skill
+// list and its instruction list in a project.
+export anchor CopilotAdapter extends SharedSkillsAdapter:
+    description: Compile Belay constructs into GitHub Copilot CLI artifacts.
+    targetId: copilot
+    referenceRoot: .github/reference
+
+    instruction:
+        output:
+            AGENTS.md at the project root for a project instruction or the root
+            scope; a path instruction for any other scope
+        format: Markdown
+        loading:
+            Copilot reads AGENTS.md in the working directory and its parents,
+            never in a subfolder below it.
+        scopedRule:
+            output: .github/instructions/<scope>.instructions.md
+            metadata:
+                applyTo: The scope path followed by /**
+
+    discovery:
+        Copilot discovers .github/skills, .agents/skills and .claude/skills, and
+        offers one copy of a skill that it finds again.
+
+    agent:
+        output: .github/agents/<name>.md
+        format: Markdown with YAML frontmatter
+        metadata:
+            name: Normalized construct name
+            description: Agent description
+            tools: Explicit tool list when configured
+            model: Explicit model when configured

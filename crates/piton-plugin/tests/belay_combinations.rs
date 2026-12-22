@@ -24,6 +24,25 @@ const ADAPTERS: &[(&str, &str)] = &[
     ("muse", "MuseAdapter"),
 ];
 
+/// The other adapters, in chosen combinations. All combinations of all
+/// adapters are too many. These have each adapter one time or more, and each
+/// way in which the tools share the skills and commands.
+const CHOSEN: &[&[(&str, &str)]] = &[
+    &[("copilot", "CopilotAdapter")],
+    &[("cline", "ClineAdapter")],
+    &[("kilo", "KiloAdapter")],
+    // Kilo needs its kilo.json to hide the command skills of Claude.
+    &[("claude-code", "ClaudeCodeAdapter"), ("kilo", "KiloAdapter")],
+    // Neither has commands, and Amp has no agents.
+    &[("amp", "AmpAdapter"), ("goose", "GooseAdapter"), ("kiro", "KiroAdapter")],
+    // Both write in one directory, so the first writes for the two.
+    &[("qwen", "QwenAdapter"), ("kimi", "KimiAdapter")],
+    // Grok finds the skills of Claude, and Pi does not.
+    &[("claude-code", "ClaudeCodeAdapter"), ("grok", "GrokAdapter"), ("pi", "PiAdapter")],
+    // Droid does not read the policy file of Codex.
+    &[("codex", "CodexAdapter"), ("droid", "DroidAdapter")],
+];
+
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
@@ -139,7 +158,8 @@ fn shown(path: &Path, contents: &str) -> String {
     }
 }
 
-/// Returns each combination of one or more adapters, in the order of the list.
+/// Returns each combination of one or more of `ADAPTERS`, in the order of the
+/// list, then the chosen combinations.
 fn combinations() -> Vec<Vec<(&'static str, &'static str)>> {
     (1..1u32 << ADAPTERS.len())
         .map(|mask| {
@@ -150,6 +170,7 @@ fn combinations() -> Vec<Vec<(&'static str, &'static str)>> {
                 .map(|(_, adapter)| *adapter)
                 .collect()
         })
+        .chain(CHOSEN.iter().map(|chosen| chosen.to_vec()))
         .collect()
 }
 

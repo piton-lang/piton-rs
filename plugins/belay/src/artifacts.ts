@@ -155,8 +155,10 @@ export function renderSkill(context: TargetContext, item: Construct, draft: Draf
   draft.push({ path, contents, kind: "skill", target: target.id, origin: item.name, copied: null, anchors: [item.anchor] });
 }
 
+/** Renders a command. `metadata` writes the activation metadata also for a
+ * target that has a policy file for it. */
 // piton: CommandBehavior
-export function renderCommand(context: TargetContext, item: Construct, draft: Draft): void {
+export function renderCommand(context: TargetContext, item: Construct, metadata: boolean, draft: Draft): void {
   const { world, target } = context;
   const { source } = world;
   // The `x-` prefix tells a command from a skill where the two share a
@@ -176,7 +178,7 @@ export function renderCommand(context: TargetContext, item: Construct, draft: Dr
   if (!isBlank(description)) fields.description = trim(description);
   // A user invokes a command deliberately. A skill that the model selects
   // would change what the command means.
-  if (target.commandSupport === "translated-skill") fields["disable-model-invocation"] = true;
+  if (target.commandSupport === "translated-skill" || metadata) fields["disable-model-invocation"] = true;
   const consumed = nativeOptions(context, item, fields, draft);
   const rest = remainderSections(context, item, path, consumed, 1);
   const contents = `${source.ctx.encode("frontmatter", fields)}\n${body(prompt, rest)}`;

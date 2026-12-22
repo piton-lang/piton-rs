@@ -1,0 +1,27 @@
+from ./SharedSkills import SharedSkillsAdapter
+
+// Checked 2026-12-22 against the help of the Amp CLI and
+// https://ampcode.com/manual
+export anchor AmpAdapter extends SharedSkillsAdapter:
+    description: Compile Belay constructs into Amp artifacts.
+    targetId: amp
+    referenceRoot: .amp/reference
+
+    instruction:
+        output: AGENTS.md at the scope selected by InstructionMapping
+        format: Markdown
+        loading:
+            Amp reads AGENTS.md in the working directory and its parents at
+            startup, and a nested one when it reads files beside it.
+
+    discovery: Amp discovers .agents/skills and .claude/skills.
+
+    command:
+        support: unsupported
+        description:
+            The model can select each skill of Amp, and Amp has no command
+            files, so no form keeps the activation of a command.
+
+    agent:
+        support: unsupported
+        description: Amp has no agent definition in a project.

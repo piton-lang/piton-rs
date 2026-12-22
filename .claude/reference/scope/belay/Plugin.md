@@ -42,7 +42,7 @@ Reference documents and the Markdown in every construct are rendered by the host
 
 ## Capabilities
 
-Belay may read files in the project, which vendored skills and agents need, and write its outputs: the agent directories .claude, .codex, .agents, .opencode and .muse, and the instruction files CLAUDE.md and AGENTS.md wherever its instructions put them. It runs the agentic tools for `piton agent`, and writes temporary files that hold the prompt for the tools that read it from a file.
+Belay may read files in the project, which vendored skills and agents need, and write its outputs: the directory of each agent, of .github only the parts that Copilot reads, and the instruction files CLAUDE.md and AGENTS.md wherever its instructions put them. It runs the agentic tools for `piton agent`, and writes temporary files that hold the prompt for the tools that read it from a file.
 
 ## Commands
 
@@ -51,7 +51,7 @@ Belay may read files in the project, which vendored skills and agents need, and 
 
 ## Exports
 
-Belay exports agents, for plugins that launch agentic tools: list, the tools it knows, each with its name, the program it runs and its target; fluency, the full fluency prompt of a tool; prompt, the prompt a tool is given, as text and, for a tool that reads it from a file, the temporary file that holds it; and launch, how to start a tool interactively with that prompt and, optionally, a first message, as a program, arguments and environment. The plugin that uses them runs the tool itself, with its own capabilities. The test plugin requires Belay and uses them.
+Belay exports agents, for plugins that launch agentic tools: list, the tools it knows, each with its name, the program it runs, its target and whether it takes a first message; fluency, the full fluency prompt of a tool; prompt, the prompt a tool is given, as text and, for a tool that reads it from a file, the temporary file that holds it; and launch, how to start a tool interactively with that prompt and, optionally, a first message, as a program, arguments and environment. The plugin that uses them runs the tool itself, with its own capabilities. The test plugin requires Belay and uses them.
 
 ## Editor
 
