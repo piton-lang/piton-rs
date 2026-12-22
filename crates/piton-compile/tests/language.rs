@@ -1922,3 +1922,21 @@ fn an_unclosed_string_or_escape_is_named_as_such() {
     let codes = error_codes("export a: {\"unterminated}\nexport b: \\ abc\n");
     assert_eq!(codes, vec!["unterminated-string", "unterminated-escape"]);
 }
+
+// piton: Whitespace.depth
+#[test]
+fn the_deepest_block_compiles_on_a_small_stack() {
+    let result = std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024)
+        .spawn(|| {
+            // The body of the anchor and the value are the first two levels.
+            for (line, last) in [("- item", "- end"), ("key:", "key: end")] {
+                let lines: String = (2..100).map(|level| format!("{}{}\n", "    ".repeat(level), if level == 99 { last } else { line })).collect();
+                let json = compile_to_json(&format!("export anchor Deep:\n    value:\n{lines}"), "Deep");
+                assert!(json.contains("end"), "{json}");
+            }
+        })
+        .expect("thread")
+        .join();
+    assert!(result.is_ok());
+}

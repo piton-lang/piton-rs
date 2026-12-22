@@ -39,6 +39,7 @@ pub fn parse(source: &str, path: &Path) -> Parse {
         file: path.to_path_buf(),
         lines: lines.lines,
         pos: 0,
+        depth: 0,
         events: Vec::new(),
         diagnostics: lines.diagnostics,
     };
@@ -233,11 +234,18 @@ enum Event {
 // Parser
 // ---------------------------------------------------------------------------
 
+/// The largest number of levels that blocks and lists on one line can nest.
+/// Each level goes down the stack, here and in each later walk of the tree.
+// piton: Whitespace.depth
+const MAX_DEPTH: usize = 100;
+
 struct Parser<'a> {
     source: &'a str,
     file: PathBuf,
     lines: Vec<Line>,
     pos: usize,
+    /// The number of open blocks and lists on one line.
+    depth: usize,
     events: Vec<Event>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -728,8 +736,44 @@ impl<'a> Parser<'a> {
 
     // -- blocks ---------------------------------------------------------
 
-    /// Parses each line that has more indentation than `parent_indent`.
+    /// Reports text that nests too deep.
+    fn too_deep(&mut self, span: Span) {
+        self.diagnostics.push(
+            Diagnostic::error("too-deep", format!("this nests more than {MAX_DEPTH} levels deep"), &self.file, span)
+                .with_help("move the inner part to a variable or an anchor of its own"),
+        );
+    }
+
+    /// Parses each line that has more indentation than `parent_indent`. At the
+    /// limit of the depth, it reports the block and skips it. The tree keeps
+    /// the text as an error.
     fn parse_block(&mut self, parent_indent: usize) -> Block {
+        if self.depth < MAX_DEPTH {
+            self.depth += 1;
+            let block = self.parse_block_lines(parent_indent);
+            self.depth -= 1;
+            return block;
+        }
+        while self.peek().is_some_and(|line| line.blank) {
+            self.pos += 1;
+        }
+        let Some(first) = self.peek().cloned() else {
+            return Block { span: Span::new(self.source.len(), self.source.len()), items: Vec::new() };
+        };
+        self.too_deep(first.code_span);
+        self.enter(SyntaxKind::ERROR, first.start);
+        let mut end = first.end;
+        while let Some(line) = self.peek().filter(|line| line.blank || line.indent > parent_indent) {
+            if !line.blank {
+                end = line.end;
+            }
+            self.pos += 1;
+        }
+        self.leave(end);
+        Block { span: Span::new(first.start, end), items: Vec::new() }
+    }
+
+    fn parse_block_lines(&mut self, parent_indent: usize) -> Block {
         let start = self.peek().map(|l| l.start).unwrap_or(self.source.len());
         let mut items: Vec<BlockItem> = Vec::new();
         let mut paragraph: Vec<ProseLine> = Vec::new();
@@ -1088,7 +1132,13 @@ impl<'a> Parser<'a> {
         let inner = &text[1..text.len() - 1];
         let inner_start = start + 1;
         let mut items = Vec::new();
-        for (piece, offset) in split_top_level(inner) {
+        // An inner list at the limit of the depth stays empty.
+        let deep = self.depth >= MAX_DEPTH;
+        if deep {
+            self.too_deep(Span::new(start, start + text.len()));
+        }
+        self.depth += 1;
+        for (piece, offset) in split_top_level(if deep { "" } else { inner }) {
             let piece_trimmed = piece.trim();
             if piece_trimmed.is_empty() {
                 continue;
@@ -1122,6 +1172,7 @@ impl<'a> Parser<'a> {
                 });
             }
         }
+        self.depth -= 1;
         let end = start + text.len();
         self.token(SyntaxKind::R_BRACKET, Span::new(end - 1, end));
         self.leave(end);
@@ -1784,6 +1835,37 @@ mod tests {
         let parse = parse_str(source);
         assert_clean(&parse);
         assert_eq!(parse.syntax().text().to_string(), source);
+    }
+
+    // piton: Whitespace.depth
+    #[test]
+    fn deep_blocks_are_an_error_and_not_a_crash() {
+        // The size of the stack of the threads that parse a project.
+        let result = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(|| {
+                let nested = |line: &str, levels: usize| -> String {
+                    let lines: String = (1..=levels).map(|level| format!("{}{line}\n", " ".repeat(level))).collect();
+                    format!("deep:\n{lines}after: yes\n")
+                };
+                for line in ["- item", "-", "key:"] {
+                    let source = nested(line, 1_000);
+                    let parse = parse_str(&source);
+                    let deep: Vec<_> = parse.diagnostics.iter().filter(|d| d.code == "too-deep").collect();
+                    assert_eq!(deep.len(), 1, "{line}");
+                    assert_eq!(parse.syntax().text().to_string(), source, "the tree keeps the text");
+                    assert_eq!(parse.file.items.len(), 2, "{line}: the parser goes on after the block");
+                }
+                let list = format!("deep: {}x{}\n", "[".repeat(5_000), "]".repeat(5_000));
+                let parse = parse_str(&list);
+                assert_eq!(parse.diagnostics.iter().filter(|d| d.code == "too-deep").count(), 1);
+                assert_eq!(parse.syntax().text().to_string(), list);
+                assert_clean(&parse_str(&nested("- item", MAX_DEPTH)));
+                assert!(!parse_str(&nested("- item", MAX_DEPTH + 1)).diagnostics.is_empty());
+            })
+            .expect("thread")
+            .join();
+        assert!(result.is_ok());
     }
 
     #[test]

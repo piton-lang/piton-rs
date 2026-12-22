@@ -63,6 +63,8 @@ Core facts:
 - **Indentation is structure.** Use tabs or spaces, the same in all of one
   file. The canonical form is 4 spaces. `piton format` writes it, and you
   cannot change this.
+- Blocks, and lists on one line, can nest 100 levels deep. A deeper one is a
+  `too-deep` error, and Piton skips it.
 - **Comments** start with `//` on their own line. Piton has no block comments.
 - After code on a line, `//` is text. `url: https://x.com // note` is one
   string.
