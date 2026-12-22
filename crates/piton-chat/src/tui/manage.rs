@@ -512,7 +512,7 @@ impl App {
         self.screens.manage.waiting = Some((generation, next));
         self.dialogs.overlay = Some(Overlay::Busy(Busy {
             title: format!("Testing {name}"),
-            text: format!("Asking {} for its models…", piton_chat_core::probe::models_url(&provider)),
+            text: format!("Asking {}…", piton_chat_core::probe::test_url(&provider)),
             since: Instant::now(),
         }));
         let done = self.channels.done.clone();
@@ -551,7 +551,12 @@ impl App {
         let next = self.screens.manage.waiting.take().is_some_and(|(_, next)| next);
         match result {
             Ok(models) => {
-                self.info(format!("  {name} is connected; it lists {} models.", models.len()));
+                let foundry = self.shared.config.providers.get(&name).is_some_and(ProviderConfig::is_foundry);
+                self.info(if foundry {
+                    format!("  {name} is connected. It has no model list: a model id is the name of your deployment.")
+                } else {
+                    format!("  {name} is connected; it lists {} models.", models.len())
+                });
                 if let Flow::Resolve(model) = self.screens.manage.flow.clone() {
                     self.screens.manage.flow = Flow::None;
                     self.dialogs.overlay = None;

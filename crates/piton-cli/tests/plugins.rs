@@ -268,6 +268,26 @@ fn a_command_piton_has_is_not_replaced() {
 /// or Kilo configuration. Then it exits with 7.
 const FAKE_TOOL: &str = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/../$(basename \"$0\").args\"\nprintf '%s' \"$OPENCODE_CONFIG_CONTENT$KILO_CONFIG_CONTENT\" > \"$(dirname \"$0\")/../$(basename \"$0\").env\"\nexit 7\n";
 
+// piton: AgentCli.prompt
+#[test]
+fn the_primer_names_the_place_of_the_scoped_guidance() {
+    let fixture = Fixture::new("primer");
+    fixture.write("spec/index.pi", "export anchor A:\n    a: b\n");
+    for (adapter, tool, place) in [
+        ("CopilotAdapter", "copilot", "rule files in `.github/instructions`"),
+        ("ClineAdapter", "cline", "rule files in `.cline/rules`"),
+        ("PiAdapter", "pi", "`AGENTS.md` files placed next to the code"),
+    ] {
+        fixture.write(
+            "piton.config.pi",
+            &format!("use @piton/config\nuse @piton/belay\n\nfrom @piton/belay import {adapter}\n\nexport piton-config Config:\n    root: ./spec\n    entry: ./spec/index.pi\n\n    plugins:\n        - {{Belay}}\n\nbelay-config Belay:\n    codeRoot: ./src\n    adapters:\n        - {{{adapter}}}\n"),
+        );
+        let (stdout, stderr, code) = fixture.run(&["agent", tool, "--print-fluency"]);
+        assert_eq!(code, 0, "{stderr}");
+        assert!(stdout.contains(place), "{tool}: {}", &stdout[..stdout.len().min(900)]);
+    }
+}
+
 #[test]
 fn piton_agent_launches_each_tool_with_fluency_through_belay() {
     let fixture = project("agent");
@@ -393,6 +413,9 @@ fn piton_agent_launches_each_tool_with_fluency_through_belay() {
     }
     let (_, args, _) = run(&["agent", "kiro", "--agent", "a"]);
     assert_eq!(&args[..3], ["chat", "--agent", "a"], "the value of an option stays");
+    let (stdout, stderr, code) = fixture.run(&["agent", "qwen", "--model"]);
+    assert_eq!(code, 1, "{stdout}");
+    assert!(stderr.contains("qwen has no command that lists its models"), "{stderr}");
     // piton: AgentCli.launch.unprompted
     for tool in ["kimi", "amp"] {
         let (code, args, _) = run(&["agent", tool]);

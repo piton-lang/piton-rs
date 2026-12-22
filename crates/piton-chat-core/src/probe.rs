@@ -25,6 +25,15 @@ pub struct Discovered {
     pub pricing: Option<Pricing>,
 }
 
+/// The address that the connection test asks.
+pub fn test_url(provider: &ProviderConfig) -> String {
+    if provider.is_foundry() {
+        format!("{}/v1/messages", provider.base_url.trim_end_matches('/'))
+    } else {
+        models_url(provider)
+    }
+}
+
 /// The address of the model list.
 pub fn models_url(provider: &ProviderConfig) -> String {
     let base = provider.base_url.trim_end_matches('/');
@@ -46,7 +55,7 @@ pub async fn list_models(provider: &ProviderConfig, key: Option<&Resolved>) -> R
         .build()
         .map_err(|e| e.to_string())?;
     let foundry = provider.is_foundry();
-    let url = if foundry { format!("{}/v1/messages", provider.base_url.trim_end_matches('/')) } else { models_url(provider) };
+    let url = test_url(provider);
     let mut request = if foundry { client.post(&url).json(&serde_json::json!({})) } else { client.get(&url) };
     if provider.protocol == "anthropic" {
         request = request.header("anthropic-version", crate::provider::anthropic::API_VERSION);
@@ -85,7 +94,12 @@ pub async fn list_models(provider: &ProviderConfig, key: Option<&Resolved>) -> R
         });
     }
     let body: Value = serde_json::from_str(&text).map_err(|_| format!("{url} did not return JSON; check the endpoint"))?;
-    Ok(parse(&body))
+    let mut models = parse(&body);
+    if provider.is_bedrock() {
+        // The other models of Bedrock do not run on the Messages API.
+        models.retain(|m| m.id.contains("anthropic."));
+    }
+    Ok(models)
 }
 
 /// The tokens that the provider gives a model, or nothing when it does not

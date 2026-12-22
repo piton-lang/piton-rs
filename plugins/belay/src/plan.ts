@@ -271,8 +271,8 @@ export class Sharing {
     return this.commands.get(target.id) ?? null;
   }
 
-  /** True if the command skills of `target` need the activation metadata
-   * beside their policy file, for another tool that reads only the metadata. */
+  /** True if the command skills of `target` need the activation metadata too.
+   * Another tool can read only the metadata, and not the policy file. */
   // piton: Adapter.multipleAdapters.discoveredCommands
   needsCommandMetadata(target: Target): boolean {
     return (

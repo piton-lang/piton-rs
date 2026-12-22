@@ -17,8 +17,8 @@ export type CommandSupport = "translated-skill" | "translated-skill-with-policy"
 /** How a tool represents an agent. */
 export type AgentFormat = "markdown-named" | "markdown-filename-identity" | "toml";
 
-/** How a rule names the files that it applies to: the `globs` of Antigravity,
- * the `applyTo` of Copilot or the `paths` of Cline. */
+/** How a rule names the files that it applies to. Antigravity uses `globs`,
+ * Copilot uses `applyTo` and Cline uses `paths`. */
 export type RuleFormat = "globs" | "apply-to" | "paths";
 
 /** How the value of a native option is checked before Belay writes it. */

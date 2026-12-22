@@ -39,11 +39,12 @@ export cli-command AgentCli:
     prompt:
         The fluency prompt is a short primer about the project followed by the
         fluency reference. The primer names the source root, the reference root
-        and the scoped instruction file the launched tool reads. Those are the
-        tool's own when the project builds for its adapter. In a shared project
-        the reference root is the first adapter's, unless the tool's own
-        reference tree was written. When the project doesn't build for the tool,
-        they are the first configured adapter's.
+        and the scoped instruction file the launched tool reads, or the
+        directory of its scoped rules when it reads those. Those are the tool's
+        own when the project builds for its adapter. In a shared project the
+        reference root is the first adapter's, unless the tool's own reference
+        tree was written. When the project doesn't build for the tool, they are
+        the first configured adapter's.
 
     shortPrompt:
         The operating system limits the size of one argument; Linux accepts less
@@ -140,7 +141,9 @@ export cli-command AgentCli:
             `--model` with no model lists the models of the tool, one on each
             line on stdout, from the same sources, starts nothing and exits with
             0, like `piton agent opencode --model`. A tool that lists no models
-            is an error, and the exit code is 1.
+            is an error, and the exit code is 1. For a tool that has no command
+            that lists models, the error says so and that --model takes any
+            name.
         search:
             A `--model` value that is one of the tool's models is that model.
             Any other value is a search string: the models of the tool that

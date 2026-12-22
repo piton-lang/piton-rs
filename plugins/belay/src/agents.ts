@@ -355,8 +355,11 @@ export async function modelFlag(ctx: Context, chosen: Tool, value: Json | undefi
   const offered = await models(ctx, chosen);
   if (search.length > 0 && (offered.length === 0 || offered.includes(search))) return { model: search };
   if (offered.length === 0) {
-    ctx.report.error(`${chosen.name} listed no models`, {
-      help: `check that \`${chosen.program}\` is on PATH and can list its models`,
+    const listing = "command" in chosen.models;
+    ctx.report.error(listing ? `${chosen.name} listed no models` : `${chosen.name} has no command that lists its models`, {
+      help: listing
+        ? `check that \`${chosen.program}\` is on PATH and can list its models`
+        : "give the name of a model that you know, as in `--model <model>`",
     });
     return { exit: 1 };
   }
@@ -371,7 +374,7 @@ export async function modelFlag(ctx: Context, chosen: Tool, value: Json | undefi
 }
 
 /** What the agent is told about the project before it starts. */
-function primer(sourceRoot: string, referenceRoot: string, instructionFile: string): string {
+function primer(sourceRoot: string, referenceRoot: string, scoped: string): string {
   return (
     "This project is written in Piton, a declarative language for agent guidance.\n" +
     "\n" +
@@ -380,8 +383,7 @@ function primer(sourceRoot: string, referenceRoot: string, instructionFile: stri
     "generated artifacts.\n" +
     `- Compiled reference documents live under \`${referenceRoot}\`. Links between them are ` +
     "lazy: follow one when the work touches what it describes.\n" +
-    `- Scoped guidance is written to \`${instructionFile}\` files placed next to the code ` +
-    "they describe.\n" +
+    `- Scoped guidance is written to ${scoped}.\n` +
     "- `piton check` validates the specbase; `piton reach` shows what the entrypoints can see; " +
     "`piton slice file.pi#Anchor.property` prints just the spec one thing depends on."
   );
@@ -404,19 +406,19 @@ function configured(ctx: Context): Adapter[] {
 }
 
 /** Where a tool finds the compiled guidance of the project: the reference
- * root and the scoped instruction file.
+ * root, and the scoped instruction file or the directory of its rules.
  *
  * When the project builds for the tool, the instruction file is the file of
  * the tool. The reference root is the root of the tool when a build wrote it.
  * In a shared project only the first adapter writes a reference tree, and
  * all tools link into that tree. */
 // piton: AgentCli.prompt
-export function layout(ctx: Context, chosen: Tool): { referenceRoot: string; instructionFile: string } {
+export function layout(ctx: Context, chosen: Tool): { referenceRoot: string; instructionFile: string; ruleRoot: string | null } {
   const own = adapterFor(chosen.target) ?? ADAPTERS[0];
   const adapters = configured(ctx);
   const first = adapters[0] ?? null;
   const enabled = adapters.some((adapter) => adapter.targetId === chosen.target);
-  const instructionFile = first !== null && !enabled ? first.instructionFile : own.instructionFile;
+  const { instructionFile, ruleRoot } = first !== null && !enabled ? first : own;
   let referenceRoot: string;
   if (first === null) {
     referenceRoot = own.referenceRoot;
@@ -425,13 +427,17 @@ export function layout(ctx: Context, chosen: Tool): { referenceRoot: string; ins
   } else {
     referenceRoot = first.referenceRoot;
   }
-  return { referenceRoot, instructionFile };
+  return { referenceRoot, instructionFile, ruleRoot };
 }
 
 /** The primer of the project for a tool. */
 function projectPrimer(ctx: Context, chosen: Tool): string {
-  const { referenceRoot, instructionFile } = layout(ctx, chosen);
-  return primer(ctx.project().sourceRoot, referenceRoot, instructionFile);
+  const { referenceRoot, instructionFile, ruleRoot } = layout(ctx, chosen);
+  const scoped =
+    ruleRoot === null
+      ? `\`${instructionFile}\` files placed next to the code they describe`
+      : `rule files in \`${ruleRoot}\`, each named for the code that it describes`;
+  return primer(ctx.project().sourceRoot, referenceRoot, scoped);
 }
 
 /** The full fluency prompt for a tool: the primer, then the reference. */

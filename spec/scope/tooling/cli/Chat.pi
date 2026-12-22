@@ -371,10 +371,12 @@ export cli-command Chat:
         Anthropic and for Claude on Bedrock, and GET /models for the other
         providers. Claude on Foundry has no such list, so the test sends a
         request without a model, which cannot run: a refused key fails the test,
-        and a refused request passes it with no models. It runs in the
-        background with a progress view. Esc closes the view; the result still
-        goes to /providers. A refused key, an endpoint that is not found and a
-        server that does not answer each give a clear message.
+        and a refused request passes it. The result says that the model id is a
+        deployment name. The list of Bedrock can hold models of other vendors,
+        so only its Claude models are offered. It runs in the background with a
+        progress view. Esc closes the view; the result still goes to /providers.
+        A refused key, an endpoint that is not found and a server that does not
+        answer each give a clear message.
 
         /models lists the models by provider. a adds a model, f finds the models
         of the provider, s sets the default model of new sessions, p sets the

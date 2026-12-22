@@ -29,7 +29,7 @@ Added by the Belay plugin, which knows the agentic tools and their adapters. The
 
 ## Prompt
 
-The fluency prompt is a short primer about the project followed by the fluency reference. The primer names the source root, the reference root and the scoped instruction file the launched tool reads. Those are the tool's own when the project builds for its adapter. In a shared project the reference root is the first adapter's, unless the tool's own reference tree was written. When the project doesn't build for the tool, they are the first configured adapter's.
+The fluency prompt is a short primer about the project followed by the fluency reference. The primer names the source root, the reference root and the scoped instruction file the launched tool reads, or the directory of its scoped rules when it reads those. Those are the tool's own when the project builds for its adapter. In a shared project the reference root is the first adapter's, unless the tool's own reference tree was written. When the project doesn't build for the tool, they are the first configured adapter's.
 
 ## Short Prompt
 
@@ -66,7 +66,7 @@ subcommands: Muse's exec, OpenCode's and Kilo's run, and Droid's exec take the p
 ```
 description: Every tool that lets an agent be chosen also lets its model be chosen. `--model` names the model, and the tool is given it with its own option: claude --model <model>, codex -c model=<model as a TOML string>, and --model <model> for every other tool. OpenCode, Kilo and Amp name a model as provider/model. Droid takes a model only with exec, so a model for an interactive Droid is an error that says to choose it in the session. A launch of Droid for another plugin keeps its default model, and a note says so. They go with the prompt options, so a subcommand that takes those takes the model too.
 listing: When no model is given, the models of the tool are listed. On a terminal they are a menu, with Default model first, which keeps the tool's own default; cancelling the menu starts nothing. Piped, the tool runs with its default model and a note lists its models and says to choose one with `--model`. `--print-fluency` starts nothing, so it lists nothing.
-listOnly: `--model` with no model lists the models of the tool, one on each line on stdout, from the same sources, starts nothing and exits with 0, like `piton agent opencode --model`. A tool that lists no models is an error, and the exit code is 1.
+listOnly: `--model` with no model lists the models of the tool, one on each line on stdout, from the same sources, starts nothing and exits with 0, like `piton agent opencode --model`. A tool that lists no models is an error, and the exit code is 1. For a tool that has no command that lists models, the error says so and that --model takes any name.
 search: A `--model` value that is one of the tool's models is that model. Any other value is a search string: the models of the tool that contain it, ignoring case, are listed one on each line on stdout, like `piton agent opencode --model sonnet`. When no model contains it, every model is listed, and the outcome line says that nothing matched. Either way nothing starts and the exit code is 0. A tool that lists no models cannot be searched, so its value is given to the tool as the model.
 sources:
   claude: Claude has no command that lists models, so the list is the aliases its --model takes for the latest model of each family, fable, opus, sonnet and haiku.
