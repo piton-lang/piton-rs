@@ -439,7 +439,10 @@ mod tests {
     #[test]
     fn the_snapshot_keeps_no_absolute_path() {
         // The manifest directory of this crate is in a workspace. The dependency is outside it.
-        let outside = std::env::temp_dir().join(format!("piton-build-outside-{}.pi", std::process::id()));
+        // It is on the same drive, because no relative path goes to another drive of Windows.
+        let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+        std::fs::create_dir_all(&target).unwrap();
+        let outside = target.join(format!("piton-build-outside-{}.pi", std::process::id()));
         std::fs::write(&outside, "export anchor A:\n    b: 1\n").unwrap();
         let data = Export { source: "spec/design.pi".into(), value: Value::Null, dependencies: vec![outside.clone()] };
         let text = snapshot_text(&data).unwrap();

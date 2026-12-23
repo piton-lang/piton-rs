@@ -72,14 +72,7 @@ jobs:
           echo "Building ${major_minor}.${patch}"
 
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    # The macOS and Windows tests report, but do not stop a release, until they
-    # pass once; then take the system out of this line.
-    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -102,17 +95,44 @@ jobs:
         run: cargo run --quiet --locked --package piton-cli -- check
 
       - uses: denoland/setup-deno@v2
-        if: runner.os == 'Linux'
         with:
           deno-version: v2.x
 
       # Piton transpiles the plugins without type checks, so CI checks them.
       - name: Check the plugins
-        if: runner.os == 'Linux'
         run: |
           for plugin in plugins/*/; do
             deno check --config "${plugin}tsconfig.json" "${plugin}src/index.ts"
           done
+
+  # These tests report, but no job needs this one. So a failure, or a runner
+  # that never comes, does not stop a release. When a system passes, move it to
+  # the job above.
+  test-other-systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Configure git
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.invalid"
+          git config --global init.defaultBranch main
+
+      - name: Test
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Check the specification
+        run: cargo run --quiet --locked --package piton-cli -- check
 
   build:
     needs: [version, test]
