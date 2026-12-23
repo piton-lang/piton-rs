@@ -155,7 +155,7 @@ impl ToolContext {
     }
 
     pub fn new(root: &Path) -> ToolContext {
-        let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        let root = piton_compile::paths::canonicalize(&root).unwrap_or_else(|_| root.to_path_buf());
         let workspace = piton_dev::Workspace::open(&root);
         let piton = workspace.has_specifications().then(|| Arc::new(piton_dev::tools::Tools::new(&root)));
         ToolContext {
@@ -298,7 +298,7 @@ pub fn real_path(path: &Path) -> PathBuf {
     let mut rest: Vec<std::ffi::OsString> = Vec::new();
     // A limit stops a loop of links.
     for _ in 0..40 {
-        if let Ok(real) = base.canonicalize() {
+        if let Ok(real) = piton_compile::paths::canonicalize(&base) {
             return rest.iter().rev().fold(real, |out, part| out.join(part));
         }
         if let Ok(target) = std::fs::read_link(&base) {

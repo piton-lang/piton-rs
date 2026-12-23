@@ -52,7 +52,7 @@ fn update() -> Result<(), String> {
     }
 
     let current = std::env::current_exe()
-        .and_then(|path| path.canonicalize())
+        .and_then(|path| piton_core::paths::canonicalize(&path))
         .map_err(|error| format!("couldn't find the running piton: {error}"))?;
 
     let archive = format!("piton-edge-{platform}-{arch}-{latest}.{extension}");

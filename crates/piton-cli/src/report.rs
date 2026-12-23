@@ -85,7 +85,7 @@ pub fn diagnostics_json(sink: &DiagnosticSink, sources: &dyn Fn(&Path) -> Option
         };
         let file = diagnostic.file.strip_prefix(root).unwrap_or(&diagnostic.file);
         items.push(serde_json::json!({
-            "file": file.display().to_string(),
+            "file": piton_core::paths::forward(file),
             "line": line,
             "column": column,
             "severity": diagnostic.severity.as_str(),

@@ -2,7 +2,8 @@
 //
 // A path is a string with forward slashes. The helpers compare paths by their
 // components, as the compiler does. Thus `a/./b`, `a//b` and `a/b/` are the
-// same path as `a/b`. A path that starts with `/` is absolute.
+// same path as `a/b`. A path that starts with `/`, or with a drive of Windows
+// such as `C:/`, is absolute.
 
 import { compareText } from "./text";
 
@@ -28,7 +29,7 @@ export function clean(path: string): string {
 
 /** Joins `child` to `base`. An absolute `child` replaces `base`. */
 export function join(base: string, child: string): string {
-  if (child.startsWith("/")) return clean(child);
+  if (isAbsolute(child)) return clean(child);
   const left = split(base);
   return show({ absolute: left.absolute, parts: [...left.parts, ...split(child).parts] });
 }
@@ -125,7 +126,7 @@ export function endsWith(path: string, suffix: string): boolean {
 
 /** Gives true if `path` is absolute. */
 export function isAbsolute(path: string): boolean {
-  return path.startsWith("/");
+  return path.startsWith("/") || /^[A-Za-z]:\//.test(path);
 }
 
 /** Gives true if a component of `path` is `..`. */

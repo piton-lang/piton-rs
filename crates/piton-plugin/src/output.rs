@@ -74,13 +74,13 @@ pub fn is_safe(path: &str) -> bool {
 /// the system resolves its symbolic links. The part of the path that does not
 /// exist stays as text.
 pub fn resolves_inside(root: &Path, path: &Path) -> bool {
-    let Ok(root) = root.canonicalize() else {
+    let Ok(root) = piton_core::paths::canonicalize(&root) else {
         return false;
     };
     let mut existing = path;
     let mut rest = Vec::new();
     let resolved = loop {
-        match existing.canonicalize() {
+        match piton_core::paths::canonicalize(&existing) {
             Ok(resolved) => break resolved,
             Err(_) => match (existing.file_name(), existing.parent()) {
                 (Some(name), Some(parent)) => {

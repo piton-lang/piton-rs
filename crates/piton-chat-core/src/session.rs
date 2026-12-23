@@ -519,8 +519,8 @@ pub fn rename(path: &Path, title: &str) -> Result<(), String> {
 /// directory.
 pub fn delete(path: &Path) -> Result<(), String> {
     let sessions = data_dir().join("sessions");
-    let canonical = path.canonicalize().map_err(|e| format!("cannot find {}: {e}", path.display()))?;
-    let base = sessions.canonicalize().map_err(|e| e.to_string())?;
+    let canonical = piton_compile::paths::canonicalize(&path).map_err(|e| format!("cannot find {}: {e}", path.display()))?;
+    let base = piton_compile::paths::canonicalize(&sessions).map_err(|e| e.to_string())?;
     if !canonical.starts_with(&base) || canonical.extension().and_then(|e| e.to_str()) != Some("jsonl") {
         return Err(format!("{} is not a session file", path.display()));
     }

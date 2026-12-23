@@ -133,8 +133,8 @@ fn extract(workspace: &Workspace, revision: &str) -> Result<(Scratch, PathBuf), 
     let top = PathBuf::from(git(&workspace.root, &["rev-parse", "--show-toplevel"])?);
     let commit = git(&workspace.root, &["rev-parse", "--verify", &format!("{revision}^{{commit}}")])
         .map_err(|_| format!("`{revision}` is not a git revision of this repository"))?;
-    let root = workspace.root.canonicalize().unwrap_or_else(|_| workspace.root.clone());
-    let top = top.canonicalize().unwrap_or(top);
+    let root = piton_core::paths::canonicalize(&workspace.root).unwrap_or_else(|_| workspace.root.clone());
+    let top = piton_core::paths::canonicalize(&top).unwrap_or(top);
     let prefix = root.strip_prefix(&top).unwrap_or(Path::new("")).to_path_buf();
     let (project, _) = workspace.project();
     let mut wanted: Vec<PathBuf> = vec![prefix.join("piton.config.pi"), prefix.join(piton_compile::packages::TETHERS)];

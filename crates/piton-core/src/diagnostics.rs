@@ -370,7 +370,7 @@ fn display_width(text: &str) -> usize {
 
 fn display_path(path: &Path, root: Option<&Path>) -> String {
     match root.and_then(|r| path.strip_prefix(r).ok()) {
-        Some(rel) => rel.display().to_string(),
+        Some(rel) => crate::paths::forward(rel),
         None => path.display().to_string(),
     }
 }

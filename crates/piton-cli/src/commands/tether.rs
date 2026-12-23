@@ -151,12 +151,12 @@ fn as_configured(configured: &Project, source: &str) -> String {
         return source.to_string();
     }
     let (Ok(cwd), Ok(root)) = (
-        std::env::current_dir().and_then(std::fs::canonicalize),
-        std::fs::canonicalize(&configured.root),
+        std::env::current_dir().and_then(piton_core::paths::canonicalize),
+        piton_core::paths::canonicalize(&configured.root),
     ) else {
         return source.to_string();
     };
-    let Ok(target) = std::fs::canonicalize(cwd.join(source)) else {
+    let Ok(target) = piton_core::paths::canonicalize(cwd.join(source)) else {
         return source.to_string();
     };
     if cwd == root {

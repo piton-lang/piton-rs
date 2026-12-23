@@ -403,10 +403,7 @@ fn quoted_list(names: &[String]) -> String {
 }
 
 fn display_path(path: &Path, root: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .display()
-        .to_string()
+    piton_core::paths::forward(path.strip_prefix(root).unwrap_or(path))
 }
 
 // ---------------------------------------------------------------------------

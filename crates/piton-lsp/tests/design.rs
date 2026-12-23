@@ -59,6 +59,8 @@ fn only_a_change_elsewhere_refreshes_other_files() {
     assert!(refreshes_after(Trigger::Elsewhere));
 }
 
+// A path without a drive is not a file URL on Windows.
+#[cfg(unix)]
 #[test]
 fn the_root_falls_back_to_the_root_uri() {
     #[allow(deprecated)]

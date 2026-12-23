@@ -46,7 +46,7 @@ impl Tools {
 
 /// The error diagnostics of a compilation in some files.
 pub fn errors(compilation: &Compilation, root: &Path, files: &BTreeSet<String>) -> Vec<String> {
-    let wanted: Vec<std::path::PathBuf> = files.iter().map(|f| root.join(f).canonicalize().unwrap_or_else(|_| root.join(f))).collect();
+    let wanted: Vec<std::path::PathBuf> = files.iter().map(|f| piton_core::paths::canonicalize(&root.join(f)).unwrap_or_else(|_| root.join(f))).collect();
     select_errors(compilation, root, |file| wanted.iter().any(|w| w == file))
 }
 
@@ -68,7 +68,7 @@ fn select_errors(compilation: &Compilation, root: &Path, wanted: impl Fn(&Path) 
     }
     let all = compilation.diagnostics.iter().chain(compilation.evaluation.iter().map(|(_, d)| d)).chain(&more);
     for diagnostic in all.filter(|d| d.is_error()) {
-        let file = diagnostic.file.canonicalize().unwrap_or_else(|_| diagnostic.file.clone());
+        let file = piton_core::paths::canonicalize(&diagnostic.file).unwrap_or_else(|_| diagnostic.file.clone());
         if !wanted(&file) {
             continue;
         }

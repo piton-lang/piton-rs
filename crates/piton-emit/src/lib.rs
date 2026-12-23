@@ -217,7 +217,7 @@ pub fn reference_fragment(anchors: &dyn AnchorView, target: &Ref) -> String {
 /// A relative path from a directory to a file. It always starts with `./` or
 /// `../`. Thus it looks like a path.
 pub fn relative_file(from_directory: &Path, target: &Path) -> String {
-    let canonical = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let canonical = |path: &Path| piton_core::paths::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let from = canonical(from_directory);
     let target = match (target.parent(), target.file_name()) {
         (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => canonical(parent).join(name),

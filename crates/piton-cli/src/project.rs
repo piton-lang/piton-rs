@@ -128,8 +128,5 @@ pub fn canonical_target(path: &Path) -> PathBuf {
 /// Makes a path shorter for display. The path becomes relative to the project
 /// root.
 pub fn display(path: &Path, root: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .display()
-        .to_string()
+    piton_core::paths::forward(path.strip_prefix(root).unwrap_or(path))
 }

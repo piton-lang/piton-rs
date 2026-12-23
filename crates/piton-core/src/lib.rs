@@ -2,6 +2,7 @@
 
 pub mod diagnostics;
 pub mod names;
+pub mod paths;
 pub mod text;
 pub mod value;
 

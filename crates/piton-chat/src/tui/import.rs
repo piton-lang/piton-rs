@@ -292,7 +292,7 @@ impl App {
                     Some((rest, home)) => PathBuf::from(home).join(rest),
                     None => self.shared.root.join(value.trim()),
                 };
-                match path.canonicalize().map_err(|e| e.to_string()).and_then(|p| piton_chat_core::import::refusal(&p).map_or(Ok(p), Err)) {
+                match piton_compile::paths::canonicalize(&path).map_err(|e| e.to_string()).and_then(|p| piton_chat_core::import::refusal(&p).map_or(Ok(p), Err)) {
                     Ok(root) => self.preview_import(root),
                     Err(why) => self.dialogs.overlay = Some(directory(value, Some(why))),
                 }
@@ -407,7 +407,7 @@ mod tests {
         // A file that nobody committed is evidence, and a secret is not.
         std::fs::write(root.join("NOTES.txt"), "Ask Ida about the printer.\n").unwrap();
         std::fs::write(root.join(".env"), "COURIER_TOKEN=abc\n").unwrap();
-        root.canonicalize().unwrap()
+        piton_compile::paths::canonicalize(&root).unwrap()
     }
 
     fn shown(overlay: &Overlay) -> String {

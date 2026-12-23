@@ -1,5 +1,6 @@
 //! Module resolution, inheritance, evaluation, and analysis for Piton.
 
+pub use piton_core::paths;
 pub mod config;
 pub mod digest;
 pub mod eval;

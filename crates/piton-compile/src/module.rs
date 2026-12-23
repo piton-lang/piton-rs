@@ -622,27 +622,14 @@ pub fn resolve_physical(path: &Path) -> PathBuf {
         return normalize(path);
     };
     let head: PathBuf = components[..=last].iter().collect();
-    let Ok(real) = head.canonicalize() else {
+    let Ok(real) = piton_core::paths::canonicalize(&head) else {
         return normalize(path);
     };
-    let mut out = without_verbatim_prefix(real);
+    let mut out = real;
     for component in &components[last + 1..] {
         out.push(component.as_os_str());
     }
     normalize(&out)
-}
-
-/// Removes the Windows verbatim prefix `\\?\` that `canonicalize` adds.
-/// The module graph keeps paths without it.
-fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
-    let text = path.to_string_lossy();
-    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
-        PathBuf::from(format!(r"\\{share}"))
-    } else if let Some(local) = text.strip_prefix(r"\\?\") {
-        PathBuf::from(local)
-    } else {
-        path
-    }
 }
 
 /// Computes a relative path from `from` (a directory) to `to`.

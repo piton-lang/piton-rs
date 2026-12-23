@@ -645,7 +645,7 @@ pub fn keep(root: &std::path::Path, learned: &mut Learned, taken: impl Fn(&str) 
     let expected = [(path.clone(), before.as_ref().map(|t| piton_source::revision(t.as_bytes())))].into();
     let set = edit::ChangeSet { ops: vec![edit::Op::Write { path: path.clone(), content }], expected, require_observation: true };
     edit::plan(root, &set).and_then(|plan| edit::apply(&plan)).map_err(|e| format!("{e:?}"))?;
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let root = piton_compile::paths::canonicalize(&root).unwrap_or_else(|_| root.to_path_buf());
     Ok(path.strip_prefix(&root).unwrap_or(&path).display().to_string())
 }
 
