@@ -81,7 +81,7 @@ impl Imports {
 }
 
 fn canonical(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    piton_core::paths::canonicalize(&path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// Rewrites the imports of a file. Only the names that the file references

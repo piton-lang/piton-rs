@@ -201,7 +201,7 @@ async fn cancel_keeps_partial_work() {
     let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
     let trigger = cancel.clone();
     tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         trigger.cancel();
     });
     let end = agent.run("start", &cancel, &sender, &Fixed(Answer::Deny)).await;
@@ -355,6 +355,7 @@ pub(crate) fn check_runner() {
     ONCE.call_once(|| {
         let path = std::path::Path::new("/tmp/piton-check-runner.sh");
         let text = "case \"$1\" in build|tests) shift;; esac\n\"$@\"\n";
+        std::fs::create_dir_all("/tmp").unwrap();
         if std::fs::read_to_string(path).ok().as_deref() != Some(text) {
             let temporary = path.with_extension(format!("{}", std::process::id()));
             std::fs::write(&temporary, text).unwrap();

@@ -44,7 +44,7 @@ fn remembered_mode(root: &Path) -> Option<Mode> {
 /// The project root: the git top level or the directory of
 /// `piton.config.pi` above `start`, else `start`.
 pub fn project_root(start: &Path) -> PathBuf {
-    let start = start.canonicalize().unwrap_or_else(|_| start.to_path_buf());
+    let start = piton_compile::paths::canonicalize(&start).unwrap_or_else(|_| start.to_path_buf());
     for dir in start.ancestors() {
         if dir.join(".git").exists() || dir.join("piton.config.pi").is_file() {
             return dir.to_path_buf();
@@ -113,7 +113,7 @@ pub fn init_repository(agent: &mut Agent) -> Result<String, String> {
 /// Builds the agent. `provider` replaces the configured provider, for tests
 /// and `--mock`.
 pub fn start(options: &Options, provider: Option<Arc<dyn Provider>>) -> Result<(Agent, Vec<String>), String> {
-    let root = options.root.canonicalize().unwrap_or_else(|_| options.root.clone());
+    let root = piton_compile::paths::canonicalize(&options.root).unwrap_or_else(|_| options.root.clone());
     let mut config = Config::load_with(&root, &crate::config::Overrides { profile: options.profile.clone() })?;
     let mut notes = std::mem::take(&mut config.notes);
     // piton: AuthoringWorkflow.mandatory

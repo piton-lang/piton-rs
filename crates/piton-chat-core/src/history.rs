@@ -41,7 +41,7 @@ fn output(dir: &Path, args: &[&str]) -> Option<String> {
 pub fn top(root: &Path) -> Option<PathBuf> {
     let text = output(root, &["rev-parse", "--show-toplevel"])?;
     let path = PathBuf::from(text.trim());
-    Some(path.canonicalize().unwrap_or(path))
+    Some(piton_compile::paths::canonicalize(&path).unwrap_or(path))
 }
 
 /// True when a directory is in a git repository with a work tree.
@@ -123,7 +123,7 @@ fn output_dir(path: &str) -> bool {
 
 /// The path of `root` for a pathspec at the top level.
 fn scope(top: &Path, root: &Path) -> String {
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let root = piton_compile::paths::canonicalize(&root).unwrap_or_else(|_| root.to_path_buf());
     match root.strip_prefix(top) {
         Ok(rest) if !rest.as_os_str().is_empty() => rest.to_string_lossy().replace('\\', "/"),
         _ => ".".into(),
@@ -289,7 +289,7 @@ pub(crate) mod tests {
         let dir = std::env::temp_dir().join(format!("piton-history-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        dir.canonicalize().unwrap()
+        piton_compile::paths::canonicalize(&dir).unwrap()
     }
 
     #[test]

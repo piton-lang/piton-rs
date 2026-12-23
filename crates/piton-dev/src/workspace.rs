@@ -21,7 +21,7 @@ impl Workspace {
     /// Opens the project that holds `start`: the nearest `piton.config.pi`
     /// in `start` or a directory above it.
     pub fn open(start: &Path) -> Workspace {
-        let start = start.canonicalize().unwrap_or_else(|_| start.to_path_buf());
+        let start = piton_core::paths::canonicalize(&start).unwrap_or_else(|_| start.to_path_buf());
         let config = start.ancestors().find_map(config::find_config);
         let root = config
             .as_ref()
@@ -33,7 +33,7 @@ impl Workspace {
     /// The project at `root` itself, also when a directory above it has a
     /// configuration. The project can get its configuration later.
     pub fn at(root: &Path) -> Workspace {
-        let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        let root = piton_core::paths::canonicalize(&root).unwrap_or_else(|_| root.to_path_buf());
         Workspace { config: config::find_config(&root), root, cache: Arc::new(ParseCache::default()) }
     }
 

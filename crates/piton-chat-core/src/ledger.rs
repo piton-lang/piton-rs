@@ -505,7 +505,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         crate::history::tests::repository_at(&dir);
-        dir.canonicalize().unwrap()
+        piton_compile::paths::canonicalize(&dir).unwrap()
     }
 
     #[test]

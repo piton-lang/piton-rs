@@ -26,6 +26,8 @@ impl Fixture {
         let dir = std::env::temp_dir().join(format!("piton-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
+        // The real path: a temporary directory can be behind a link, as on macOS.
+        let dir = piton_compile::paths::canonicalize(&dir).expect("real path");
         Fixture { dir }
     }
 
@@ -1815,8 +1817,9 @@ fn compile_can_report_what_it_read() {
     // paths are absolute, but the argument was relative.
     let base = fixture.dir.join("spec/base.pi");
     let index = fixture.dir.join("spec/index.pi");
-    assert!(stdout.contains(&format!("\"{}\"", base.display())), "{stdout}");
-    assert!(stdout.contains(&format!("\"{}\"", index.display())), "{stdout}");
+    let answer: serde_json::Value = serde_json::from_str(&stdout).expect("json");
+    let read: Vec<PathBuf> = answer["dependencies"].as_array().expect("a list").iter().map(|path| path.as_str().expect("a path").into()).collect();
+    assert!(read.contains(&base) && read.contains(&index), "{stdout}");
     // A bundled package is in the binary. A tool cannot watch it.
     assert!(!stdout.contains("\"@piton"), "{stdout}");
 }

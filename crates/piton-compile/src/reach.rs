@@ -143,7 +143,7 @@ struct Tethers {
 impl Tethers {
     fn of(compilation: &Compilation) -> Self {
         let written = compilation.project.root.join(crate::packages::TETHERS);
-        let canonical = std::fs::canonicalize(&written).ok();
+        let canonical = piton_core::paths::canonicalize(&written).ok();
         Tethers { written, canonical }
     }
 
@@ -479,7 +479,7 @@ fn add_roots(roots: &mut Vec<AnchorId>, extra: &[AnchorId]) {
 /// The anchors, by file and name, as plugins name the anchors that they reach.
 /// This function ignores a name that the file does not declare.
 pub fn locate(compilation: &Compilation, named: &[(PathBuf, String)]) -> Vec<AnchorId> {
-    let canonical = |path: &std::path::Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let canonical = |path: &std::path::Path| piton_core::paths::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let mut out = Vec::new();
     for (file, name) in named {
         let graph = compilation.graph();
@@ -535,7 +535,7 @@ pub fn unloaded_sources(compilation: &Compilation) -> Vec<PathBuf> {
         .project
         .config_path
         .as_ref()
-        .map(|path| std::fs::canonicalize(path).unwrap_or_else(|_| path.clone()));
+        .map(|path| piton_core::paths::canonicalize(path).unwrap_or_else(|_| path.clone()));
     crate::module::sources(&compilation.project.source_root)
         .into_iter()
         .filter(|path| compilation.graph().id_for(path).is_none())
@@ -544,7 +544,7 @@ pub fn unloaded_sources(compilation: &Compilation) -> Vec<PathBuf> {
         // never part of the graph of the specbase, and it is never unused.
         .filter(|path| {
             config.as_ref().is_none_or(|config| {
-                std::fs::canonicalize(path).unwrap_or_else(|_| path.clone()) != *config
+                piton_core::paths::canonicalize(path).unwrap_or_else(|_| path.clone()) != *config
             })
         })
         .collect()

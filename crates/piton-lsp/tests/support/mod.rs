@@ -97,7 +97,8 @@ impl Workspace {
     }
 
     pub fn path(&self, relative: &str) -> PathBuf {
-        self.dir.join(relative)
+        // The components, so that the path has the separators of the platform.
+        self.dir.join(relative).components().collect()
     }
 
     pub fn uri(&self, relative: &str) -> Url {
@@ -135,7 +136,7 @@ impl Workspace {
         let path = location.uri.to_file_path().expect("a file");
         format!(
             "{}:{}",
-            path.strip_prefix(&self.dir).unwrap_or(&path).display(),
+            path.strip_prefix(&self.dir).unwrap_or(&path).to_string_lossy().replace('\\', "/"),
             location.range.start.line + 1
         )
     }
@@ -246,7 +247,7 @@ pub fn apply(text: &str, edits: &[TextEdit]) -> String {
 pub fn edits_by_file(dir: &Path, edit: &WorkspaceEdit) -> Vec<(String, Vec<TextEdit>)> {
     let relative = |uri: &Url| {
         let path = uri.to_file_path().expect("a file");
-        path.strip_prefix(dir).unwrap_or(&path).display().to_string()
+        path.strip_prefix(dir).unwrap_or(&path).to_string_lossy().replace('\\', "/")
     };
     let mut out = Vec::new();
     if let Some(changes) = &edit.changes {

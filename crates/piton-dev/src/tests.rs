@@ -34,6 +34,8 @@ fn project(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("piton-dev-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("spec")).unwrap();
+    // The real path: a temporary directory can be behind a link, as on macOS.
+    let root = piton_core::paths::canonicalize(&root).unwrap();
     std::fs::create_dir_all(root.join("src")).unwrap();
     std::fs::create_dir_all(root.join("tests")).unwrap();
     std::fs::write(root.join("piton.config.pi"), "use @piton/config\n\nexport piton-config Test:\n    root: ./spec\n").unwrap();

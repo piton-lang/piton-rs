@@ -1058,7 +1058,7 @@ fn a_construct_previews_in_every_renderer() {
         markdown["text"].as_str().is_some_and(|text| text.contains("# Hello")),
         "{markdown}"
     );
-    assert!(markdown["path"].as_str().is_some_and(|path| path.ends_with("dist/index.md")));
+    assert!(markdown["path"].as_str().is_some_and(|path| path.replace('\\', "/").ends_with("dist/index.md")));
 
     let whole = features::preview(&world, &serde_json::json!({ "uri": uri }));
     assert!(whole["text"].as_str().is_some_and(|text| text.contains("Other")), "{whole}");

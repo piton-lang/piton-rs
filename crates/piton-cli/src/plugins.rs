@@ -256,7 +256,7 @@ impl piton_plugin::Services for CliServices {
             let shown = if directory == Path::new(".") {
                 path.clone()
             } else {
-                destination.display().to_string()
+                piton_core::paths::forward(&destination)
             };
             anstream::println!("{}", report::added(shown));
         }

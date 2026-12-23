@@ -110,7 +110,7 @@ impl Protected {
 /// The path with symbolic links resolved. A part that does not exist yet
 /// keeps its name below the real path of its nearest existing parent.
 pub fn real(path: &Path) -> PathBuf {
-    if let Ok(found) = path.canonicalize() {
+    if let Ok(found) = piton_compile::paths::canonicalize(&path) {
         return found;
     }
     let mut rest = Vec::new();
@@ -120,7 +120,7 @@ pub fn real(path: &Path) -> PathBuf {
         if !current.pop() {
             break;
         }
-        if let Ok(found) = current.canonicalize() {
+        if let Ok(found) = piton_compile::paths::canonicalize(&current) {
             let mut out = found;
             for name in rest.iter().rev() {
                 out.push(name);
@@ -221,7 +221,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("spec")).unwrap();
         std::fs::create_dir_all(root.join("src")).unwrap();
-        let root = root.canonicalize().unwrap();
+        let root = piton_compile::paths::canonicalize(&root).unwrap();
         std::fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(root.join("src/main.rs"), root.join("spec/main.pi")).unwrap();

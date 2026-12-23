@@ -609,6 +609,8 @@ mod tests {
         assert_eq!((kept, lost), (vec!["line 099".to_string()], 0));
     }
 
+    // The command is of the Unix shell.
+    #[cfg(unix)]
     #[tokio::test]
     async fn output_and_exit_codes_are_reported() {
         let mut seen = Vec::new();
@@ -642,11 +644,14 @@ mod tests {
     }
 
     /// True when a process runs whose arguments are `sleep` and `time`.
+    #[cfg(target_os = "linux")]
     fn sleeping(time: &str) -> bool {
         let needle = format!("sleep\0{time}\0");
         std::fs::read_dir("/proc").into_iter().flatten().flatten().any(|e| std::fs::read(e.path().join("cmdline")).is_ok_and(|c| String::from_utf8_lossy(&c).contains(&needle)))
     }
 
+    // Only Linux shows the arguments of a process below /proc.
+    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn a_process_left_behind_stops_with_the_strays() {
         let time = format!("200.{}", std::process::id() % 997 + 1);
@@ -670,6 +675,7 @@ mod tests {
         assert!(omitted > 0 && text.contains("omitted"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_environment_variable_can_be_removed() {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();

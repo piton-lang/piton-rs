@@ -97,11 +97,16 @@ function readSettings(ctx: Context): Settings | null {
   return ok ? settings : null;
 }
 
+/** Gives true if a path starts at the root or at a drive of Windows. */
+function isAbsolute(path: string): boolean {
+  return path.startsWith("/") || /^[A-Za-z]:\//.test(path);
+}
+
 /** Resolves a path from the settings. The path is relative to the directory
  * of the configuration file. `.` is that directory. */
 // piton: TestConfiguration.codeRoot
 function resolveSetting(path: string, configPath: string | null, root: string): string {
-  if (path.startsWith("/")) return path.replace(/\/+$/, "") || "/";
+  if (isAbsolute(path)) return path.replace(/\/+$/, "") || "/";
   const slash = configPath === null ? -1 : configPath.lastIndexOf("/");
   let base = slash < 0 ? root : configPath!.slice(0, slash);
   for (const part of path.split("/")) {
@@ -243,7 +248,8 @@ function normalize(path: string): string {
     if (part === "..") parts.pop();
     else parts.push(part);
   }
-  return "/" + parts.join("/");
+  const joined = parts.join("/");
+  return isAbsolute(joined) ? joined : `/${joined}`;
 }
 
 /** Finds the tests that the targets identify. A target is the name of a
@@ -257,7 +263,9 @@ function select(ctx: Context, tests: TestCase[], targets: string[]): TestCase[] 
   for (const target of targets) {
     let matched = tests.flatMap((test, index) => (test.name === target ? [index] : []));
     if (matched.length === 0) {
-      const path = normalize(target.startsWith("/") ? target : `${root}/${target}`);
+      // A root with a drive is on Windows, where a user can write backslashes.
+      const written = /^[A-Za-z]:/.test(root) ? target.replace(/\\/g, "/") : target;
+      const path = normalize(isAbsolute(written) ? written : `${root}/${written}`);
       matched = tests.flatMap((test, index) =>
         test.file === path || test.file.startsWith(path + "/") ? [index] : [],
       );

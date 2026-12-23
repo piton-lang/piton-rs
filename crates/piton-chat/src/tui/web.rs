@@ -219,7 +219,7 @@ impl App {
     /// Loads the configuration again and gives the web settings and the
     /// decision model to the running session. The agent itself does not restart.
     pub(super) fn reload_web(&mut self) {
-        let root = self.shared.options.root.canonicalize().unwrap_or_else(|_| self.shared.options.root.clone());
+        let root = piton_compile::paths::canonicalize(&self.shared.options.root).unwrap_or_else(|_| self.shared.options.root.clone());
         let overrides = piton_chat_core::config::Overrides { profile: Some(self.shared.config.harness.name.clone()) };
         match piton_chat_core::config::Config::load_with(&root, &overrides) {
             Ok(config) => {

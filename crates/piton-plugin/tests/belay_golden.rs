@@ -91,7 +91,7 @@ fn generated() -> (BTreeMap<String, String>, PathBuf) {
         .filter(|file| file.path.starts_with(".claude"))
         .map(|file| {
             (
-                file.path.to_string_lossy().to_string(),
+                piton_core::paths::forward(&file.path),
                 file.contents.clone(),
             )
         })
@@ -124,7 +124,7 @@ fn golden(root: &Path) -> BTreeMap<String, String> {
             } else if path.extension().is_some_and(|e| e == "md") {
                 let relative = path.strip_prefix(root).expect("under root");
                 let text = std::fs::read_to_string(&path).expect("readable");
-                out.insert(relative.to_string_lossy().to_string(), text);
+                out.insert(piton_core::paths::forward(relative), text);
             }
         }
     }
@@ -257,7 +257,7 @@ fn generated_with_sources() -> (BTreeMap<String, Generated>, PathBuf) {
         .filter(|file| file.target == GOLDEN_TARGET)
         .map(|file| {
             (
-                file.path.to_string_lossy().to_string(),
+                piton_core::paths::forward(&file.path),
                 Generated {
                     contents: file.contents.clone(),
                     sources: sources(&compilation, &file.origin),

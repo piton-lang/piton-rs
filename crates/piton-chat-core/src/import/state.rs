@@ -278,7 +278,7 @@ pub fn directory(root: &Path) -> PathBuf {
 }
 
 fn project(root: &Path) -> String {
-    root.canonicalize().unwrap_or_else(|_| root.to_path_buf()).to_string_lossy().into_owned()
+    piton_compile::paths::canonicalize(&root).unwrap_or_else(|_| root.to_path_buf()).to_string_lossy().into_owned()
 }
 
 impl State {

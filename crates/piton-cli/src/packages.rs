@@ -278,7 +278,7 @@ pub fn fetch(source: &str, pin: &Pin, base: Option<&Path>, scratch: &Path) -> Ou
             .local_path(base.unwrap_or(Path::new("/")))
             .ok_or_else(|| Failure::new(format!("`{source}` is not a path")))?,
     };
-    let path = std::fs::canonicalize(&path)
+    let path = piton_core::paths::canonicalize(&path)
         .ok()
         .filter(|path| path.is_dir())
         .ok_or_else(|| {
@@ -552,8 +552,8 @@ pub fn install(
     // A tether of a directory that contains the project copies the project
     // into itself. That copy also contains `tethers/`.
     if let (Ok(project), Ok(root)) = (
-        std::fs::canonicalize(project_root),
-        std::fs::canonicalize(&package.root),
+        piton_core::paths::canonicalize(project_root),
+        piton_core::paths::canonicalize(&package.root),
     ) {
         if project.starts_with(&root) {
             return Err(Failure::new(format!(
@@ -851,7 +851,7 @@ impl<'a> Installer<'a> {
                     .as_deref()
                     .and_then(|local| required.local_path(local))
                 {
-                    required.source = std::fs::canonicalize(&path)
+                    required.source = piton_core::paths::canonicalize(&path)
                         .unwrap_or(path)
                         .to_string_lossy()
                         .to_string();

@@ -569,14 +569,15 @@ impl Host {
                 })
             }
             // piton: PluginApi.context.project
+            // piton: PluginRendering.paths
             "project" => {
                 let project = self.project();
                 json!({
-                    "root": project.root,
-                    "sourceRoot": project.source_root,
-                    "entry": project.entry,
-                    "outputDir": project.output_dir,
-                    "configPath": project.config_path,
+                    "root": piton_core::paths::forward(&project.root),
+                    "sourceRoot": piton_core::paths::forward(&project.source_root),
+                    "entry": piton_core::paths::forward(&project.entry),
+                    "outputDir": piton_core::paths::forward(&project.output_dir),
+                    "configPath": project.config_path.as_deref().map(piton_core::paths::forward),
                 })
             }
             // piton: PluginApi.context.settings
@@ -748,7 +749,7 @@ impl Host {
                 let path = directory.join(format!("{}{extension}", state.next_id));
                 write_new(&path, contents.as_bytes())
                     .map_err(|error| format!("cannot write `{}`: {error}", path.display()))?;
-                json!(path)
+                json!(piton_core::paths::forward(&path))
             }
             // piton: PluginApi.context.paint
             "paint" => json!(self.services.paint(&text_field(payload, "style")?, &text_field(payload, "text")?)),
@@ -978,7 +979,7 @@ impl Host {
         Ok(json!({
             "id": -1,
             "name": entry.name,
-            "file": entry.file,
+            "file": piton_core::paths::forward(&entry.file),
             "exported": false,
             "abstract": false,
             "keyword": "",
@@ -1043,7 +1044,7 @@ impl Host {
                 json!({
                     "id": def.id.0,
                     "name": def.name,
-                    "file": file,
+                    "file": piton_core::paths::forward(&file),
                     "exported": def.exported,
                     "abstract": def.is_abstract,
                     "keyword": def.keyword,
@@ -1413,7 +1414,7 @@ fn anchor_of(compilation: &Compilation, payload: &Json) -> Result<AnchorId, Stri
 }
 
 fn location(file: &Path, span: Span) -> Json {
-    json!({ "file": file, "start": span.start, "end": span.end })
+    json!({ "file": piton_core::paths::forward(file), "start": span.start, "end": span.end })
 }
 
 /// All files below a directory, in order. Each path is relative to the

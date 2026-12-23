@@ -158,10 +158,10 @@ pub fn run(config: Option<&Path>, dry_run: bool) -> u8 {
     }
 
     for path in &written {
-        println!("{}", report::added(path.display()));
+        println!("{}", report::added(piton_core::paths::forward(path)));
     }
     for path in &removed {
-        println!("{}", report::removed(path.display()));
+        println!("{}", report::removed(piton_core::paths::forward(path)));
     }
     let mut outcome = format!(
         "wrote {} {}",

@@ -837,7 +837,7 @@ impl App {
     /// Reads the configuration for the window and for the appearance. The
     /// agent gets it later.
     fn read_settings(&mut self) {
-        let root = self.shared.options.root.canonicalize().unwrap_or_else(|_| self.shared.options.root.clone());
+        let root = piton_compile::paths::canonicalize(&self.shared.options.root).unwrap_or_else(|_| self.shared.options.root.clone());
         let overrides = piton_chat_core::config::Overrides { profile: Some(self.shared.config.harness.name.clone()) };
         match Config::load_with(&root, &overrides) {
             Ok(config) => self.shared.config = config,

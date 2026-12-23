@@ -537,7 +537,7 @@ mod tests {
         std::fs::write(root.join("piton.config.pi"), "use @piton/config\n\nexport piton-config Config:\n    root: ./spec\n").unwrap();
         std::fs::write(root.join("spec/index.pi"), spec).unwrap();
         crate::history::tests::repository_at(&root);
-        root.canonicalize().unwrap()
+        piton_compile::paths::canonicalize(&root).unwrap()
     }
 
     fn complete(root: &Path) -> Result<usize, String> {

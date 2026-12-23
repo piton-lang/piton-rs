@@ -101,8 +101,8 @@ fn plugin_file(directory: &Path, path: &str) -> Option<PathBuf> {
     if path.is_empty() || !relative.components().all(|part| matches!(part, std::path::Component::Normal(_))) {
         return None;
     }
-    let base = directory.canonicalize().ok()?;
-    let file = directory.join(relative).canonicalize().ok()?;
+    let base = piton_core::paths::canonicalize(&directory).ok()?;
+    let file = piton_core::paths::canonicalize(&directory.join(relative)).ok()?;
     file.starts_with(&base).then_some(file)
 }
 

@@ -371,8 +371,8 @@ fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
 /// outside.
 fn inside(dir: &Path, relative: &str) -> Result<PathBuf, String> {
     let path = dir.join(relative.trim_start_matches('/'));
-    let real = path.canonicalize().map_err(|_| format!("{relative} does not exist in the package"))?;
-    let base = dir.canonicalize().map_err(|e| e.to_string())?;
+    let real = piton_compile::paths::canonicalize(&path).map_err(|_| format!("{relative} does not exist in the package"))?;
+    let base = piton_compile::paths::canonicalize(&dir).map_err(|e| e.to_string())?;
     if !real.starts_with(&base) {
         return Err(format!("{relative} is outside the package"));
     }

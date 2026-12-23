@@ -390,7 +390,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("piton-chat-new-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("spec")).unwrap();
-        let root = root.canonicalize().unwrap();
+        let root = piton_compile::paths::canonicalize(&root).unwrap();
         std::fs::write(root.join("piton.config.pi"), "use @piton/config\n\nexport piton-config Config:\n    root: ./spec\n").unwrap();
         std::fs::write(root.join("spec/index.pi"), "export anchor Counter:\n    description: It starts at zero.\n").unwrap();
         let asked = question(&root, &test("It stays"));
@@ -425,7 +425,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("piton-chat-edit-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("spec/tests")).unwrap();
-        let root = root.canonicalize().unwrap();
+        let root = piton_compile::paths::canonicalize(&root).unwrap();
         let file = root.join("spec/tests/Counter.pi");
         std::fs::write(root.join("piton.config.pi"), "use @piton/config\n\nexport piton-config Config:\n    root: ./spec\n").unwrap();
         std::fs::write(root.join("spec/index.pi"), "export anchor Counter:\n    description: It starts at zero.\n    start: 7\n").unwrap();
